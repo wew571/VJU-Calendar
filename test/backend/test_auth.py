@@ -2,15 +2,17 @@ import pytest
 from flask.testing import FlaskClient
 
 from app import app
+from database import create_user, disable_user, initialize_database
 
 
 @pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setenv("VJU_AUTH_USERNAME", "staff")
-    monkeypatch.setenv("VJU_AUTH_PASSWORD", "long-test-password")
-    monkeypatch.setenv("VJU_AUTH_ROLE", "assistant")
-    monkeypatch.delenv("VJU_AUTH_PROGRAM", raising=False)
-    monkeypatch.delenv("VJU_AUTH_TEACHER_ID", raising=False)
+def client(tmp_path):
+    database_path = tmp_path / "auth.sqlite3"
+    app.config["DATABASE_PATH"] = str(database_path)
+    initialize_database(database_path)
+    create_user("staff", "long-test-password", "assistant", path=database_path)
+    create_user("viewer", "viewer-test-password", "viewer", path=database_path)
+    create_user("gdct", "gdct-test-password", "gdct", program="FTH", path=database_path)
     app.config["TESTING"] = True
     app.test_client_class = FlaskClient
     with app.test_client() as test_client:
@@ -63,9 +65,8 @@ def test_mutations_require_csrf_and_a_role_capability(client):
     assert allowed.status_code == 200
 
 
-def test_viewer_cannot_mutate_data(client, monkeypatch):
-    monkeypatch.setenv("VJU_AUTH_ROLE", "viewer")
-    result = _login(client)
+def test_viewer_cannot_mutate_data(client):
+    result = _login(client, "viewer", "viewer-test-password")
     response = client.post(
         "/api/manual/init",
         json={},
@@ -75,10 +76,8 @@ def test_viewer_cannot_mutate_data(client, monkeypatch):
     assert "không có quyền" in response.get_json()["error"]
 
 
-def test_gdct_cannot_schedule_another_program(client, monkeypatch):
-    monkeypatch.setenv("VJU_AUTH_ROLE", "gdct")
-    monkeypatch.setenv("VJU_AUTH_PROGRAM", "FTH")
-    result = _login(client)
+def test_gdct_cannot_schedule_another_program(client):
+    result = _login(client, "gdct", "gdct-test-password")
     response = client.post(
         "/api/solve-guest",
         json={"phamVi": {"programs": ["OTHER"], "cohorts": []}},
@@ -88,11 +87,18 @@ def test_gdct_cannot_schedule_another_program(client, monkeypatch):
     assert "chương trình được phân công" in response.get_json()["error"]
 
 
-def test_missing_account_configuration_is_reported(client, monkeypatch):
-    monkeypatch.delenv("VJU_AUTH_USERNAME")
+def test_unknown_account_is_rejected(client):
     response = client.post(
         "/api/auth/login",
-        json={"username": "staff", "password": "long-test-password"},
+        json={"username": "missing", "password": "long-test-password"},
     )
-    assert response.status_code == 503
-    assert "Chưa cấu hình" in response.get_json()["error"]
+    assert response.status_code == 401
+    assert response.get_json()["error"] == "Tên đăng nhập hoặc mật khẩu không đúng."
+
+
+def test_disabling_a_logged_in_user_revokes_the_session(client):
+    _login(client)
+    assert disable_user("staff", app.config["DATABASE_PATH"])
+
+    assert client.get("/api/state").status_code == 401
+    assert client.get("/api/auth/session").get_json() == {"authenticated": False}

@@ -42,6 +42,7 @@ from flask import Flask
 
 from api import register_blueprints
 from api.authz import protect_api_request
+from database import get_database_path, initialize_database
 from domain.hoan_tac import nap_moc
 from snapshot import load_snapshot
 
@@ -59,7 +60,9 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=cookie_secure == "true",
+    DATABASE_PATH=str(get_database_path()),
 )
+initialize_database(app.config["DATABASE_PATH"])
 register_blueprints(app)
 app.before_request(protect_api_request)
 

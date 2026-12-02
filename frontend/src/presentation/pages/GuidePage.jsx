@@ -224,8 +224,8 @@ const CHECKLIST_GROUPS = [
 ];
 
 const LIMITATIONS = [
-  'Tài khoản đăng nhập hiện được cấu hình qua biến môi trường; chưa có giao diện quản trị tài khoản.',
-  'Dữ liệu lịch vẫn lưu trong snapshot JSON và bộ nhớ Flask, không nằm trong cơ sở dữ liệu quan hệ.',
+  'Tài khoản đăng nhập lưu trong SQLite; cần tạo và vô hiệu hóa bằng CLI, chưa có giao diện quản trị tài khoản.',
+  'Cơ sở dữ liệu SQLite chỉ lưu tài khoản; dữ liệu lịch vẫn lưu trong snapshot JSON và bộ nhớ Flask.',
   'Nhiều tài khoản dùng chung dữ liệu lịch; chưa có khóa giao dịch cho các chỉnh sửa đồng thời.',
   'Đồng giảng khi nhập Excel: chỉ tự động lấy người đầu tiên làm giảng viên chính; đồng giảng còn lại phải bổ sung bằng tay.',
   'Nhập Excel chỉ ghi đè, chưa hỗ trợ gộp thêm vào dữ liệu học phần đang có sẵn.',
@@ -372,14 +372,19 @@ export default function GuidePage() {
                   </div>
                 </div>
                 <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-                  Tài khoản đăng nhập được cấu hình qua biến môi trường. Backend
-                  yêu cầu phiên hợp lệ, token CSRF cho thao tác ghi và kiểm tra
-                  quyền theo vai trò; tài khoản cơ hữu chỉ cập nhật hồ sơ được gán.
+                  Tài khoản đăng nhập được lưu trong SQLite. Tạo tài khoản bằng
+                  lệnh <code>py manage_users.py create-user --username TEN --role ROLE</code>
+                  trong thư mục <code>webapp</code>; mật khẩu được nhập tương tác.
+                  GĐCT cần thêm <code>--program MA_CTDT</code>, còn giảng viên cơ hữu
+                  cần <code>--teacher-id MA_GIANG_VIEN</code>. Backend yêu cầu phiên
+                  hợp lệ, token CSRF cho thao tác ghi và kiểm tra quyền theo vai trò.
                 </p>
                 <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
                   Dữ liệu lịch là trạng thái dùng chung của máy chủ; vai trò
                   GĐCT bị giới hạn xếp lịch trong chương trình được gán. Tài
-                  khoản hiện chưa có giao diện tạo hoặc quản lý người dùng.
+                  khoản có thể xem bằng <code>py manage_users.py list-users</code>
+                  hoặc vô hiệu hóa bằng <code>py manage_users.py disable-user --username TEN</code>.
+                  Hiện chưa có giao diện quản lý người dùng.
                 </p>
               </Card>
 

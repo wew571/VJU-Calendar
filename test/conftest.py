@@ -18,7 +18,7 @@ from client_helpers import authenticated_test_client
 
 
 @pytest.fixture
-def assistant_client():
+def assistant_client(tmp_path):
     from app import app
 
-    return authenticated_test_client(app)
+    return authenticated_test_client(app, tmp_path / "users.sqlite3")

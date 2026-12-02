@@ -5,6 +5,7 @@ import hmac
 
 from flask import g, jsonify, request, session
 
+from api.auth import _session_user
 from domain.roles import has_capability
 from state import STATE
 
@@ -156,8 +157,8 @@ def protect_api_request():
     if endpoint in PUBLIC_ENDPOINTS:
         return None
 
-    user = session.get("user")
-    if not isinstance(user, dict) or not user.get("role"):
+    user = _session_user()
+    if user is None or not user.get("role"):
         return _error("Vui lòng đăng nhập để tiếp tục.", 401)
 
     if request.method not in _SAFE_METHODS:

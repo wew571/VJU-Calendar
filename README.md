@@ -64,6 +64,7 @@ Dự án ưu tiên các công nghệ hiện đại, ổn định và dễ bảo 
 | **Giao diện** | **React + Vite** | Giúp trang web phản hồi tức thì, mượt mà và trực quan. |
 | **Kiểu dáng & Màu sắc** | **Tailwind CSS + shadcn/ui** | Tạo nên giao diện đẹp mắt, nhất quán theo phong cách nhận diện VJU. |
 | **Máy chủ API** | **Python (Flask)** | Tiếp nhận các thao tác từ giao diện và điều phối các tác vụ. |
+| **Cơ sở dữ liệu tài khoản** | **SQLite** | Lưu tài khoản, mật khẩu đã băm, vai trò và phạm vi được phân công. |
 | **Bộ não giải toán** | **Google OR-Tools (CP-SAT)** | Thuật toán giải bài toán tối ưu hóa, tự động xếp lịch theo các quy tắc nghiệp vụ. |
 | **Xử lý bảng tính** | **Pandas / OpenPyXL** | Đọc dữ liệu từ file Excel đầu vào và xuất file Excel kết quả. |
 
@@ -87,8 +88,8 @@ Quy trình xếp lịch cơ bản trên hệ thống diễn ra qua 4 bước:
 ```
 
 ĐPCT không được mặc định có quyền xếp lịch. JLE và Phòng Đào tạo điều phối nghiệp
-vụ nhưng không có vai trò đăng nhập riêng theo yêu cầu hiện tại. Vai trò chọn trên
-giao diện là hồ sơ mô phỏng, không phải đăng nhập hay cơ chế bảo vệ API.
+vụ nhưng không có vai trò đăng nhập riêng theo yêu cầu hiện tại. Backend xác thực
+tài khoản lưu trong SQLite và kiểm tra quyền theo vai trò cho từng API.
 
 ---
 
@@ -197,6 +198,20 @@ Sau khi sửa một trong hai file cấu hình, hãy dừng chương trình và 
 ---
 
 ### Bước 3: Chạy chương trình
+
+Trước khi đăng nhập lần đầu, hãy tạo tài khoản trong thư mục `webapp`:
+
+```bash
+py manage_users.py create-user --username ten-dang-nhap --role assistant
+```
+
+Chương trình sẽ hỏi mật khẩu hai lần và không ghi mật khẩu vào lịch sử dòng lệnh.
+Các vai trò `gdct` cần thêm `--program MA_CTDT`; vai trò `resident` cần thêm
+`--teacher-id MA_GIANG_VIEN`. Dùng `py manage_users.py list-users` để xem tài
+khoản hoặc `py manage_users.py disable-user --username ten-dang-nhap` để vô hiệu hóa.
+SQLite chỉ lưu tài khoản; dữ liệu lịch vẫn được lưu trong snapshot JSON. Mặc định
+cơ sở dữ liệu là `webapp/vju_calendar.sqlite3`; có thể đổi bằng biến môi trường
+`VJU_DATABASE_PATH`.
 
 Sau bước 1, cửa sổ dòng lệnh đang ở thư mục `frontend/`. Chạy lệnh sau để trở về thư mục gốc và khởi động cả backend lẫn frontend:
 
