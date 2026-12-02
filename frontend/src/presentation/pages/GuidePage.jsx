@@ -224,9 +224,9 @@ const CHECKLIST_GROUPS = [
 ];
 
 const LIMITATIONS = [
-  'Không có tài khoản đăng nhập thật — vai trò chỉ là lựa chọn cục bộ, không kiểm soát bằng mật khẩu.',
-  'Không có cơ sở dữ liệu — toàn bộ trạng thái nằm trong bộ nhớ của tiến trình Flask, mất khi tắt/khởi động lại backend.',
-  'Một người dùng tại một thời điểm — chưa xử lý tình huống nhiều người sửa dữ liệu cùng lúc.',
+  'Tài khoản đăng nhập hiện được cấu hình qua biến môi trường; chưa có giao diện quản trị tài khoản.',
+  'Dữ liệu lịch vẫn lưu trong snapshot JSON và bộ nhớ Flask, không nằm trong cơ sở dữ liệu quan hệ.',
+  'Nhiều tài khoản dùng chung dữ liệu lịch; chưa có khóa giao dịch cho các chỉnh sửa đồng thời.',
   'Đồng giảng khi nhập Excel: chỉ tự động lấy người đầu tiên làm giảng viên chính; đồng giảng còn lại phải bổ sung bằng tay.',
   'Nhập Excel chỉ ghi đè, chưa hỗ trợ gộp thêm vào dữ liệu học phần đang có sẵn.',
 ];
@@ -235,6 +235,14 @@ const FAQ = [
   {
     q: 'Bấm "Xếp thỉnh giảng" mà bị chặn, báo còn lớp chưa sẵn sàng?',
     a: 'Vào "Chuẩn bị dữ liệu → Học phần", xử lý hết mục "Chưa phân công giảng viên" (chọn người thật thay cho chỗ trống) và "Có giảng viên, chưa khai giờ" (bấm "Nhập giờ"). Hệ thống chặn giải cho tới khi xong cả hai, để không xếp theo giờ giả định.',
+  },
+  {
+    q: 'Thay đổi kéo-thả đã được lưu chưa?',
+    a: 'Vị trí đang kéo-thả là bản nháp chưa lưu vào dữ liệu chính thức. Sau khi xác nhận vị trí, bấm "Lưu thời khoá biểu" để lưu; mốc hoàn tác được cập nhật theo lần lưu, dùng "Hủy thay đổi" để quay lại mốc đó.',
+  },
+  {
+    q: 'Xuất Excel có phải bản sao lưu để khôi phục máy chủ không?',
+    a: 'Không. Xuất Excel chỉ tải dữ liệu/lưới đang xem, không phải bản sao lưu đầy đủ và không thể khôi phục trạng thái máy chủ.',
   },
   {
     q: 'Sửa tay một buổi xong, giải lại thì bị mất thay đổi?',
@@ -266,7 +274,7 @@ export default function GuidePage() {
           <RoleTag role="assistant" />
           <RoleTag role="resident" />
           <RoleTag role="viewer" />
-          <span className="text-muted-foreground">— các hồ sơ mô phỏng; không xác thực tài khoản</span>
+          <span className="text-muted-foreground">— vai trò được gán cho tài khoản đăng nhập</span>
         </div>
       </div>
 
@@ -331,19 +339,19 @@ export default function GuidePage() {
                 <p>
                   Mỗi CTĐT có một GĐCT và một ĐPCT. GĐCT xếp CTĐT mình phụ trách;
                   Trợ lý khoa có thể xếp thay trên phạm vi toàn trường. JLE và
-                  Phòng Đào tạo điều phối nghiệp vụ nhưng không có hồ sơ đăng
-                  nhập riêng theo yêu cầu hiện tại. Vai trò trên màn hình chỉ
-                  điều chỉnh giao diện cục bộ, không phải phân quyền bảo mật.
+                  Phòng Đào tạo điều phối nghiệp vụ nhưng chưa có vai trò đăng
+                  nhập riêng. Mỗi tài khoản được gán một vai trò; backend kiểm
+                  tra quyền cho các API.
                 </p>
               </Card>
 
-              <Card title="Vai trò trong demo" description="Không có đăng nhập thật">
+              <Card title="Vai trò tài khoản" description="Quyền được kiểm tra ở giao diện và API">
                 <div className="divide-y">
                   {[
                     ['gdct', 'Quản lý giảng viên thỉnh giảng và xếp lịch trong CTĐT được chọn.'],
                     ['dpct', 'Quản lý giảng viên thỉnh giảng; không xếp lịch.'],
                     ['assistant', 'Quản lý giảng viên thỉnh giảng, cập nhật giờ rảnh cơ hữu và xếp lịch toàn trường.'],
-                    ['resident', 'Khai giờ rảnh cho hồ sơ giảng viên được chọn trong bản demo.'],
+                    ['resident', 'Khai giờ rảnh cho hồ sơ giảng viên được gán với tài khoản.'],
                   ].map(([role, description]) => (
                     <div key={role} className="grid grid-cols-1 gap-2 py-3 first:pt-0 sm:grid-cols-[180px_1fr]">
                       <RoleTag role={role} className="h-fit" />
@@ -364,16 +372,14 @@ export default function GuidePage() {
                   </div>
                 </div>
                 <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-                  Chọn vai trò không xác thực người dùng và không bảo vệ API;
-                  dữ liệu được dùng chung trên máy chủ. Hồ sơ giảng viên chọn
-                  ở vai trò cơ hữu cũng chỉ là lựa chọn mô phỏng, không xác minh
-                  đó là người đang thao tác.
+                  Tài khoản đăng nhập được cấu hình qua biến môi trường. Backend
+                  yêu cầu phiên hợp lệ, token CSRF cho thao tác ghi và kiểm tra
+                  quyền theo vai trò; tài khoản cơ hữu chỉ cập nhật hồ sơ được gán.
                 </p>
                 <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                  Hồ sơ giảng viên thỉnh giảng hiện dùng chung, chưa gắn với CTĐT;
-                  giao diện chưa thể giới hạn việc quản lý hồ sơ theo CTĐT của
-                  GĐCT/ĐPCT. Màn nhập/sửa dữ liệu học phần cũng chưa được phân
-                  quyền cho vai trò nào.
+                  Dữ liệu lịch là trạng thái dùng chung của máy chủ; vai trò
+                  GĐCT bị giới hạn xếp lịch trong chương trình được gán. Tài
+                  khoản hiện chưa có giao diện tạo hoặc quản lý người dùng.
                 </p>
               </Card>
 
@@ -405,8 +411,9 @@ export default function GuidePage() {
                   </div>
                 </div>
                 <Notice tone="amber" icon={AlertTriangle} className="mt-3">
-                  Không có cơ sở dữ liệu — tắt terminal backend là mất hết dữ liệu
-                  đang thao tác, trừ khi đã "Lưu thời khoá biểu" hoặc xuất file.
+                  Dữ liệu lịch được lưu tự động trong snapshot JSON để khôi phục
+                  khi khởi động lại backend. Kết quả giải mới chưa lưu được dựng
+                  lại từ lịch chính thức; hãy bấm "Lưu thời khoá biểu" trước khi dừng.
                 </Notice>
               </Card>
             </>

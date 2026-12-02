@@ -20,7 +20,7 @@ y het hanh vi cu. Toan bo luat nam o domain/pham_vi.py - o day chi doc request,
 goi domain, dong goi response.
 """
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 
 from api.common import can_du_lieu, loi
 from domain import nhom_sinh_vien as nsv
@@ -42,6 +42,8 @@ def _doc_pham_vi():
     Vi sao giu lai: Giai doan 2 phai chay DUNG pham vi cua Giai doan 1 (GD1 da
     dong bang lop ngoai pham vi roi), ma frontend cu chi POST khong kem body.
     Giu o STATE thi ban cu van chay dung, va tai lai trang khong mat pham vi."""
+    if hasattr(g, "program_scope"):
+        return g.program_scope
     body = request.get_json(silent=True) or {}
     if "phamVi" not in body:
         return STATE.get("pham_vi")

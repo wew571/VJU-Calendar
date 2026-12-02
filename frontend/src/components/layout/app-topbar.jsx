@@ -1,9 +1,9 @@
 import {
   ChevronDown,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Repeat,
 } from 'lucide-react';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -23,7 +23,7 @@ export function roleLabel(role) {
 
 /**
  * Thanh điều khiển gọn: nút thu gọn/mở sidebar + tên công cụ (trái),
- * menu vai trò · đổi vai trò (phải).
+ * vai trò và đăng xuất (phải).
  *
  * Bên reference topbar để trống bên trái, nhưng công cụ này chạy độc lập
  * (không nằm trong cổng cán bộ) nên phải tự mang danh tính — đúng như mô tả
@@ -63,7 +63,7 @@ export function AppTopbar({ collapsed, onToggleSidebar, role, onChangeRole }) {
 
       <div className="flex shrink-0 items-center gap-2">
       <ThemeSwitcher />
-      {/* Vai trò · đổi vai trò */}
+      {/* Vai trò · đăng xuất */}
       <DropdownMenu>
         <DropdownMenuTrigger className="hover:bg-muted focus-visible:ring-ring/50 flex shrink-0 items-center gap-2 rounded-md p-1 pr-2 focus-visible:ring-[3px] focus-visible:outline-none">
           <Avatar className="bg-primary size-8">
@@ -83,8 +83,8 @@ export function AppTopbar({ collapsed, onToggleSidebar, role, onChangeRole }) {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onChangeRole}>
-            <Repeat className="size-4" />
-            Đổi vai trò
+            <LogOut className="size-4" />
+            Đăng xuất
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -35,7 +35,7 @@ export const ROLE_DEFINITIONS = {
   resident: {
     label: "Giảng viên cơ hữu",
     initials: "GV",
-    description: "Khai báo giờ rảnh cho hồ sơ giảng viên được chọn trong bản demo.",
+    description: "Khai báo giờ rảnh cho hồ sơ giảng viên được gán với tài khoản.",
     pages: ["data", "guide"],
     dataSubKeys: ["availability"],
     canManageGuests: false,

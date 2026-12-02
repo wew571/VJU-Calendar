@@ -15,11 +15,8 @@ def _khong_ghi_snapshot(monkeypatch):
 
 
 @pytest.fixture
-def client():
-    from app import app
-    app.config["TESTING"] = True
-    with app.test_client() as c:
-        yield c
+def client(assistant_client):
+    return assistant_client
 
 
 def _lop(sid, ma, chot=None, course_id=1):

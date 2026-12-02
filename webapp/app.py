@@ -34,14 +34,34 @@ BAN DO MA NGUON - tim loi o dau:
                          that (py kiem_tra_pham_vi.py --bo-chan FTH VJU2026 ...)
 """
 
+import logging
+import os
+import secrets
+
 from flask import Flask
 
 from api import register_blueprints
+from api.authz import protect_api_request
 from domain.hoan_tac import nap_moc
 from snapshot import load_snapshot
 
 app = Flask(__name__)
+secret_key = os.environ.get("VJU_SECRET_KEY")
+if secret_key is not None and len(secret_key) < 32:
+    raise RuntimeError("VJU_SECRET_KEY phải có ít nhất 32 ký tự.")
+app.secret_key = secret_key or secrets.token_urlsafe(32)
+if secret_key is None:
+    logging.warning("VJU_SECRET_KEY chưa đặt; phiên đăng nhập sẽ hết hiệu lực khi backend khởi động lại.")
+cookie_secure = os.environ.get("VJU_COOKIE_SECURE", "false").lower()
+if cookie_secure not in ("true", "false"):
+    raise RuntimeError("VJU_COOKIE_SECURE chỉ nhận true hoặc false.")
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=cookie_secure == "true",
+)
 register_blueprints(app)
+app.before_request(protect_api_request)
 
 load_snapshot()  # phuc hoi du lieu nhap tay lan chay truoc (neu co) ngay khi module nap
 nap_moc()        # va diem quay ve cua nut "Huy thay doi" - xem domain/hoan_tac.py

@@ -37,10 +37,8 @@ def isolated_state(monkeypatch):
 
 
 @pytest.fixture
-def client():
-    app.config["TESTING"] = True
-    with app.test_client() as test_client:
-        yield test_client
+def client(assistant_client):
+    return assistant_client
 
 
 def section_payload(**overrides):

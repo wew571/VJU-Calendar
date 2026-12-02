@@ -124,7 +124,7 @@ export function firstSubKey(pageKey) {
   return group?.children[0]?.key ?? null;
 }
 
-/** Lọc điều hướng theo hồ sơ vai trò đang mô phỏng. */
+/** Lọc điều hướng theo vai trò của tài khoản đã xác thực. */
 export function getAllowedGroups(role) {
   const allowedPages = getRoleDefinition(role).pages;
   const allowedSubs = allowedDataSubKeys(role);

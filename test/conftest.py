@@ -6,6 +6,19 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 WEBAPP_DIR = Path(__file__).resolve().parent.parent / "webapp"
+TEST_DIR = Path(__file__).resolve().parent
 if str(WEBAPP_DIR) not in sys.path:
     sys.path.insert(0, str(WEBAPP_DIR))
+if str(TEST_DIR) not in sys.path:
+    sys.path.insert(0, str(TEST_DIR))
+from client_helpers import authenticated_test_client
+
+
+@pytest.fixture
+def assistant_client():
+    from app import app
+
+    return authenticated_test_client(app)

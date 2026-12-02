@@ -503,6 +503,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           data={data}
           view={view}
           canEdit={canEdit}
+          canSaveSchedule={role === "assistant"}
           loading={loading}
           guestResult={guestResult}
           residentResult={residentResult}

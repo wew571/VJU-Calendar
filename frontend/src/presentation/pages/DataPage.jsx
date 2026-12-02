@@ -14,7 +14,7 @@ const PANES = {
   availability: TeacherAvailabilityPage,
 };
 
-export default function DataPage({ role, sub }) {
+export default function DataPage({ role, sub, teacherId }) {
   const Current = PANES[sub] ?? PANES.hours;
-  return <Current role={role} />;
+  return <Current role={role} teacherId={teacherId} />;
 }

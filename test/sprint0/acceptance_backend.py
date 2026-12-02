@@ -12,12 +12,13 @@ if not APP.exists():
     shutil.copytree(REPO/'webapp',APP/'webapp',ignore=shutil.ignore_patterns('__pycache__','*.json','*.xlsx','*.log'))
     (APP/'config').mkdir(exist_ok=True)
     shutil.copy2(REPO/'config/backend-example.json',APP/'config/backend.json')
+sys.path.insert(0,str(REPO/'test'))
 sys.path.insert(0,str(APP/'webapp'))
 from app import app
+from client_helpers import authenticated_test_client
 from state import STATE
 from snapshot import save_snapshot
-app.config['TESTING']=True
-client=app.test_client()
+client=authenticated_test_client(app)
 results=[]
 def save(name,obj):
     (EVIDENCE/name).write_text(json.dumps(obj,ensure_ascii=False,indent=2),encoding='utf-8')

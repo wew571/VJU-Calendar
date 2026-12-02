@@ -169,14 +169,14 @@ export default function ScheduleToolbar({ f, set, view, mode, phamVi, lockedProg
 export function ScheduleActions({
   data, view, canEdit, loading, guestResult, residentResult,
   mode, onModeChange, fullscreen, onFullscreenChange, onSaveSchedule, onHoanTac,
-  onXuatLuoi,
+  onXuatLuoi, canSaveSchedule = canEdit,
 }) {
   const moc = data.hoanTac;
 
   return (
     <div className="glass-panel flex w-full min-w-0 items-center rounded-xl border p-2 lg:ml-auto lg:w-fit lg:max-w-full">
       <div className="flex flex-wrap items-center gap-2">
-        {canEdit && (guestResult || residentResult) && (
+        {canSaveSchedule && (guestResult || residentResult) && (
           <Button
             size="sm"
             disabled={loading}
@@ -212,7 +212,7 @@ export function ScheduleActions({
         {/* HUY THAY DOI - cap doi cua "Luu": tra CA MAN ve dung lan luu gan
             nhat. Khac "Bo ghim" (mot buoi) va nut "Huy" o banner keo-tha (mot
             buoi CHUA luu). Mo khi chua co moc nao. */}
-        {canEdit && (
+        {canSaveSchedule && (
           <Button
             variant="outline"
             size="sm"

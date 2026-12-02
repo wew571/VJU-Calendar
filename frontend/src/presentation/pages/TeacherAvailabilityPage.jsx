@@ -7,7 +7,6 @@ import { FilterSelect } from "@/components/shared/filter-select";
 import { Notice } from "@/components/shared/notice";
 import { Pill } from "@/components/shared/pill";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
 import {
   Table,
   TableBody,
@@ -48,7 +47,7 @@ function tongTiet(classes, teacherId) {
   return n;
 }
 
-export default function TeacherAvailabilityPage({ role }) {
+export default function TeacherAvailabilityPage({ role, teacherId }) {
   const { data, loading } = useAppData();
   const permissions = getRoleDefinition(role);
   const allowedTypes = permissions.canDeclareOwnAvailability
@@ -60,13 +59,7 @@ export default function TeacherAvailabilityPage({ role }) {
   const [search, setSearch] = useState("");
   const [orgFilter, setOrgFilter] = useState("");
   const [drawerId, setDrawerId] = useState(null);
-  const [myTeacherId, setMyTeacherId] = useState(() => {
-    try {
-      return localStorage.getItem("tkb_resident_teacher") || "";
-    } catch {
-      return "";
-    }
-  });
+  const myTeacherId = teacherId == null ? "" : String(teacherId);
 
   const meta = LOAI[loai];
   const canEdit = loai === "GUEST"
@@ -151,8 +144,8 @@ export default function TeacherAvailabilityPage({ role }) {
                 ? "Chưa có hồ sơ giảng viên cơ hữu trong dữ liệu hiện tại."
                 : selectedResident
                   ? `Đang xem hồ sơ ${selectedResident.nameRaw || selectedResident.name}.`
-                  : "Chọn hồ sơ giảng viên cơ hữu trong danh sách bên phải để xem và khai báo giờ rảnh."}{" "}
-              Hồ sơ này chỉ dùng mô phỏng; ứng dụng không xác minh danh tính hay bảo vệ dữ liệu theo tài khoản.
+                  : "Tài khoản chưa được gán hồ sơ giảng viên cơ hữu."}{" "}
+              Chỉ tài khoản được gán mới có thể cập nhật giờ rảnh của hồ sơ này.
             </Notice>
           </div>
         )}
@@ -188,32 +181,6 @@ export default function TeacherAvailabilityPage({ role }) {
           <span className="text-muted-foreground text-xs">{meta.moTa}</span>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {permissions.canDeclareOwnAvailability && (
-              <div className="min-w-52">
-                <NativeSelect
-                  aria-label="Chọn hồ sơ giảng viên cơ hữu trong bản demo"
-                  value={myTeacherId}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setMyTeacherId(value);
-                    setDrawerId(null);
-                    try {
-                      if (value) localStorage.setItem("tkb_resident_teacher", value);
-                      else localStorage.removeItem("tkb_resident_teacher");
-                    } catch {
-                      // Hồ sơ vẫn dùng được trong phiên hiện tại nếu bộ nhớ cục bộ bị chặn.
-                    }
-                  }}
-                >
-                  <option value="">Chọn hồ sơ giảng viên</option>
-                  {residentTeachers.map((teacher) => (
-                    <option key={teacher.id} value={teacher.id}>
-                      {teacher.nameRaw || teacher.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-            )}
             <ListSearch
               value={search}
               onChange={setSearch}
@@ -279,7 +246,7 @@ export default function TeacherAvailabilityPage({ role }) {
                     {permissions.canDeclareOwnAvailability && !selectedResident
                       ? residentTeachers.length === 0
                         ? "Chưa có hồ sơ giảng viên cơ hữu trong dữ liệu."
-                        : "Hãy chọn hồ sơ giảng viên cơ hữu để xem dữ liệu."
+                        : "Tài khoản chưa được gán hồ sơ giảng viên cơ hữu."
                       : `Không có giảng viên ${meta.nhan} nào khớp.`}
                   </TableCell>
                 </TableRow>
@@ -333,7 +300,7 @@ export default function TeacherAvailabilityPage({ role }) {
           {loai === "GUEST"
             ? "Mời giảng viên thỉnh giảng, cập nhật hồ sơ và giờ có thể dạy."
             : permissions.canDeclareOwnAvailability
-              ? "Hồ sơ đã chọn là lựa chọn mô phỏng; ứng dụng không xác minh danh tính."
+              ? "Chỉ hồ sơ cơ hữu được gán cho tài khoản mới có thể khai báo giờ rảnh."
               : "Trợ lý khoa có thể cập nhật giờ rảnh thay giảng viên cơ hữu."}
         </div>
       </div>

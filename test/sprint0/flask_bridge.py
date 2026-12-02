@@ -4,10 +4,11 @@ repo=Path(__file__).resolve().parents[2]
 work=Path(os.environ.get('VJU_SPRINT0_WORKDIR',repo/'work'/'sprint0-tests')).resolve()
 if not work.is_relative_to((repo/'work').resolve()):
     raise ValueError('Sprint 0 test outputs must stay inside work/.')
+sys.path.insert(0,str(repo/'test'))
 sys.path.insert(0,str(work/'isolated-app'/'webapp'))
 from app import app
-app.config['TESTING']=True
-client=app.test_client()
+from client_helpers import authenticated_test_client
+client=authenticated_test_client(app)
 for line in sys.stdin:
     try:
         request=json.loads(line)

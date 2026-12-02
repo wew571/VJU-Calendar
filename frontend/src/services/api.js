@@ -1,9 +1,20 @@
 // fetch wrapper mong - goi cung-origin qua Vite dev proxy (vite.config.js
 // chuyen tiep /api/* sang Flask tren 127.0.0.1:5055), khong can CORS.
+let csrfToken = null;
+
+function headersFor(method, body) {
+  const headers = {};
+  if (body) headers["Content-Type"] = "application/json";
+  if (!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+  return headers;
+}
+
 async function request(path, { method = "GET", body } = {}) {
   const res = await fetch(path, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: headersFor(method, body),
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
@@ -25,7 +36,11 @@ async function request(path, { method = "GET", body } = {}) {
 export async function apiUpload(path, file, field = "file") {
   const form = new FormData();
   form.append(field, file);
-  const res = await fetch(path, { method: "POST", body: form });
+  const res = await fetch(path, {
+    method: "POST",
+    headers: headersFor("POST"),
+    body: form,
+  });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const err = new Error(json?.error || `Loi HTTP ${res.status}`);
@@ -49,7 +64,7 @@ export async function apiUpload(path, file, field = "file") {
 export async function apiDownload(path, body, tenFileMacDinh = "tai-ve.xlsx") {
   const res = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: headersFor("POST", true),
     body: JSON.stringify(body ?? {}),
   });
   if (!res.ok) {
@@ -82,3 +97,23 @@ export const apiGet = (path) => request(path);
 export const apiPost = (path, body) => request(path, { method: "POST", body });
 export const apiPatch = (path, body) => request(path, { method: "PATCH", body });
 export const apiDelete = (path) => request(path, { method: "DELETE" });
+
+export async function getAuthSession() {
+  const result = await apiGet("/api/auth/session");
+  csrfToken = result.authenticated ? result.csrfToken : null;
+  return result;
+}
+
+export async function login(username, password) {
+  const result = await apiPost("/api/auth/login", { username, password });
+  csrfToken = result.csrfToken;
+  return result;
+}
+
+export async function logout() {
+  try {
+    return await apiPost("/api/auth/logout", {});
+  } finally {
+    csrfToken = null;
+  }
+}
