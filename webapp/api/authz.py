@@ -168,6 +168,9 @@ def protect_api_request():
             return _error("Phiên bảo mật không hợp lệ. Hãy tải lại trang và thử lại.", 403)
 
     g.current_user = user
+    if endpoint == "auth.logout":
+        return None
+
     if request.method in _SAFE_METHODS or endpoint in _READ_ONLY_POST_ENDPOINTS:
         capability = "read"
     elif endpoint == "manual_teacher.api_manual_update_teacher":

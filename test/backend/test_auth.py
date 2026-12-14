@@ -50,6 +50,19 @@ def test_login_creates_a_role_bound_session_and_csrf_token(client):
     assert current["csrfToken"] == result["csrfToken"]
 
 
+def test_logout_clears_session_and_revokes_internal_api_access(client):
+    result = _login(client)
+    response = client.post(
+        "/api/auth/logout",
+        json={},
+        headers={"X-CSRF-Token": result["csrfToken"]},
+    )
+
+    assert response.status_code == 200
+    assert client.get("/api/auth/session").get_json() == {"authenticated": False}
+    assert client.get("/api/state").status_code == 401
+
+
 def test_mutations_require_csrf_and_a_role_capability(client):
     result = _login(client)
     token = result["csrfToken"]
