@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import TeacherAvailabilityPage from "@/presentation/pages/TeacherAvailabilityPage";
+import { setTesterMode } from "@/lib/tester-mode";
 
 let appData;
 
@@ -17,6 +18,8 @@ const teachers = [
 ];
 
 beforeEach(() => {
+  // Nut tu sinh gio ranh chi hien o Che do kiem thu (BL10) - xem tester-mode.test.jsx.
+  setTesterMode(true);
   appData = {
     data: { teachers, classes: [] },
     loading: false,
