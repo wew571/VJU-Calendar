@@ -1,62 +1,47 @@
-# Báo cáo thay đổi VJU-Calendar
+# Báo cáo thay đổi VJU-Calendar (Bản tích hợp hoàn chỉnh Sprint 4)
 
 ## Mục tiêu
 
-Cập nhật giao diện và tài liệu theo yêu cầu phân vai nghiệp vụ mới, đồng thời giữ nguyên thuật toán và các ràng buộc xếp lịch hiện có.
+Hợp nhất đầy đủ các tính năng từ các nhánh `main`, `deploy-database`, `test2.0`, `test3.0` và hoàn thiện trọn vẹn 4 yêu cầu cốt lõi theo đặc tả nhóm 2: (1) Đăng nhập tài khoản VJU & quản lý phân quyền 5 vai trò trên cả Backend và Web UI; (2) Tự sinh đề xuất giờ rảnh đơn lẻ & hàng loạt; (3) Bảng cấu hình tham số động 6 nhóm; (4) Lưu trữ Database-first thay thế lưu JSON đơn lẻ, sẵn sàng đóng gói Docker/Render HTTPS.
 
 ## Thay đổi chính
 
-### Vai trò và phạm vi thao tác
+### 1. Đăng nhập tài khoản VJU & Quản lý phân quyền (GĐCT, ĐPCT, Trợ lý khoa, Giảng viên cơ hữu, Xem thôi)
+- Thay thế hoàn toàn màn chọn vai trò mô phỏng bằng màn hình đăng nhập thực tế (`frontend/src/presentation/LoginScreen.jsx`), hỗ trợ đăng nhập bằng `username` hoặc email VJU (`@vju.ac.vn` / `@st.vju.ac.vn`).
+- Hợp nhất ma trận quyền 5 vai trò tại backend (`webapp/domain/roles.py`, `webapp/api/auth.py`, `webapp/api/authz.py`) với xác thực phiên cookie `HttpOnly`, kiểm tra `X-CSRF-Token` theo thời gian hằng, kiểm soát phạm vi `program` của GĐCT và `teacherId` của Giảng viên cơ hữu; bổ sung quyền `manage_users` và `manage_config` cho `assistant`.
+- Xây dựng API quản trị tài khoản (`webapp/api/users.py`: `GET /api/users`, `POST /api/users`, `PATCH /api/users/<id>`) kèm cơ chế chặn tự khóa / tự hạ quyền tài khoản đang đăng nhập, đi cùng giao diện web **Quản trị & cấu hình → Tài khoản & phân quyền** (`UserManagementPage.jsx`) và CLI `webapp/manage_users.py` (hỗ trợ `--email` và bootstrap env).
 
-- Tách các hồ sơ giao diện thành Giám đốc CT (GĐCT), Điều phối CT (ĐPCT), Trợ lý khoa, Giảng viên cơ hữu và Xem thôi.
-- GĐCT xếp lịch trong CTĐT được chọn; Trợ lý khoa có thể xếp lịch trên phạm vi toàn trường; ĐPCT không được cấp quyền xếp lịch.
-- GĐCT, ĐPCT và Trợ lý khoa có thể mời giảng viên thỉnh giảng, cập nhật hồ sơ và giờ có thể dạy.
-- Giảng viên cơ hữu có thể khai giờ rảnh cho hồ sơ được chọn trong bản demo; Trợ lý khoa có thể cập nhật giờ rảnh cơ hữu.
-- Chưa phân quyền nhập/sửa dữ liệu học phần hoặc nạp Excel vì yêu cầu chưa xác định vai trò phụ trách. Mục tương ứng không được đưa vào menu các hồ sơ vai trò.
+### 2. Tự sinh đề xuất giờ rảnh
+- Duy trì bộ sinh giờ rảnh theo 3 khung sáng/chiều/tối cho từng giảng viên và khôi phục nút + hộp thoại xác nhận **Khai toàn bộ giờ rảnh** trong `frontend/src/presentation/pages/TeacherAvailabilityPage.jsx` (chỉ mở cho `assistant`), đọc trực tiếp tham số `availabilityGenerator` từ cấu hình động hiện hành và giữ nguyên giờ đang dạy/lịch đã chốt.
 
-### Giao diện
+### 3. Bảng cấu hình tham số động 6 nhóm
+- Tách hàm kiểm định và áp dụng cấu hình tại chỗ trong `webapp/app_config.py`, thêm tầng nghiệp vụ `webapp/domain/system_config.py` và API `webapp/api/config_api.py` (`GET /api/config`, `PUT /api/config`, `POST /api/config/reset`).
+- Đồng bộ tức thì các biến toàn cục giữa `state.py`, `fate_import.py`, `scheduler_core.py` khi cập nhật 6 nhóm tham số (`calendar`, `rooms`, `teacherDayLimits`, `campuses`, `solver`, `availabilityGenerator`), lưu bền vững trong bảng `system_metadata` của CSDL và tự nạp khi khởi động (`webapp/app.py`).
+- Xây dựng giao diện web **Quản trị & cấu hình → Cấu hình tham số** (`SystemPage.jsx`, `SystemConfigPage.jsx`).
 
-- Cập nhật màn hình chọn hồ sơ, điều hướng, nhãn vai trò và nội dung hướng dẫn theo các quyền mới.
-- Giới hạn phạm vi xem và xếp lịch của GĐCT theo CTĐT đã chọn.
-- Làm rõ bộ đếm trong Chuẩn bị dữ liệu: số nhóm điều phối viên còn việc được phân biệt với tổng số nhóm có trong dữ liệu; đây không phải số CTĐT. Các số liệu lấy động từ dữ liệu.
-- Sửa trang Giảng viên để hồ sơ Giảng viên cơ hữu mở trực tiếp ở tab Cơ hữu. Hướng dẫn chọn hồ sơ đại diện và thông báo rõ khi dữ liệu chưa có hồ sơ cơ hữu.
+### 4. Lưu trữ Database-first (SQLite / MySQL 8.0) & Đóng gói triển khai
+- Hợp nhất bảng `users` (`test3.0`) với 7 bảng ERD nghiệp vụ (`coordinators`, `lecturers`, `lecturer_availabilities`, `courses`, `classes`, `rooms`, `schedules`) và bảng `system_metadata` trong `config/schema.sql` và `webapp/database.py` qua SQLAlchemy (cấu hình `NullPool` cho SQLite để tránh lỗi khóa file trên Windows, hỗ trợ `DATABASE_URL` MySQL 8.0 cho môi trường web).
+- Chuyển `webapp/snapshot.py` và `webapp/domain/hoan_tac.py` sang cơ chế Database-first, tự động migrate một lần nếu phát hiện file `manual_state_snapshot.json` cũ; chỉ xuất JSON dự phòng khi bật `VJU_JSON_BACKUP=true`.
+- Hợp nhất `Dockerfile`, `render.yaml`, `docker-compose.yml` (loại bỏ hoàn toàn mật khẩu cứng, chuyển sang biến môi trường `${MYSQL_ROOT_PASSWORD}` / `${DB_PASSWORD}`), khôi phục sửa lỗi tìm kiếm chính xác `#id` (gồm `#0`) trong `ManualEntryPage.jsx` & `scheduleView.js`, và đưa vào bộ test `DensityNavigator.test.jsx`.
 
-### Tài liệu
+### 5. Đồng bộ toàn bộ tài liệu kỹ thuật & người dùng
+- Đồng bộ `README.md`, `frontend/README.md`, `doc/System specification.md` (v2.5), `doc/GIAI-THICH-CAU-HINH-BACKEND.md`, `doc/QUY-TRINH-NGHIEP-VU-XEP-TKB.md`, `doc/run.md`, `doc/HUONG_DAN_DEPLOY_RENDER.md`, `doc/HUONG_DAN_SU_DUNG.docx`, `baothaydoi.docx`, `luonghd.docx` và `GuidePage.jsx`.
 
-Cập nhật mô tả nghiệp vụ trong README, tài liệu quy trình, đặc tả hệ thống, phân tích ràng buộc, README frontend, hướng dẫn trong ứng dụng và ghi chú góp ý liên quan đến bộ đếm.
+### 6. Đợt dọn backlog sau Sprint 4 (12/12/2026)
+- **BL02 / TC-02:** nút `outline`/`secondary` (gồm "Bộ lọc thêm") có viền đỏ VJU ở trạng thái thường và hover (`frontend/src/app.css`, `theme.css`).
+- **BL10 / TC-18..20:** **Chế độ kiểm thử** (`frontend/src/lib/tester-mode.js`, công tắc trên `AppTopbar`, chỉ Trợ lý khoa); hai nút tự sinh giờ rảnh ẩn mặc định.
+- **BL08 / TC-13:** quy tắc ký tự Mã/Tên học phần trong `webapp/api/manual_course.py` (trả `400`).
+- **TC-S2-BS-11/15/22:** GV thỉnh giảng gắn CTĐT (`webapp/domain/teachers.py`, `webapp/api/authz.py`, `manual_teacher.py`), ĐPCT được gán CTĐT (bảng `users` tự nâng cấp ràng buộc), `version` chống ghi đè (`409`), GĐCT **Xem toàn trường (chỉ đọc)** (`SchedulePage.jsx`).
+- **BL07 / TC-10:** thêm `doc/PHAN-QUYEN-VAI-TRO.md`.
 
-## Giới hạn và điểm chưa xác định
+## Giới hạn ngoài phạm vi còn giữ nguyên
 
-- Vai trò chọn trên giao diện chỉ mô phỏng luồng thao tác; ứng dụng chưa có đăng nhập hoặc phân quyền tài khoản/API thật.
-- Hồ sơ giảng viên thỉnh giảng chưa gắn với CTĐT, vì vậy chưa giới hạn được danh sách hồ sơ theo phạm vi CTĐT của GĐCT/ĐPCT.
-- Hồ sơ giảng viên cơ hữu được chọn trong bản demo không xác minh danh tính người thao tác.
-- Chưa xác định vai trò được phép nhập/sửa dữ liệu học phần và nạp Excel.
-- Mục 6 được tạm hoãn. Không bổ sung vai trò đăng nhập riêng cho JLE hoặc Phòng Đào tạo.
-- Chưa cập nhật hướng dẫn DOCX do môi trường thực hiện không có công cụ chỉnh sửa DOCX phù hợp.
+- Chưa tích hợp trực tiếp cổng OAuth/SSO hoặc máy chủ gửi email SMTP của nhà trường.
+- Hệ thống quản lý phòng theo pool sức chứa (`LT`/`LAB`), chưa gán mã phòng vật lý cụ thể; mục **Bản đã lưu** (`#/saved`) là màn chờ và `EventLogPage` lưu trong phiên trình duyệt.
 
-## Kiểm tra
+## Kết quả kiểm thử tự động
 
-- Build frontend: thành công.
-- Test phân quyền mục tiêu: 3/3 đạt.
-- Test luồng chọn hồ sơ cơ hữu: 2/2 đạt.
-- `git diff --check`: đạt.
-- Toàn bộ test hiện có: lần chạy gần nhất ghi nhận 120 test đạt và 19 test lỗi trên 25 file. Các lỗi còn lại gồm mock test thiếu export và các kỳ vọng cũ về hướng dẫn, điều hướng, tìm kiếm hoặc giao diện; chưa xử lý trong phạm vi báo cáo này.
-
-## Các tệp liên quan
-
-- `frontend/src/constants/roles.js`
-- `frontend/src/constants/nav.js`
-- `frontend/src/App.jsx`
-- `frontend/src/presentation/RolePickerScreen.jsx`
-- `frontend/src/presentation/pages/SchedulePage.jsx`
-- `frontend/src/presentation/pages/TeacherAvailabilityPage.jsx`
-- `frontend/src/presentation/pages/SubmissionsPage.jsx`
-- `frontend/src/presentation/pages/GuidePage.jsx`
-- `frontend/src/presentation/manual/TeacherEditDrawer.jsx`
-- `README.md`, `frontend/README.md`
-- `doc/QUY-TRINH-NGHIEP-VU-XEP-TKB.md`
-- `doc/PHAN-TICH-RANG-BUOC.md`
-- `doc/System specification.md`
-- `VJU-Calendar-gop-y.md`
-- `test/frontend/roles.test.js`
-- `test/frontend/resident-availability.test.jsx`
+- **Backend `pytest` (`python -m pytest test/backend -q`)**: **134/134 đạt (100%)** — gồm `test_config_and_users_api.py`, `test_course_input_rules.py`, `test_program_scope.py`.
+- **Backend API Regression (`python test/runtests.py`)**: **97/97 đạt (100%)**.
+- **Frontend `Vitest` (`npm test`)**: **31/31 tệp test — 166/166 phép kiểm thử đạt (100%)** — gồm `SystemAdminPages.test.jsx`, `DensityNavigator.test.jsx`, `tester-mode.test.jsx`, `program-scope.test.jsx`.
+- **Frontend production build (`npm run build`)**: **thành công** (exit code `0`).

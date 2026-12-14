@@ -1,43 +1,50 @@
-# Luồng hoạt động xếp thời khóa biểu
+# Luồng hoạt động xếp thời khóa biểu (Bản tích hợp Sprint 4)
 
 ```text
-Dữ liệu học phần có sẵn
+[0] Đăng nhập bằng tài khoản VJU (username hoặc email @vju.ac.vn / @st.vju.ac.vn)
         ↓
-Quản lý giảng viên thỉnh giảng và cập nhật giờ có thể dạy
+[1] Trợ lý khoa: Chuẩn bị dữ liệu học phần (nhập Excel 2 bước Gộp thêm/Thay thế),
+    quản trị tài khoản & chỉnh bảng cấu hình tham số động 6 nhóm (#/system)
         ↓
-Khai báo giờ rảnh của giảng viên cơ hữu
+[2] GĐCT / ĐPCT / Trợ lý khoa: Quản lý giảng viên thỉnh giảng và cập nhật giờ có thể dạy
         ↓
-Xếp lịch: GĐCT theo CTĐT phụ trách hoặc Trợ lý khoa trên phạm vi toàn trường
+[3] Giảng viên cơ hữu (tự khai) hoặc Trợ lý khoa (nhập thay / "Khai toàn bộ giờ rảnh")
         ↓
-Kiểm tra kết quả, xử lý vấn đề, lưu hoặc xuất lịch
+[4] Xếp lịch 2 giai đoạn CP-SAT: GĐCT theo CTĐT phụ trách hoặc Trợ lý khoa toàn trường
+        ↓
+[5] Kiểm tra kết quả, kéo-thả chỉnh sửa, lưu vào CSDL hợp nhất (Database-first) & xuất Excel
 ```
 
-## 1. Chuẩn bị dữ liệu học phần
+## 0. Đăng nhập và phân quyền tài khoản VJU
 
-Dữ liệu lớp học phần cần có trong hệ thống trước khi xếp lịch. Hiện chưa phân công vai trò nào được nhập/sửa dữ liệu học phần hoặc nạp Excel, nên bước này được xem là đầu vào có sẵn, chưa thuộc luồng thao tác của các hồ sơ vai trò hiện tại.
+Người dùng đăng nhập qua `LoginScreen` (`POST /api/auth/login`) bằng `username` hoặc email VJU (`@vju.ac.vn` / `@st.vju.ac.vn`). Máy chủ tự xác định đúng 1 trong 5 vai trò (`gdct`, `dpct`, `assistant`, `resident`, `viewer`) và phạm vi (`program` cho GĐCT, `teacherId` cho GV cơ hữu), đồng thời kiểm soát chặt quyền truy cập và `X-CSRF-Token` trên mọi API backend (`webapp/api/authz.py`).
+
+## 1. Chuẩn bị dữ liệu học phần, tài khoản và cấu hình động
+
+- **Trợ lý khoa (`assistant`)** có quyền nhập Excel hai bước (xem trước phát hiện lỗi → chọn **Gộp thêm** hoặc **Thay thế**), nhập/sửa học phần, lớp học phần và nhóm học chung tại màn **Dữ liệu học phần** (`#/manual`).
+- Tại mục **Quản trị & cấu hình** (`#/system`), Trợ lý khoa quản lý danh sách tài khoản VJU (**Tài khoản & phân quyền**, `/api/users`) và chỉnh nóng **6 nhóm tham số động** (`calendar`, `rooms`, `teacherDayLimits`, `campuses`, `solver`, `availabilityGenerator` qua `/api/config`).
 
 ## 2. Chuẩn bị giảng viên thỉnh giảng
 
-**GĐCT, ĐPCT hoặc Trợ lý khoa** có thể mời giảng viên thỉnh giảng, nhập/cập nhật hồ sơ và khai báo giờ có thể dạy. Thông tin này được dùng để chuẩn bị lịch cho các lớp có giảng viên thỉnh giảng.
+**GĐCT, ĐPCT hoặc Trợ lý khoa** có thể mời giảng viên thỉnh giảng, nhập/cập nhật hồ sơ và khai báo giờ có thể dạy (hoặc bấm **Tự động khai giờ rảnh** cho từng giảng viên khi Trợ lý khoa bật **Chế độ kiểm thử**). GĐCT/ĐPCT đã gán CTĐT chỉ thấy và sửa giảng viên thỉnh giảng của CTĐT mình cùng giảng viên dùng chung.
 
-## 3. Khai báo giờ rảnh cơ hữu
+## 3. Khai báo giờ rảnh giảng viên cơ hữu
 
-Giảng viên cơ hữu tự khai giờ rảnh. **Trợ lý khoa** có thể nhập hoặc cập nhật giờ rảnh thay giảng viên. Trong bản demo, hồ sơ cơ hữu được chọn để thao tác chỉ là hồ sơ mô phỏng, không xác minh danh tính.
+- **Giảng viên cơ hữu (`resident`)** đăng nhập vào đúng hồ sơ `teacherId` được gán cho tài khoản để tự khai giờ rảnh Thứ 2–Thứ 6 (hệ thống chặn sửa hồ sơ người khác và chặn Thứ 7 bằng HTTP `403`/`400`).
+- **Trợ lý khoa (`assistant`)** có thể cập nhật thay từng giảng viên hoặc dùng nút **Khai toàn bộ giờ rảnh** (có hộp thoại xác nhận, giữ nguyên giờ đang dạy và lịch đã chốt) dựa trên tham số `availabilityGenerator` đang cấu hình.
 
-## 4. Xếp lịch
+## 4. Xếp lịch hai giai đoạn (CP-SAT)
 
-- **GĐCT** chọn CTĐT được giao và xếp lịch trong phạm vi CTĐT đó.
-- **Trợ lý khoa** có thể xếp lịch thay GĐCT khi cần, trên phạm vi toàn trường.
-- **ĐPCT không được cấp quyền xếp lịch.**
+- **GĐCT** xếp lịch trong phạm vi CTĐT được gán (`program`); yêu cầu xếp ngoài CTĐT bị backend từ chối (`403`).
+- **Trợ lý khoa** xếp lịch trên phạm vi toàn bộ dữ liệu đang nạp.
+- **ĐPCT** và **Xem thôi** không có quyền xếp lịch (`403`).
+- Giai đoạn 1 xếp giảng viên thỉnh giảng trước; Giai đoạn 2 ghép giảng viên cơ hữu vào các ô trống còn lại mà không phá vỡ cam kết Giai đoạn 1.
 
-Hệ thống giữ nguyên luồng giải hiện có: xếp giảng viên thỉnh giảng trước, sau đó ghép giảng viên cơ hữu vào các giờ còn phù hợp.
+## 5. Rà soát, lưu CSDL hợp nhất và xuất báo cáo
 
-## 5. Rà soát và hoàn tất
+Người có quyền kiểm tra kết quả trên lưới tuần, bản đồ mật độ (`DensityNavigator`), hộp thư vấn đề (`ProblemInbox`), kéo-thả chỉnh sửa, ghim/chốt lớp rồi lưu trực tiếp vào **CSDL hợp nhất Database-first** (7 bảng nghiệp vụ TKB + `users` + `system_metadata` trên SQLite hoặc MySQL 8.0), hoàn tác về mốc gần nhất (`moc_hoan_tac`) và xuất Excel chuẩn FATE hoặc lưới TKB.
 
-Người có quyền xếp lịch kiểm tra kết quả và các vấn đề được hệ thống báo; có thể chỉnh lịch thủ công theo chức năng hiện có, sau đó lưu hoặc xuất kết quả.
+## Giới hạn ngoài phạm vi còn giữ nguyên
 
-## Giới hạn của luồng hiện tại
-
-- Vai trò trên giao diện chỉ mô phỏng luồng thao tác, không phải đăng nhập hay cơ chế bảo vệ API.
-- Hồ sơ giảng viên thỉnh giảng hiện chưa gắn với CTĐT nên danh sách hồ sơ được dùng chung.
-- Mục 6 tạm hoãn; chưa bổ sung vai trò đăng nhập riêng cho JLE hoặc Phòng Đào tạo.
+- Tài khoản VJU được xác thực trên CSDL nội bộ của hệ thống (chưa nối trực tiếp cổng OAuth/SSO hoặc máy chủ SMTP gửi email tự động của nhà trường).
+- Hệ thống kiểm soát phòng theo pool sức chứa (`LT`/`LAB`), chưa gán mã phòng vật lý cụ thể; mục **Bản đã lưu** (`#/saved`) vẫn là màn chờ.
