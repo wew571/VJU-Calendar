@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { GraduationCap, Plus, TriangleAlert } from "lucide-react";
+import { GraduationCap, Plus, TriangleAlert, Wand2 } from "lucide-react";
 import { useAppData } from "../../context/AppDataContext";
 import TeacherEditDrawer from "../manual/TeacherEditDrawer";
 import { ListSearch } from "@/components/shared/list-search";
@@ -7,6 +7,14 @@ import { FilterSelect } from "@/components/shared/filter-select";
 import { Notice } from "@/components/shared/notice";
 import { Pill } from "@/components/shared/pill";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -17,6 +25,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { getRoleDefinition } from "../../constants/roles";
+import { useTesterMode } from "@/lib/tester-mode";
 
 // Trang nay GOP HAI man truoc day: "Giảng viên" (nhom rieng ngang hang, 2 tab
 // Co huu/Thinh giang) va "Chuẩn bị dữ liệu → Giờ rảnh GV" (chi xem/khai gio cua
@@ -47,9 +56,10 @@ function tongTiet(classes, teacherId) {
   return n;
 }
 
-export default function TeacherAvailabilityPage({ role, teacherId }) {
-  const { data, loading } = useAppData();
+export default function TeacherAvailabilityPage({ role, teacherId, assignedProgram = "" }) {
+  const { data, loading, generateAllTeacherAvailability } = useAppData();
   const permissions = getRoleDefinition(role);
+  const testerMode = useTesterMode();
   const allowedTypes = permissions.canDeclareOwnAvailability
     ? ["RESIDENT"]
     : permissions.canEditResidentAvailability
@@ -59,6 +69,8 @@ export default function TeacherAvailabilityPage({ role, teacherId }) {
   const [search, setSearch] = useState("");
   const [orgFilter, setOrgFilter] = useState("");
   const [drawerId, setDrawerId] = useState(null);
+  const [generateAllOpen, setGenerateAllOpen] = useState(false);
+  const [generatingAll, setGeneratingAll] = useState(false);
   const myTeacherId = teacherId == null ? "" : String(teacherId);
 
   const meta = LOAI[loai];
@@ -96,8 +108,14 @@ export default function TeacherAvailabilityPage({ role, teacherId }) {
   const selectedResident = residentTeachers.find(
     (teacher) => String(teacher.id) === myTeacherId,
   );
+  // GDCT/DPCT da gan CTDT chi thay GV thinh giang cua CTDT minh + GV dung chung
+  // (chua thuoc CTDT nao) - backend cung chan sua ngoai pham vi (TC-S2-BS-15).
+  const ctdtCuaToi = (role === "gdct" || role === "dpct") ? assignedProgram.trim().toLowerCase() : "";
+  const thuocCtdt = (teacher) =>
+    !ctdtCuaToi || teacher.type !== "GUEST" || !(teacher.programs?.length)
+    || teacher.programs.some((p) => p.toLowerCase() === ctdtCuaToi);
   const cuaLoai = (theoLoai[loai] ?? []).filter((teacher) =>
-    !permissions.canDeclareOwnAvailability || String(teacher.id) === myTeacherId,
+    (!permissions.canDeclareOwnAvailability || String(teacher.id) === myTeacherId) && thuocCtdt(teacher),
   );
 
   const orgs = useMemo(
@@ -125,6 +143,19 @@ export default function TeacherAvailabilityPage({ role, teacherId }) {
   // ra thay vi de nguoi dung tin bang nay la chuan.
   const chuaNapDanhSach = all.length > 0 && all.every((t) => t.inLecturerList == null);
   const ngoaiDanhSach = cuaLoai.filter((t) => t.inLecturerList === false);
+
+  const handleGenerateAll = async () => {
+    if (generatingAll) return;
+    setGeneratingAll(true);
+    try {
+      await generateAllTeacherAvailability();
+      setGenerateAllOpen(false);
+    } catch {
+      return;
+    } finally {
+      setGeneratingAll(false);
+    }
+  };
 
   if (!data) {
     return (
@@ -178,7 +209,10 @@ export default function TeacherAvailabilityPage({ role, teacherId }) {
               );
             })}
           </div>
-          <span className="text-muted-foreground text-xs">{meta.moTa}</span>
+          <span className="text-muted-foreground text-xs">
+            {meta.moTa}
+            {ctdtCuaToi && loai === "GUEST" && ` Đang lọc theo CTĐT ${assignedProgram.trim()} (kèm GV dùng chung).`}
+          </span>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <ListSearch
@@ -187,6 +221,17 @@ export default function TeacherAvailabilityPage({ role, teacherId }) {
               placeholder="Tìm tên, email, đơn vị"
               className="w-full sm:w-60"
             />
+            {permissions.canEditResidentAvailability && testerMode && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loading || generatingAll || all.length === 0}
+                onClick={() => setGenerateAllOpen(true)}
+              >
+                <Wand2 className="size-4" />
+                {generatingAll ? "Đang xử lý…" : "Khai toàn bộ giờ rảnh"}
+              </Button>
+            )}
             <FilterSelect
               label="Mọi đơn vị"
               searchable
@@ -304,6 +349,33 @@ export default function TeacherAvailabilityPage({ role, teacherId }) {
               : "Trợ lý khoa có thể cập nhật giờ rảnh thay giảng viên cơ hữu."}
         </div>
       </div>
+
+      <Dialog open={generateAllOpen} onOpenChange={(open) => !generatingAll && setGenerateAllOpen(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Khai toàn bộ giờ rảnh?</DialogTitle>
+            <DialogDescription>
+              Hệ thống sẽ sinh lại giờ rảnh cho <strong>{all.length} giảng viên</strong> thuộc cả hai
+              loại cơ hữu và thỉnh giảng, không phụ thuộc tab, từ khóa tìm kiếm hay bộ lọc đơn vị.
+              Toàn bộ giờ rảnh đã khai sẽ bị thay bằng kết quả mới. Giờ đang dạy và lịch đã chốt
+              được giữ nguyên.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={generatingAll}
+              onClick={() => setGenerateAllOpen(false)}
+            >
+              Hủy
+            </Button>
+            <Button type="button" disabled={generatingAll} onClick={handleGenerateAll}>
+              {generatingAll ? "Đang xử lý…" : "Xác nhận"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {drawerId != null && (
         <TeacherEditDrawer

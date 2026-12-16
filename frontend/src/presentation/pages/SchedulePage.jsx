@@ -63,6 +63,17 @@ export function openLessonInManual({ role, lesson, pendingMove, onOpen }) {
   return true;
 }
 
+// GDCT (TC-S2-BS-11): mac dinh khoa vao CTDT duoc phan cong va duoc xep/sua;
+// bat "Xem toan truong" thi bo khoa CTDT de XEM moi lop nhung CHI DOC (khong
+// keo-tha, khong xep) - sua van chi trong CTDT minh (backend cung chan).
+export function phamViGdct({ role, assignedProgram, programExists, xemToanTruong }) {
+  const programCuaGdct = role === "gdct" && programExists ? assignedProgram : null;
+  const fixedProgram = xemToanTruong ? null : programCuaGdct;
+  const canEdit = getRoleDefinition(role).canSchedule &&
+    (role !== "gdct" || Boolean(fixedProgram));
+  return { programCuaGdct, fixedProgram, canEdit };
+}
+
 export default function SchedulePage({ role, assignedProgram, filter, onFilterChange }) {
   const {
     data, guestResult, residentResult, loading, error, solveGuest, solveResident,
@@ -101,9 +112,10 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const programExists = (data?.classes ?? []).some((section) =>
     (section.programParts ?? []).includes(assignedProgram),
   );
-  const fixedProgram = role === "gdct" && programExists ? assignedProgram : null;
-  const canEdit = getRoleDefinition(role).canSchedule &&
-    (role !== "gdct" || Boolean(fixedProgram));
+  const [xemToanTruong, setXemToanTruong] = useState(false);
+  const { programCuaGdct, fixedProgram, canEdit } = phamViGdct({
+    role, assignedProgram, programExists, xemToanTruong,
+  });
   const scheduleScope = fixedProgram
     ? { programs: [fixedProgram], cohorts: [] }
     : phamVi;
@@ -142,7 +154,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     ...(fixedProgram ? { programs: [fixedProgram] } : {}),
   });
   const handlePhamViChange = (next) => {
-    if (fixedProgram) return;
+    if (programCuaGdct) return;
     setPhamVi(next);
     set(boLocTheoPhamVi(next));
   };
@@ -259,7 +271,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       </Notice>
     );
   }
-  if (role === "gdct" && !fixedProgram) {
+  if (role === "gdct" && !programCuaGdct) {
     return (
       <Notice tone="amber">
         CTĐT đã chọn không có trong dữ liệu hiện tại. Hãy đổi hồ sơ GĐCT và chọn CTĐT đang có dữ liệu.
@@ -517,9 +529,29 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         />
       </div>
 
-      {fixedProgram && (
+      {programCuaGdct && (
         <Notice tone="slate">
-          Hồ sơ GĐCT chỉ xem và xếp CTĐT <strong>{fixedProgram}</strong>. Các CTĐT khác không nằm trong phạm vi thao tác.
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {xemToanTruong ? (
+                <>Đang xem <strong>toàn trường</strong> ở chế độ chỉ đọc. Chỉ sửa được lịch CTĐT <strong>{programCuaGdct}</strong>.</>
+              ) : (
+                <>Hồ sơ GĐCT chỉ xem và xếp CTĐT <strong>{programCuaGdct}</strong>. Các CTĐT khác không nằm trong phạm vi thao tác.</>
+              )}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={xemToanTruong}
+              onClick={() => {
+                setPendingMove(null);
+                setXemToanTruong((v) => !v);
+              }}
+            >
+              {xemToanTruong ? `Về CTĐT ${programCuaGdct}` : "Xem toàn trường (chỉ đọc)"}
+            </Button>
+          </div>
         </Notice>
       )}
       <ScheduleToolbar

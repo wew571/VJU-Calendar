@@ -381,10 +381,11 @@ export default function GuidePage() {
                 </p>
                 <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
                   Dữ liệu lịch là trạng thái dùng chung của máy chủ; vai trò
-                  GĐCT bị giới hạn xếp lịch trong chương trình được gán. Tài
-                  khoản có thể xem bằng <code>py manage_users.py list-users</code>
-                  hoặc vô hiệu hóa bằng <code>py manage_users.py disable-user --username TEN</code>.
-                  Hiện chưa có giao diện quản lý người dùng.
+                  GĐCT bị giới hạn xếp lịch trong chương trình được gán. Trợ lý khoa
+                  có thể tạo, gán vai trò, khóa/mở tài khoản VJU trực tiếp trong mục
+                  <strong> Quản trị &amp; cấu hình → Tài khoản &amp; phân quyền</strong> hoặc
+                  dùng CLI <code>py manage_users.py</code>, đồng thời chỉnh tham số hệ thống
+                  động tại <strong>Cấu hình tham số</strong>.
                 </p>
               </Card>
 
@@ -416,9 +417,9 @@ export default function GuidePage() {
                   </div>
                 </div>
                 <Notice tone="amber" icon={AlertTriangle} className="mt-3">
-                  Dữ liệu lịch được lưu tự động trong snapshot JSON để khôi phục
-                  khi khởi động lại backend. Kết quả giải mới chưa lưu được dựng
-                  lại từ lịch chính thức; hãy bấm "Lưu thời khoá biểu" trước khi dừng.
+                  Dữ liệu lịch được lưu tự động vào CSDL (SQLite/MySQL) và hỗ trợ snapshot JSON để khôi phục
+                  khi khởi động lại backend. Nhập Excel hỗ trợ cả hai chế độ: Gộp thêm vào dữ liệu đang có (Merge) hoặc Xóa dữ liệu cũ nạp mới (Replace).
+                  Kết quả giải mới chưa lưu được dựng lại từ lịch chính thức; hãy bấm "Lưu thời khoá biểu" trước khi dừng.
                 </Notice>
               </Card>
             </>

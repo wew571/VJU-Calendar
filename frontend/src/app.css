@@ -626,15 +626,18 @@
       rgb(180 83 9 / 90%);
   }
 
+  /* AC-00.2 (BL02): nut hanh dong chinh (outline/secondary nhu "Bo loc them") giu
+     vien do VJU o ca trang thai thuong lan hover. */
   [data-slot='button'][data-variant='outline'],
   [data-slot='button'][data-variant='secondary'] {
-    border-color: rgb(var(--g-w) / 82%);
+    border-color: color-mix(in oklch, var(--primary) 58%, white);
     background: linear-gradient(120deg, rgb(var(--g-w) / 58%), rgb(var(--g-t1) / 38%), rgb(var(--g-t2) / 30%));
     box-shadow: inset 0 1px 0 rgb(var(--g-w) / 94%), 0 4px 13px rgb(var(--g-shadow) / 9%);
   }
 
   [data-slot='button'][data-variant='outline']:hover:not(:disabled),
   [data-slot='button'][data-variant='secondary']:hover:not(:disabled) {
+    border-color: var(--primary);
     background: linear-gradient(120deg, rgb(var(--g-w) / 72%), rgb(var(--g-t1) / 54%), rgb(var(--g-t2) / 40%));
   }
 

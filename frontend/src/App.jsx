@@ -14,6 +14,7 @@ import SchedulePage from "./presentation/pages/SchedulePage";
 import HistoryPage from "./presentation/pages/HistoryPage";
 import ManualEntryPage from "./presentation/pages/ManualEntryPage";
 import GuidePage from "./presentation/pages/GuidePage";
+import SystemPage from "./presentation/pages/SystemPage";
 import LoginScreen from "./presentation/LoginScreen";
 import { readUrlState, writeUrlState } from "./adapters/urlState";
 import { clampPageForRole, clampSubForRole } from "./constants/roles";
@@ -25,6 +26,7 @@ const PAGES = {
   history: HistoryPage,
   manual: ManualEntryPage,
   guide: GuidePage,
+  system: SystemPage,
 };
 
 // "Du lieu hoc phan" la bang mirror 29 cot Excel - rong hon man hinh ngay ca o
@@ -92,6 +94,7 @@ function AppShell({ user, onLogout }) {
     >
       <ActivePageComponent
         role={role}
+        currentUser={user}
         teacherId={user.teacherId}
         sub={safeSub}
         assignedProgram={program}

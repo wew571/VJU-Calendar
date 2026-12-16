@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   ChevronDown,
   LogOut,
@@ -16,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { getRoleDefinition } from '@/constants/roles';
+import { setTesterMode } from '@/lib/tester-mode';
 
 export function roleLabel(role) {
   return getRoleDefinition(role).label;
@@ -31,6 +33,12 @@ export function roleLabel(role) {
  */
 export function AppTopbar({ collapsed, onToggleSidebar, role, onChangeRole }) {
   const name = roleLabel(role);
+  // Chế độ kiểm thử chỉ dành cho vai trò cập nhật được giờ rảnh cơ hữu; đổi sang
+  // vai trò khác thì tắt hẳn để không lộ nút tự sinh giờ rảnh (BL10).
+  const canUseTesterMode = Boolean(getRoleDefinition(role).canEditResidentAvailability);
+  useEffect(() => {
+    if (!canUseTesterMode) setTesterMode(false);
+  }, [canUseTesterMode]);
 
   return (
     <header className="glass-topbar relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3">
@@ -62,7 +70,7 @@ export function AppTopbar({ collapsed, onToggleSidebar, role, onChangeRole }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-      <ThemeSwitcher />
+      <ThemeSwitcher showTesterToggle={canUseTesterMode} />
       {/* Vai trò · đăng xuất */}
       <DropdownMenu>
         <DropdownMenuTrigger className="hover:bg-muted focus-visible:ring-ring/50 flex shrink-0 items-center gap-2 rounded-md p-1 pr-2 focus-visible:ring-[3px] focus-visible:outline-none">

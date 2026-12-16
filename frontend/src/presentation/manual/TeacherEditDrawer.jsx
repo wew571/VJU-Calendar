@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { DrawerBody, DrawerSection } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useTesterMode } from "@/lib/tester-mode";
 
 const TITLE_SUGGESTIONS = ["ThS.", "TS.", "PGS.TS.", "GS.TS"];
 
@@ -37,6 +38,7 @@ function formFromTeacher(t) {
 // component dang dung o man "Khung gio da bao".
 export default function TeacherEditDrawer({ data, teacher, onClose, mode = "full" }) {
   const { loading, addManualTeacher, updateManualTeacher, generateTeacherAvailability } = useAppData();
+  const testerMode = useTesterMode();
   const [teacherId, setTeacherId] = useState(teacher?.id ?? null);
   const [form, setForm] = useState(teacher ? formFromTeacher(teacher) : emptyForm());
   const [typeTouched, setTypeTouched] = useState(Boolean(teacher));
@@ -63,6 +65,10 @@ export default function TeacherEditDrawer({ data, teacher, onClose, mode = "full
   // Sau khi vua tao xong trong phien nay, doc lai ban ghi moi nhat tu
   // data.teachers de co availabilitySlots hien tai (form nay khong tu giu).
   const liveTeacher = teacherId != null ? (data?.teachers || []).find((t) => t.id === teacherId) : null;
+  // Gui kem so phien ban da doc: neu CTDT khac vua sua cung GV, backend tra 409
+  // thay vi ghi de am tham (TC-S2-BS-22).
+  const withVersion = (payload) =>
+    liveTeacher?.version != null ? { ...payload, version: liveTeacher.version } : payload;
   const teacherClasses = teacherId == null ? [] : (data?.classes || []).filter(
     (c) => (c.teacherIds ?? [c.teacherId]).includes(teacherId),
   );
@@ -89,7 +95,7 @@ export default function TeacherEditDrawer({ data, teacher, onClose, mode = "full
     };
     try {
       if (teacherId != null) {
-        await updateManualTeacher(teacherId, payload);
+        await updateManualTeacher(teacherId, withVersion(payload));
       } else {
         const res = await addManualTeacher(payload);
         const created = res.teachers[res.teachers.length - 1];
@@ -104,7 +110,7 @@ export default function TeacherEditDrawer({ data, teacher, onClose, mode = "full
     if (teacherId == null) return;
     setError(null);
     try {
-      await updateManualTeacher(teacherId, { availability: slots });
+      await updateManualTeacher(teacherId, withVersion({ availability: slots }));
     } catch (err) {
       setError(err.message);
     }
@@ -303,7 +309,7 @@ export default function TeacherEditDrawer({ data, teacher, onClose, mode = "full
                   showInstructions={false}
                   saveLabel={(n) => (n === 0 ? "Xóa hết giờ rảnh" : `Lưu ${n} khung giờ`)}
                   onSave={handleSaveAvailability}
-                  onGenerateAvailability={mode === "full" ? handleGenerateAvailability : undefined}
+                  onGenerateAvailability={mode === "full" && testerMode ? handleGenerateAvailability : undefined}
                 />
               </DrawerSection>
             </div>

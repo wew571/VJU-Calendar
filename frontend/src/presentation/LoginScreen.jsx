@@ -42,7 +42,7 @@ export default function LoginScreen({ onLogin }) {
         <div className="glass-hero-card rounded-2xl border p-6">
           <h1 className="text-lg font-semibold">Đăng nhập</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Dùng tài khoản được quản trị viên cấp để tiếp tục.
+            Đăng nhập bằng tài khoản VJU (<code>@vju.ac.vn</code> / <code>@st.vju.ac.vn</code>) hoặc tên đăng nhập được cấp.
           </p>
 
           <form className="mt-5 space-y-4" onSubmit={submit}>
@@ -53,6 +53,7 @@ export default function LoginScreen({ onLogin }) {
                 id="login-username"
                 name="username"
                 onChange={(event) => setUsername(event.target.value)}
+                placeholder="Tên tài khoản hoặc email @vju.ac.vn"
                 required
                 value={username}
               />

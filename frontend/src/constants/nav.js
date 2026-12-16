@@ -25,6 +25,9 @@ import {
   ListChecks,
   Save,
   ScrollText,
+  Settings,
+  SlidersHorizontal,
+  Users,
 } from 'lucide-react';
 import { getRoleDefinition, allowedDataSubKeys } from './roles';
 
@@ -101,6 +104,15 @@ export const NAV_GROUPS = [
     children: [
       { key: 'log', label: 'Nhật ký thao tác', icon: ListChecks },
       { key: 'saved', label: 'Bản đã lưu', icon: Save },
+    ],
+  },
+  {
+    key: 'system',
+    label: 'Quản trị & cấu hình',
+    icon: Settings,
+    children: [
+      { key: 'config', label: 'Cấu hình tham số', icon: SlidersHorizontal },
+      { key: 'users', label: 'Tài khoản & phân quyền', icon: Users },
     ],
   },
 ];

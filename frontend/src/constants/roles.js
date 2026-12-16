@@ -24,11 +24,12 @@ export const ROLE_DEFINITIONS = {
   assistant: {
     label: "Trợ lý khoa",
     initials: "TK",
-    description: "Quản lý giảng viên thỉnh giảng, cập nhật giờ rảnh cơ hữu và xếp lịch toàn trường.",
-    pages: ["schedule", "data", "history", "guide"],
+    description: "Quản lý giảng viên thỉnh giảng, cập nhật giờ rảnh cơ hữu, cấu hình hệ thống, phân quyền và xếp lịch toàn trường.",
+    pages: ["schedule", "data", "history", "guide", "system"],
     dataSubKeys: ["availability"],
     canManageGuests: true,
     canEditResidentAvailability: true,
+    canManageSystem: true,
     canSchedule: true,
     scheduleScope: "school",
   },
@@ -63,7 +64,7 @@ export function isRole(role) {
 }
 
 export function getRoleDefinition(role) {
-  if (role === "staff") return ROLE_DEFINITIONS.assistant;
+  if (role === "staff" || role === "editor") return ROLE_DEFINITIONS.assistant;
   return ROLE_DEFINITIONS[role] ?? ROLE_DEFINITIONS.viewer;
 }
 
@@ -77,6 +78,9 @@ export function clampPageForRole(page, role) {
 }
 
 export function clampSubForRole(page, sub, role) {
+  if (page === "system") {
+    return ["config", "users"].includes(sub) ? sub : "config";
+  }
   if (page !== "data") return sub;
   const allowed = allowedDataSubKeys(role);
   return allowed.includes(sub) ? sub : allowed[0] ?? null;

@@ -95,8 +95,17 @@ export async function apiDownload(path, body, tenFileMacDinh = "tai-ve.xlsx") {
 
 export const apiGet = (path) => request(path);
 export const apiPost = (path, body) => request(path, { method: "POST", body });
+export const apiPut = (path, body) => request(path, { method: "PUT", body });
 export const apiPatch = (path, body) => request(path, { method: "PATCH", body });
 export const apiDelete = (path) => request(path, { method: "DELETE" });
+
+export const getSystemConfig = () => apiGet("/api/config");
+export const updateSystemConfig = (config) => apiPut("/api/config", { config });
+export const resetSystemConfig = () => apiPost("/api/config/reset", {});
+
+export const listUsers = () => apiGet("/api/users");
+export const createUserAccount = (payload) => apiPost("/api/users", payload);
+export const updateUserAccount = (userId, payload) => apiPatch(`/api/users/${userId}`, payload);
 
 export async function getAuthSession() {
   const result = await apiGet("/api/auth/session");
