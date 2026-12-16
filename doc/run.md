@@ -111,28 +111,35 @@ không chứa giá trị proxy dự phòng. Backend không cần cấu hình COR
 ## Kiểm tra nhanh backend
 
 ```
-curl http://127.0.0.1:5055/api/state
+curl http://127.0.0.1:5055/api/auth/session
 ```
 
 | Trả về | Nghĩa là |
 |---|---|
-| `{"hasData":true,...}` | Chạy tốt, đã có dữ liệu. |
-| `{"error":"Chưa có dữ liệu..."}` kèm mã 400 | Chạy tốt nhưng chưa nạp Excel. **Đúng hành vi**, không phải lỗi. |
+| `{"authenticated":false,"user":null,"csrfToken":null}` (HTTP 200) | Máy chủ chạy tốt, xác thực đang hoạt động đúng thiết kế (mọi API nội bộ như `/api/state` sẽ trả `401` khi chưa đăng nhập). |
+| `{"authenticated":true,"user":{...},"csrfToken":"..."}` | Phiên đăng nhập hợp lệ đang hoạt động. |
 | Không kết nối được | Flask chưa chạy. |
 
-## Bộ test API tự động
+## Bộ test tự động (Backend + Frontend)
 
-`test/runtests.py` chạy tuần tự 96 test case (TC-01 → TC-96) qua Flask test
-client, không cần mở cổng. Script **tự backup** `manual_state_snapshot.json` và
-`moc_hoan_tac.json` trước khi test rồi khôi phục lại sau, nên chạy được ngay cả
-khi đang có dữ liệu thật — nhưng vẫn nên chạy lúc Flask không hoạt động:
+Hệ thống gồm 3 bộ kiểm thử tự động cần chạy xanh 100% trước khi bàn giao:
 
+1. **Bộ test hồi quy API (`test/runtests.py` — 97/97 PASS):** chạy qua Flask test client với CSDL tạm riêng, không làm ảnh hưởng dữ liệu thật:
 ```
 py test/runtests.py
 ```
 
-Mỗi test in một dòng `[PASS]`/`[FAIL]` kèm mã TC và mô tả; dòng `[FAIL]` có thêm
-chi tiết để đối chiếu.
+2. **Bộ unit & integration test Backend (`pytest` — 134/134 PASS):** bao gồm xác thực VJU, CSRF, 5 vai trò, quản trị tài khoản (`/api/users`), cấu hình tham số động 6 nhóm (`/api/config`), Database-first và quy tắc CP-SAT:
+```
+py -m pytest test/backend -q
+```
+
+3. **Bộ component & acceptance test Frontend (`Vitest` — 31/31 file, 166/166 tests PASS) và build production:**
+```
+cd frontend
+npm test
+npm run build
+```
 
 ## Kiểm tra "xếp theo phạm vi"
 
@@ -245,16 +252,14 @@ taskkill /PID <pid> /F
 
 ## Dữ liệu nằm ở đâu
 
-Hai file **dữ liệu runtime** dưới đây nằm trong `webapp/`, khác với hai file **cấu hình** `config/backend.json` và `config/frontend.json` ở gốc dự án. Đường dẫn dữ liệu neo theo vị trí file `.py` (`__file__`), còn các file cấu hình neo theo vị trí mã nguồn backend/Vite; không phụ thuộc thư mục hiện tại khi chạy lệnh.
+Từ bản tích hợp Sprint 4, hệ thống chạy theo kiến trúc **Database-first** (SQLAlchemy hỗ trợ SQLite mặc định và MySQL 8.0 qua biến môi trường `DATABASE_URL`):
 
-| File | Là gì |
+| Nguồn lưu trữ | Vai trò |
 |---|---|
-| `manual_state_snapshot.json` | **Nguồn dữ liệu chính** — toàn bộ công nhập liệu. Ghi lại sau mỗi thao tác `/api/manual/*`. Mất file này là mất hết. |
-| `moc_hoan_tac.json` | Mốc để nút "Huỷ thay đổi" quay về. |
+| `webapp/vju_calendar.sqlite3` (hoặc MySQL `DATABASE_URL`) | **Nguồn dữ liệu chính** — lưu hợp nhất 7 bảng nghiệp vụ TKB (`coordinators`, `lecturers`, `lecturer_availabilities`, `courses`, `classes`, `rooms`, `schedules`), bảng tài khoản VJU (`users`), mốc hoàn tác (`moc_hoan_tac`) và cấu hình tham số động 6 nhóm (`system_metadata`). Có thể đổi đường dẫn SQLite bằng biến `VJU_DATABASE_PATH`. |
+| `manual_state_snapshot.json` / `moc_hoan_tac.json` (tùy chọn) | Chỉ dùng để **tự động migrate một lần** nếu CSDL đang trống mà phát hiện dữ liệu JSON cũ, hoặc ghi thêm bản sao dự phòng khi bật `VJU_JSON_BACKUP=true`. |
 
-Cả hai đều **gitignore** và **tự nạp lại** khi Flask khởi động — tắt app không mất
-dữ liệu. Riêng kết quả giải (Giai đoạn 1 & 2) **không** được lưu: mở lại app phải
-bấm Giải lại.
+Các file CSDL cục bộ đều nằm trong `.gitignore` và **tự nạp lại** khi Flask khởi động — tắt app không mất dữ liệu hay cấu hình động đã lưu. Riêng kết quả giải chưa lưu (Giai đoạn 1 & 2) không tự lưu qua lần khởi động lại máy chủ: mở lại app chỉ cần bấm Giải lại hoặc dùng lịch đã lưu trong DB.
 
 ## Lỗi hay gặp
 

@@ -1,0 +1,57 @@
+# Cấu hình Render Blueprint (render.yaml) — triển khai bản tích hợp Sprint 4 (wew571/VJU-Calendar)
+# Các giá trị bí mật (DATABASE_URL, tài khoản quản trị đầu tiên) KHÔNG ghi trong file này:
+# `sync: false` buộc nhập tay trên Render Dashboard; VJU_SECRET_KEY do Render tự sinh ngẫu nhiên.
+services:
+  # ==========================================
+  # 1. PRODUCTION ENVIRONMENT (nhánh main — sau khi merge Pull Request sprint4-release)
+  # ==========================================
+  - type: web
+    name: vju-calendar-production
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: singapore          # Khu vực gần Việt Nam nhất
+    plan: free
+    branch: main
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: VJU_COOKIE_SECURE
+        value: "true"
+      - key: VJU_SECRET_KEY
+        generateValue: true    # Render tự sinh chuỗi ngẫu nhiên (>= 32 ký tự)
+      - key: DATABASE_URL
+        sync: false            # mysql+pymysql://user:pass@host:3306/vju_calendar?charset=utf8mb4 (CSDL bền vững)
+      - key: VJU_BOOTSTRAP_ADMIN_USER
+        sync: false
+      - key: VJU_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: SNAPSHOT_PATH
+        value: /app/webapp/data/manual_state_snapshot_prod.json
+
+  # ==========================================
+  # 2. SANDBOX ENVIRONMENT (nhánh tích hợp sprint4-release — kiểm thử trước khi merge)
+  # ==========================================
+  - type: web
+    name: vju-calendar-sandbox
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: singapore
+    plan: free
+    branch: sprint4-release
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: sandbox
+      - key: VJU_COOKIE_SECURE
+        value: "true"
+      - key: VJU_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: VJU_BOOTSTRAP_ADMIN_USER
+        sync: false
+      - key: VJU_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: SNAPSHOT_PATH
+        value: /app/webapp/data/manual_state_snapshot_sandbox.json

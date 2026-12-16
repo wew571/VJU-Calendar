@@ -1,8 +1,8 @@
 # Quy trình nghiệp vụ xếp TKB — vai trò và phạm vi
 
 > Phạm vi: quy trình nghiệp vụ xếp thời khóa biểu (vai trò nào làm gì, input/xử lý/
-> output từng bước), áp dụng cho N khoa dùng chung phòng. Không bao gồm phân quyền/
-> tài khoản đăng nhập và giao diện cụ thể — xem mục 8.
+> output từng bước), áp dụng cho N khoa dùng chung phòng. Đã đồng bộ với bản triển khai
+> đăng nhập tài khoản VJU và phân quyền API thực tế ở Sprint 4 — xem thêm mục 8.
 
 ## 1. Vai trò & trách nhiệm
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | **GĐCT** (Giám đốc Chương trình) | Một CTĐT được phân công | Mời giảng viên thỉnh giảng; nhập/cập nhật hồ sơ và giờ có thể dạy của họ; xếp TKB trong CTĐT phụ trách. |
 | **ĐPCT** (Điều phối CT) | Một CTĐT được phân công | Mời giảng viên thỉnh giảng; nhập/cập nhật hồ sơ và giờ có thể dạy của họ. Không được mặc định có quyền xếp lịch. |
-| **Trợ lý khoa** | Toàn trường | Có thể thực hiện các việc về giảng viên thỉnh giảng; nhập/cập nhật giờ rảnh thay giảng viên cơ hữu; xếp lịch thay GĐCT khi cần, trên phạm vi toàn trường. |
+| **Trợ lý khoa** | Toàn trường | Quản lý dữ liệu học phần (nhập/xuất Excel 2 bước); quản lý giảng viên thỉnh giảng; cập nhật hoặc tự sinh giờ rảnh thay giảng viên cơ hữu (`Khai toàn bộ giờ rảnh`); xếp lịch toàn trường; quản trị tài khoản VJU và bảng cấu hình tham số động 6 nhóm. |
 | **Giảng viên cơ hữu** | Hồ sơ giảng viên của chính mình | Tự khai giờ rảnh. |
 
 Mỗi CTĐT có một GĐCT và một ĐPCT. Toàn trường hiện có 9 CTĐT, trong đó 6 CTĐT
@@ -78,8 +78,9 @@ nguyên tắc ở mục 5. Kết quả "Môn X cần K lớp" thuộc CTĐT do G
 GĐCT, ĐPCT và Trợ lý khoa đều có thể mời GV thỉnh giảng, nhập/cập nhật hồ sơ GV mới
 và nhập/cập nhật giờ có thể dạy. GĐCT/ĐPCT thao tác theo nhiệm vụ của CTĐT mình;
 Trợ lý khoa có phạm vi thao tác toàn trường. Cùng một hồ sơ GV có thể được dùng ở
-nhiều CTĐT; cách gán/quản lý quyền sở hữu hồ sơ dùng chung cần được thống nhất khi
-triển khai tài khoản thật.
+nhiều CTĐT. Từ 12/12/2026, CTĐT của một GV = CTĐT khai báo tay (`programs`) cộng CTĐT
+của lớp GV đang dạy; GĐCT/ĐPCT đã gán CTĐT chỉ sửa GV của CTĐT mình và GV dùng chung
+(chưa thuộc CTĐT nào); sửa đồng thời được chặn bằng `version` (HTTP 409).
 
 ### [3] Khai báo giờ rảnh
 
@@ -166,11 +167,7 @@ hệ thống tự tính ra:
 | [4] Xếp TKB theo giờ | Tự tay xếp/sửa giờ dạy cho 1 hoặc nhiều buổi học, không bắt buộc chạy tự động |
 | [5] Gán phòng | Tự tay gán/đổi phòng cụ thể cho 1 buổi học, không bắt buộc theo gán tự động |
 
-## 8. Ngoài phạm vi tài liệu này
+## 8. Hiện trạng phân quyền & điểm ngoài phạm vi
 
-- Tài khoản và phân quyền bảo mật thật. Vai trò chọn trên giao diện demo không xác
-  thực người dùng và không bảo vệ API.
-- Người được phép nhập/nạp/chỉnh sửa dữ liệu lớp học phần và nhập file Excel: yêu
-  cầu hiện tại chưa chỉ định vai trò này.
-- Giao diện cụ thể cho từng vai trò.
-- Cách tổng hợp dữ liệu phòng/TKB từ nhiều khoa về một nơi chung — chưa chốt.
+- **Đã triển khai:** Đăng nhập bằng tài khoản VJU (`username` hoặc email `@vju.ac.vn` / `@st.vju.ac.vn`) và phân quyền máy chủ thực tế cho 5 vai trò (`gdct`, `dpct`, `assistant`, `resident`, `viewer`) kèm bảo vệ `X-CSRF-Token`. Trong bản tích hợp Sprint 4, **Trợ lý khoa (`assistant`)** phụ trách màn Dữ liệu học phần / nạp Excel hai bước, khai toàn bộ giờ rảnh, quản trị tài khoản và cấu hình tham số động.
+- **Ngoài phạm vi bản hiện tại:** Kết nối trực tiếp cổng OAuth/SSO của trường; gán mã phòng vật lý cụ thể theo sức chứa; cách tổng hợp dữ liệu phòng/TKB liên khoa về Phòng Đào tạo ở bước [5].

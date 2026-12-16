@@ -1,6 +1,8 @@
-# Giải thích các mục trong cấu hình backend
+# Giải thích các mục trong cấu hình backend (và Bảng cấu hình tham số động)
 
-Cứ hình dung `config/backend.json` giống như **bảng "luật chơi"** mà cả hệ thống phải tuân theo. Dưới đây là ý nghĩa của từng dòng trong file mẫu [`config/backend-example.json`](../config/backend-example.json), giải thích theo kiểu dễ hiểu nhất có thể.
+Cứ hình dung cấu hình backend giống như **bảng "luật chơi"** mà cả hệ thống phải tuân theo. Hệ thống hỗ trợ **hai cách quản lý đồng bộ**:
+1. **Chỉnh trực tiếp trên giao diện web (khuyến nghị):** Đăng nhập bằng tài khoản **Trợ lý khoa (`assistant`)**, mở mục **Quản trị & cấu hình → Cấu hình tham số** (`#/system`). Mọi thay đổi trên đủ 6 nhóm tham số (`calendar`, `rooms`, `teacherDayLimits`, `campuses`, `solver`, `availabilityGenerator`) gửi qua `PUT /api/config` sẽ được kiểm định, **áp dụng nóng tức thì** cho bộ giải CP-SAT và bộ sinh giờ rảnh mà không cần khởi động lại máy chủ, đồng thời lưu bền vững vào bảng `system_metadata` trong CSDL (có nút **Khôi phục mặc định** qua `POST /api/config/reset`).
+2. **Tệp khởi tạo `config/backend.json`:** Dùng làm cấu hình khởi điểm khi CSDL chưa có bản ghi cấu hình động. Dưới đây là ý nghĩa của từng dòng trong file mẫu [`config/backend-example.json`](../config/backend-example.json).
 
 ## `calendar` — Lịch tuần trông như thế nào
 
@@ -70,4 +72,4 @@ Nhóm này **không ảnh hưởng đến dữ liệu thật**, chỉ có tác d
 
 > 📝 **Nếu chưa quen đọc file cấu hình:** Bạn không cần hiểu hết ngay tất cả các dòng ở trên. Muốn dùng thử hệ thống, cứ giữ nguyên các giá trị mặc định — chúng đã được chọn sẵn để phù hợp với cách vận hành thực tế của VJU. Chỉ khi nào cần đổi số phòng, đổi giờ nghỉ trưa hay chỉnh tỷ lệ gợi ý giờ rảnh thì mới cần quay lại sửa đúng dòng liên quan.
 
-> ℹ️ File cũ tạo trước khi có mục `availabilityGenerator` vẫn chạy được bình thường — hệ thống sẽ tự dùng các giá trị mặc định ở trên. Nhưng nếu bạn **đã** thêm mục này vào rồi mà gõ sai (ví dụ tổng `selectionGroupWeights` không bằng 100, hoặc để `replaceExistingAvailability: false`), hệ thống sẽ **dừng khởi động** và báo lỗi rõ ràng thay vì âm thầm bỏ qua, để tránh chạy nhầm với cấu hình sai.
+> ℹ️ Khi lưu qua giao diện web (`PUT /api/config`) hoặc đọc file `config/backend.json`, hệ thống luôn kiểm định chặt toàn bộ schema (ví dụ tổng `selectionGroupWeights` phải bằng `100`, `replaceExistingAvailability` phải là `true`, số phòng/tiết/giới hạn ngày hợp lệ). Nếu cấu hình sai, API trả `400` kèm lý do rõ ràng và giữ nguyên cấu hình đang chạy; khi lưu thành công, cấu hình mới được nạp tự động ở mọi lần khởi động máy chủ tiếp theo từ bảng `system_metadata` trong CSDL.

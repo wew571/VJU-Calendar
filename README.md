@@ -64,7 +64,7 @@ Dự án ưu tiên các công nghệ hiện đại, ổn định và dễ bảo 
 | **Giao diện** | **React + Vite** | Giúp trang web phản hồi tức thì, mượt mà và trực quan. |
 | **Kiểu dáng & Màu sắc** | **Tailwind CSS + shadcn/ui** | Tạo nên giao diện đẹp mắt, nhất quán theo phong cách nhận diện VJU. |
 | **Máy chủ API** | **Python (Flask)** | Tiếp nhận các thao tác từ giao diện và điều phối các tác vụ. |
-| **Cơ sở dữ liệu tài khoản** | **SQLite** | Lưu tài khoản, mật khẩu đã băm, vai trò và phạm vi được phân công. |
+| **Cơ sở dữ liệu (Database-first)** | **SQLAlchemy + SQLite / MySQL 8.0** | Lưu hợp nhất 7 bảng nghiệp vụ TKB (`coordinators`, `lecturers`, `lecturer_availabilities`, `courses`, `classes`, `rooms`, `schedules`), bảng tài khoản VJU (`users`), mốc hoàn tác và cấu hình động (`system_metadata`). |
 | **Bộ não giải toán** | **Google OR-Tools (CP-SAT)** | Thuật toán giải bài toán tối ưu hóa, tự động xếp lịch theo các quy tắc nghiệp vụ. |
 | **Xử lý bảng tính** | **Pandas / OpenPyXL** | Đọc dữ liệu từ file Excel đầu vào và xuất file Excel kết quả. |
 
@@ -72,24 +72,25 @@ Dự án ưu tiên các công nghệ hiện đại, ổn định và dễ bảo 
 
 ## 🔄 4. Quy Trình Hoạt Động Của Hệ Thống
 
-Quy trình xếp lịch cơ bản trên hệ thống diễn ra qua 4 bước:
+Quy trình xếp lịch cơ bản trên hệ thống diễn ra qua 5 bước (sau khi đăng nhập bằng tài khoản VJU):
 
 ```
-[Bước 1: Nạp dữ liệu] ──> Nhập file Excel kế hoạch giảng dạy vào hệ thống.
+[Bước 0: Đăng nhập VJU] ──> Đăng nhập bằng username hoặc email @vju.ac.vn / @st.vju.ac.vn; hệ thống tự gắn đúng vai trò & phạm vi.
           │
           ▼
-[Bước 2: Chuẩn bị giờ] ──> GĐCT / ĐPCT / Trợ lý khoa cập nhật hồ sơ và giờ có thể dạy của giảng viên thỉnh giảng.
+[Bước 1: Nạp dữ liệu & cấu hình] ──> Trợ lý khoa (assistant) nạp file Excel 2 bước (Gộp thêm / Thay thế), quản trị tài khoản và chỉnh 6 nhóm tham số động (#/system).
           │
           ▼
-[Bước 3: Khai giờ cơ hữu] ──> Giảng viên cơ hữu tự khai giờ rảnh; Trợ lý khoa có thể cập nhật thay.
+[Bước 2: Chuẩn bị giờ thỉnh giảng] ──> GĐCT / ĐPCT / Trợ lý khoa cập nhật hồ sơ và giờ có thể dạy của giảng viên thỉnh giảng (hoặc tự sinh đề xuất).
           │
           ▼
-[Bước 4: Xếp lịch] ──> GĐCT xếp CTĐT phụ trách; Trợ lý khoa có thể xếp thay trên phạm vi toàn trường.
+[Bước 3: Khai giờ cơ hữu] ──> Giảng viên cơ hữu tự khai giờ rảnh cá nhân; Trợ lý khoa có thể cập nhật thay hoặc dùng nút "Khai toàn bộ giờ rảnh".
+          │
+          ▼
+[Bước 4: Xếp lịch & lưu DB] ──> GĐCT xếp CTĐT phụ trách; Trợ lý khoa xếp toàn trường. Mọi thay đổi và mốc hoàn tác lưu trực tiếp vào CSDL hợp nhất.
 ```
 
-ĐPCT không được mặc định có quyền xếp lịch. JLE và Phòng Đào tạo điều phối nghiệp
-vụ nhưng không có vai trò đăng nhập riêng theo yêu cầu hiện tại. Backend xác thực
-tài khoản lưu trong SQLite và kiểm tra quyền theo vai trò cho từng API.
+ĐPCT không có quyền xếp lịch. JLE và Phòng Đào tạo điều phối nghiệp vụ nhưng không có vai trò đăng nhập riêng theo yêu cầu hiện tại. Backend xác thực tài khoản lưu trong CSDL (SQLite mặc định hoặc MySQL 8.0 qua `DATABASE_URL`) và kiểm tra quyền + `X-CSRF-Token` theo vai trò cho mọi API.
 
 ---
 
@@ -97,7 +98,8 @@ tài khoản lưu trong SQLite và kiểm tra quyền theo vai trò cho từng A
 
 ```text
 VJU-Calendar/
-├── config/                       # Cấu hình cục bộ
+├── config/                       # Cấu hình cục bộ & lược đồ CSDL
+│   ├── schema.sql                # Lược đồ 9 bảng hợp nhất (7 bảng TKB + users + system_metadata)
 │   ├── backend-example.json      # Mẫu tham số lịch học và solver của Flask
 │   ├── frontend-example.json     # Mẫu thiết lập proxy API cho Vite
 │   ├── backend.json              # Cấu hình backend thật (tự tạo, Git bỏ qua)
@@ -107,41 +109,47 @@ VJU-Calendar/
 │   ├── src/
 │   │   ├── adapters/             # Chuyển đổi và phân tích dữ liệu từ API
 │   │   ├── components/           # Thành phần giao diện dùng chung
-│   │   ├── constants/            # Hằng số của giao diện
+│   │   ├── constants/            # Hằng số, điều hướng & ma trận vai trò
 │   │   ├── context/              # Trạng thái dùng chung của React
 │   │   ├── hooks/                # React hooks
 │   │   ├── lib/                  # Tiện ích frontend
-│   │   ├── presentation/         # Trang, màn hình và thành phần nghiệp vụ
-│   │   ├── services/             # Gọi API backend
+│   │   ├── presentation/         # Màn đăng nhập, TKB, dữ liệu, quản trị hệ thống (#/system)
+│   │   ├── services/             # Gọi API backend kèm X-CSRF-Token
 │   │   ├── App.jsx               # Component gốc
 │   │   └── main.jsx              # Điểm khởi tạo React
 │   ├── package.json              # Dependencies và script npm
 │   └── vite.config.js            # Đọc proxy từ config/frontend.json
 ├── webapp/                       # Backend Python Flask
-│   ├── api/                      # Các endpoint HTTP
-│   ├── domain/                   # Quy tắc và xử lý nghiệp vụ
-│   ├── app.py                    # Điểm khởi động Flask
-│   ├── app_config.py             # Đọc và kiểm tra config/backend.json
-│   ├── scheduler_core.py         # Mô hình xếp lịch CP-SAT
+│   ├── api/                      # Các endpoint HTTP (auth, authz, users, config_api, solve, ...)
+│   ├── domain/                   # Quy tắc nghiệp vụ (roles, system_config, hoan_tac, pham_vi, ...)
+│   ├── app.py                    # Điểm khởi động Flask + nạp cấu hình từ DB
+│   ├── app_config.py             # Đọc, kiểm tra và áp dụng nóng cấu hình 6 nhóm tham số
+│   ├── database.py               # Lớp CSDL SQLAlchemy hợp nhất (SQLite / MySQL 8.0)
+│   ├── manage_users.py           # CLI quản trị tài khoản VJU (create/list/disable-user)
+│   ├── scheduler_core.py         # Mô hình xếp lịch CP-SAT 2 giai đoạn
 │   ├── state.py                  # Trạng thái phiên làm việc
-│   ├── snapshot.py               # Lưu và khôi phục dữ liệu nhập tay
+│   ├── snapshot.py               # Lưu/nạp Database-first + tự động migrate từ JSON cũ
 │   ├── fate_import.py            # Đọc và chuẩn hóa Excel
-│   ├── fate_export.py            # Xuất dữ liệu Excel
+│   ├── fate_export.py            # Xuất dữ liệu Excel chuẩn FATE
 │   ├── fate_export_luoi.py       # Xuất lưới thời khóa biểu
 │   ├── fate_audit.py             # Kiểm tra dữ liệu Excel
 │   ├── fate_lecturers.py         # Đọc danh sách giảng viên
 │   ├── kiem_tra_pham_vi.py       # Kiểm tra xếp lịch theo phạm vi
 │   ├── kiem_tra_chuyen_di.py     # Kiểm tra tối ưu di chuyển
 │   ├── kiem_tra_nhom_sinh_vien.py # Kiểm tra trùng lịch sinh viên
-│   └── requirements.txt          # Dependencies Python
+│   └── requirements.txt          # Dependencies Python (Flask, OR-Tools, SQLAlchemy, PyMySQL)
 ├── doc/                          # Tài liệu dự án
+│   ├── System specification.md   # Đặc tả hệ thống v2.5 (bản tích hợp hoàn chỉnh)
 │   ├── PHAN-TICH-RANG-BUOC.md
 │   ├── QUY-TRINH-NGHIEP-VU-XEP-TKB.md
 │   ├── HUONG_DAN_SU_DUNG.docx
-│   ├── GIAI-THICH-CAU-HINH-BACKEND.md # Giải thích từng mục trong config/backend.json
-│   └── run.md                    # Hướng dẫn chạy và kiểm tra chuyên sâu
+│   ├── HUONG_DAN_DEPLOY_RENDER.md # Hướng dẫn đóng gói Docker & triển khai HTTPS Render
+│   ├── GIAI-THICH-CAU-HINH-BACKEND.md # Giải thích 6 nhóm tham số cấu hình động
+│   └── run.md                    # Hướng dẫn chạy và kiểm thử chuyên sâu
+├── Dockerfile                    # Đóng gói multi-stage React + Flask/Gunicorn
+├── docker-compose.yml            # Môi trường phát triển & MySQL 8.0 (dùng biến môi trường)
+├── render.yaml                   # Render Blueprint triển khai web HTTPS
 ├── main.py                       # Khởi chạy cả backend và frontend
-├── check_real_fate_data.py       # Công cụ kiểm tra dữ liệu thực
 ├── .gitignore                    # Danh sách file Git bỏ qua
 └── README.md                     # Tài liệu tổng quan
 ```
@@ -193,25 +201,24 @@ Nếu chưa có một hoặc cả hai file cấu hình, khi chạy `py main.py`,
 
 Muốn hiểu ý nghĩa từng mục trong `config/backend.json`, xem giải thích chi tiết tại `doc/GIAI-THICH-CAU-HINH-BACKEND.md`.
 
-Sau khi sửa một trong hai file cấu hình, hãy dừng chương trình và chạy lại để áp dụng thay đổi. Không đưa hai file cấu hình thật lên Git.
+Sau khi sửa file `config/frontend.json`, hãy dừng chương trình và chạy lại để áp dụng thay đổi. Riêng **6 nhóm tham số backend** (`calendar`, `rooms`, `teacherDayLimits`, `campuses`, `solver`, `availabilityGenerator`), Trợ lý khoa (`assistant`) có thể chỉnh trực tiếp ngay trên giao diện web (**Quản trị & cấu hình → Cấu hình tham số**, API `/api/config`) và áp dụng nóng lập tức mà không cần khởi động lại máy chủ. Không đưa hai file cấu hình thật lên Git.
 
 ---
 
 ### Bước 3: Chạy chương trình
 
-Trước khi đăng nhập lần đầu, hãy tạo tài khoản trong thư mục `webapp`:
+Trước khi đăng nhập lần đầu, hãy tạo tài khoản quản trị (`assistant`) trong thư mục `webapp` (hoặc đặt sẵn biến môi trường `VJU_BOOTSTRAP_ADMIN_USER` và `VJU_BOOTSTRAP_ADMIN_PASSWORD` khi triển khai Docker/Render):
 
 ```bash
-py manage_users.py create-user --username ten-dang-nhap --role assistant
+py manage_users.py create-user --username admin --email admin@vju.ac.vn --role assistant
 ```
 
-Chương trình sẽ hỏi mật khẩu hai lần và không ghi mật khẩu vào lịch sử dòng lệnh.
-Các vai trò `gdct` cần thêm `--program MA_CTDT`; vai trò `resident` cần thêm
-`--teacher-id MA_GIANG_VIEN`. Dùng `py manage_users.py list-users` để xem tài
-khoản hoặc `py manage_users.py disable-user --username ten-dang-nhap` để vô hiệu hóa.
-SQLite chỉ lưu tài khoản; dữ liệu lịch vẫn được lưu trong snapshot JSON. Mặc định
-cơ sở dữ liệu là `webapp/vju_calendar.sqlite3`; có thể đổi bằng biến môi trường
-`VJU_DATABASE_PATH`.
+Chương trình sẽ hỏi mật khẩu hai lần (tối thiểu 12 ký tự) và không ghi mật khẩu vào lịch sử dòng lệnh.
+Tài khoản có thể đăng nhập bằng `username` hoặc email VJU (`@vju.ac.vn` / `@st.vju.ac.vn`).
+Các vai trò `gdct` cần thêm `--program MA_CTDT`; vai trò `resident` cần thêm `--teacher-id MA_GIANG_VIEN`.
+Sau khi đăng nhập bằng tài khoản `assistant`, bạn có thể tạo, sửa, phân quyền và bật/khóa tài khoản trực tiếp ngay trên giao diện web (**Quản trị & cấu hình → Tài khoản & phân quyền**) hoặc dùng CLI (`list-users`, `disable-user`).
+
+**Lưu trữ Database-first:** Toàn bộ dữ liệu học phần, giảng viên, lịch đã lưu, mốc hoàn tác, cấu hình tham số động và tài khoản người dùng đều được lưu hợp nhất trong CSDL (mặc định là `webapp/vju_calendar.sqlite3`, đổi đường dẫn bằng `VJU_DATABASE_PATH`, hoặc kết nối MySQL 8.0 bền vững qua biến môi trường `DATABASE_URL`). Nếu hệ thống phát hiện file `manual_state_snapshot.json` cũ khi CSDL đang trống, hệ thống sẽ tự động chuyển dữ liệu sang CSDL một lần duy nhất; chỉ ghi thêm bản sao JSON nếu đặt `VJU_JSON_BACKUP=true`.
 
 Sau bước 1, cửa sổ dòng lệnh đang ở thư mục `frontend/`. Chạy lệnh sau để trở về thư mục gốc và khởi động cả backend lẫn frontend:
 
@@ -238,7 +245,9 @@ Chương trình sẽ kiểm tra hai file cấu hình, cài thêm thư viện n�
 ## 🤝 8. Hỗ Trợ & Đóng Góp
 
 - Nếu gặp sự cố trong quá trình cài đặt hoặc vận hành, bạn có thể kiểm tra thêm tài liệu chi tiết tại:
-  - `doc/run.md`: Hướng dẫn kỹ thuật và lệnh kiểm thử sâu.
+  - `doc/System specification.md`: Đặc tả hệ thống v2.5 (bản tích hợp hoàn chỉnh Sprint 4).
+  - `doc/run.md`: Hướng dẫn kỹ thuật và lệnh kiểm thử sâu (`pytest`, `runtests.py`, `vitest`).
+  - `doc/HUONG_DAN_DEPLOY_RENDER.md`: Hướng dẫn đóng gói Docker và triển khai HTTPS lên Render.
   - `doc/QUY-TRINH-NGHIEP-VU-XEP-TKB.md`: Quy trình nghiệp vụ đào tạo chi tiết.
-  - `doc/GIAI-THICH-CAU-HINH-BACKEND.md`: Giải thích từng tham số trong `config/backend.json`.
+  - `doc/GIAI-THICH-CAU-HINH-BACKEND.md`: Giải thích 6 nhóm tham số cấu hình động.
 - Chúc bạn có trải nghiệm làm việc hiệu quả và thuận lợi cùng **VJU-Calendar**! 🎉

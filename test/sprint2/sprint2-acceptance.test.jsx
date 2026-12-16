@@ -22,6 +22,10 @@ vi.mock("@/context/AppDataContext", () => ({
 }));
 
 vi.mock("@/presentation/manual/SectionTable", () => ({
+  STATUS_META: {
+    ready_auto: { label: "Tự động xếp", tone: "amber" },
+    ready_fixed: { label: "Giờ cố định", tone: "emerald" },
+  },
   default: ({ rows }) => <div data-testid="visible-rows">{rows.map((r) => `#${r.sectionId}`).join(",")}</div>,
 }));
 vi.mock("@/presentation/manual/SectionEditDrawer", () => ({ default: () => null }));
@@ -88,8 +92,8 @@ describe("Sprint 2 - Acceptance Test Cases (US-01, US-02, US-03, US-04a)", () =>
         teachers: {},
         rooms: []
       },
-      guestResult: null,
-      residentResult: null,
+      guestResult: { lessons: [{ id: 190, slot: 3, duration: 3, phase: "GUEST" }] },
+      residentResult: { lessons: [{ id: 19, slot: 0, duration: 3, phase: "RESIDENT" }] },
       filter: { ...DEFAULT_FILTER, search: "#19" },
       phamVi: null
     });
@@ -147,7 +151,12 @@ describe("Sprint 2 - Acceptance Test Cases (US-01, US-02, US-03, US-04a)", () =>
   // US-04a: CSDL MySQL & Docker Compose
   // ==========================================
   it("TC-10: ERD thiết kế đầy đủ 7 bảng dữ liệu quan hệ cho bài toán xếp thời khóa biểu", async () => {
-    const schemaFile = await import("fs").then(fs => fs.readFileSync("config/schema.sql", "utf-8"));
+    const fs = await import("fs");
+    const path = await import("path");
+    const schemaPath = fs.existsSync("config/schema.sql")
+      ? "config/schema.sql"
+      : path.resolve(process.cwd(), "..", "config", "schema.sql");
+    const schemaFile = fs.readFileSync(schemaPath, "utf-8");
     const requiredTables = [
       "coordinators",
       "lecturers",
