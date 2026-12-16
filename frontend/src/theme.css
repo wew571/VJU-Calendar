@@ -661,7 +661,7 @@
 
   html[data-glass='off'] [data-slot='button'][data-variant='outline'],
   html[data-glass='off'] [data-slot='button'][data-variant='secondary'] {
-    border-color: var(--border);
+    border-color: color-mix(in oklch, var(--primary) 58%, white);
     background: var(--surface-solid);
   }
 

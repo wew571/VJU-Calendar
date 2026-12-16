@@ -11,10 +11,11 @@ if not WORK.is_relative_to((REPO/'work').resolve()):
 APP=WORK/'isolated-app'
 OUT=WORK/'evidence'
 OUT.mkdir(parents=True,exist_ok=True)
+sys.path.insert(0,str(REPO/'test'))
 sys.path.insert(0,str(APP/'webapp'))
 from app import app
-app.config['TESTING']=True
-client=app.test_client()
+from client_helpers import authenticated_test_client
+client=authenticated_test_client(app)
 results=[]
 
 def call(path,data=None):

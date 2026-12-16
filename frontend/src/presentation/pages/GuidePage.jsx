@@ -15,7 +15,10 @@ import { cn } from '@/lib/utils';
 
 /** Nhan vai tro dung lai xuyen suot trang huong dan. */
 const ROLE_MAP = {
-  staff: { label: 'Giáo vụ / Điều phối viên', tone: 'violet' },
+  gdct: { label: 'Giám đốc CT', tone: 'violet' },
+  dpct: { label: 'Điều phối CT', tone: 'blue' },
+  assistant: { label: 'Trợ lý khoa', tone: 'violet' },
+  resident: { label: 'Giảng viên cơ hữu', tone: 'emerald' },
   viewer: { label: 'Xem thôi', tone: 'slate' },
   tester: { label: 'Tester', tone: 'blue' },
 };
@@ -61,29 +64,35 @@ const SECTIONS = [
 
 const WORKFLOW_STEPS = [
   {
-    title: 'Nhập dữ liệu học phần',
-    desc: 'Tại "Dữ liệu học phần": gõ tay từng lớp, hoặc "Nhập từ Excel" để nạp nhanh từ file kế hoạch giảng dạy kỳ trước.',
+    title: 'Nạp dữ liệu học phần',
+    desc: 'Ứng dụng hiện hỗ trợ nhập tay hoặc nạp Excel. Màn này không được cấp cho hồ sơ vai trò nào vì yêu cầu hiện tại chưa chỉ định ai được phép nhập/sửa dữ liệu lớp học phần.',
+    roles: [],
   },
   {
-    title: 'Thu khung giờ giảng viên',
-    desc: 'Tại "Chuẩn bị dữ liệu": mỗi giảng viên báo khung giờ có thể dạy. Lớp chưa có giờ ở trạng thái chờ, chưa được đưa vào giải.',
+    title: 'Quản lý giảng viên thỉnh giảng',
+    desc: 'GĐCT, ĐPCT và Trợ lý khoa có thể mời giảng viên, cập nhật hồ sơ và giờ có thể dạy. Trợ lý khoa cũng có thể cập nhật giờ rảnh thay giảng viên cơ hữu.',
+    roles: ['gdct', 'dpct', 'assistant'],
   },
   {
-    title: 'Giải Giai đoạn 1 — xếp thỉnh giảng',
-    desc: 'Xếp giảng viên thỉnh giảng (GUEST) trước, theo đúng khung giờ đã báo — nhóm này ít linh hoạt về giờ nên ưu tiên xếp trước.',
+    title: 'Xếp thời khóa biểu',
+    desc: 'GĐCT xếp CTĐT phụ trách; Trợ lý khoa có thể xếp thay khi cần trên phạm vi toàn trường. ĐPCT không được mặc định có quyền xếp lịch.',
+    roles: ['gdct', 'assistant'],
   },
   {
-    title: 'Giải Giai đoạn 2 — ghép cơ hữu',
-    desc: 'Xếp tiếp giảng viên cơ hữu (RESIDENT), hệ thống xếp phần còn lại xung quanh những gì Giai đoạn 1 đã cố định.',
+    title: 'Khai giờ rảnh cơ hữu',
+    desc: 'Giảng viên cơ hữu tự khai giờ rảnh; Trợ lý khoa có thể nhập hoặc cập nhật thay. Giờ rảnh được dùng bởi các bước giải hiện có.',
+    roles: ['resident', 'assistant'],
   },
   {
     title: 'Kiểm tra & sửa tay',
     desc: 'Xem lưới Thời khoá biểu, mở hộp thư "Vấn đề" để rà trùng lịch, kiểm tra tab "Chưa xếp được". Kéo-thả sửa trực tiếp tạo một "ghim" giữ nguyên khi giải lại.',
+    roles: ['gdct', 'assistant'],
     testerToo: true,
   },
   {
     title: 'Xuất kết quả',
     desc: '"Xuất file" để tải thời khoá biểu theo khuôn FATE, hoặc "Lưu thời khoá biểu" để ghi kết quả đang xếp trở lại vào dữ liệu học phần.',
+    roles: ['gdct', 'assistant'],
   },
 ];
 
@@ -102,21 +111,19 @@ const SCREENS = [
   {
     icon: '📋',
     title: 'Dữ liệu học phần',
-    desc: 'Bảng nhập liệu chính — mirror đúng 29 cột của file Excel gốc.',
+    desc: 'Ứng dụng có màn nhập liệu mirror 29 cột Excel, nhưng hiện chưa cấp màn này cho hồ sơ vai trò nào.',
     items: [
-      'Thêm/sửa từng lớp bằng tay',
-      'Nhập từ Excel · Xuất file',
-      'Xóa giờ hàng loạt',
-      'Bắt đầu học kỳ mới (xóa sạch để làm lại)',
+      'Người được phép nhập/sửa học phần và nạp Excel chưa được phân công',
+      'Các hồ sơ vai trò hiện không thấy mục này trên menu',
     ],
   },
   {
     icon: '🗂️',
     title: 'Chuẩn bị dữ liệu',
-    desc: '2 tab con, dùng trước khi giải.',
+    desc: 'Mục Giảng viên dùng để chuẩn bị hồ sơ và giờ rảnh theo vai trò.',
     items: [
-      '"Học phần" — việc cần làm theo lớp: chưa có giảng viên (bấm "Phân công giảng viên") hay đã có giảng viên nhưng chưa khai giờ (bấm "Nhập giờ")',
-      '"Giảng viên" — danh sách giảng viên (cơ hữu/thỉnh giảng), sửa thông tin và khai giờ có thể dạy',
+      'GĐCT, ĐPCT và Trợ lý khoa mời/cập nhật hồ sơ và giờ có thể dạy của giảng viên thỉnh giảng',
+      'Giảng viên cơ hữu khai giờ rảnh cho hồ sơ đại diện; Trợ lý khoa có thể cập nhật thay',
     ],
   },
   {
@@ -217,9 +224,9 @@ const CHECKLIST_GROUPS = [
 ];
 
 const LIMITATIONS = [
-  'Không có tài khoản đăng nhập thật — vai trò chỉ là lựa chọn cục bộ, không kiểm soát bằng mật khẩu.',
-  'Không có cơ sở dữ liệu — toàn bộ trạng thái nằm trong bộ nhớ của tiến trình Flask, mất khi tắt/khởi động lại backend.',
-  'Một người dùng tại một thời điểm — chưa xử lý tình huống nhiều người sửa dữ liệu cùng lúc.',
+  'Tài khoản đăng nhập lưu trong SQLite; cần tạo và vô hiệu hóa bằng CLI, chưa có giao diện quản trị tài khoản.',
+  'Cơ sở dữ liệu SQLite chỉ lưu tài khoản; dữ liệu lịch vẫn lưu trong snapshot JSON và bộ nhớ Flask.',
+  'Nhiều tài khoản dùng chung dữ liệu lịch; chưa có khóa giao dịch cho các chỉnh sửa đồng thời.',
   'Đồng giảng khi nhập Excel: chỉ tự động lấy người đầu tiên làm giảng viên chính; đồng giảng còn lại phải bổ sung bằng tay.',
   'Nhập Excel chỉ ghi đè, chưa hỗ trợ gộp thêm vào dữ liệu học phần đang có sẵn.',
 ];
@@ -228,6 +235,14 @@ const FAQ = [
   {
     q: 'Bấm "Xếp thỉnh giảng" mà bị chặn, báo còn lớp chưa sẵn sàng?',
     a: 'Vào "Chuẩn bị dữ liệu → Học phần", xử lý hết mục "Chưa phân công giảng viên" (chọn người thật thay cho chỗ trống) và "Có giảng viên, chưa khai giờ" (bấm "Nhập giờ"). Hệ thống chặn giải cho tới khi xong cả hai, để không xếp theo giờ giả định.',
+  },
+  {
+    q: 'Thay đổi kéo-thả đã được lưu chưa?',
+    a: 'Vị trí đang kéo-thả là bản nháp chưa lưu vào dữ liệu chính thức. Sau khi xác nhận vị trí, bấm "Lưu thời khoá biểu" để lưu; mốc hoàn tác được cập nhật theo lần lưu, dùng "Hủy thay đổi" để quay lại mốc đó.',
+  },
+  {
+    q: 'Xuất Excel có phải bản sao lưu để khôi phục máy chủ không?',
+    a: 'Không. Xuất Excel chỉ tải dữ liệu/lưới đang xem, không phải bản sao lưu đầy đủ và không thể khôi phục trạng thái máy chủ.',
   },
   {
     q: 'Sửa tay một buổi xong, giải lại thì bị mất thay đổi?',
@@ -254,9 +269,12 @@ export default function GuidePage() {
           đang xếp.
         </p>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <RoleTag role="staff" />
+          <RoleTag role="gdct" />
+          <RoleTag role="dpct" />
+          <RoleTag role="assistant" />
+          <RoleTag role="resident" />
           <RoleTag role="viewer" />
-          <span className="text-muted-foreground">— cả hai đều xem được trang này</span>
+          <span className="text-muted-foreground">— vai trò được gán cho tài khoản đăng nhập</span>
         </div>
       </div>
 
@@ -319,30 +337,27 @@ export default function GuidePage() {
                 description="Khác với quy trình đầy đủ ngoài đời"
               >
                 <p>
-                  Quy trình đầy đủ ngoài đời có 3 vai trò (GĐCT → Giáo vụ Khoa →
-                  Phòng Đào Tạo), xếp giờ trước rồi gán phòng sau. Bản demo hiện
-                  tại <strong>gộp mọi việc vào một giao diện</strong> với 2 vai
-                  trò cục bộ, và xếp giờ + phòng trong cùng một lượt giải — dùng
-                  để kiểm thử thuật toán và luồng nhập liệu, chưa phản ánh việc
-                  chia nhiều khoa/phòng ban dùng chung hệ thống.
+                  Mỗi CTĐT có một GĐCT và một ĐPCT. GĐCT xếp CTĐT mình phụ trách;
+                  Trợ lý khoa có thể xếp thay trên phạm vi toàn trường. JLE và
+                  Phòng Đào tạo điều phối nghiệp vụ nhưng chưa có vai trò đăng
+                  nhập riêng. Mỗi tài khoản được gán một vai trò; backend kiểm
+                  tra quyền cho các API.
                 </p>
               </Card>
 
-              <Card title="Vai trò trong demo" description="Không có đăng nhập thật">
+              <Card title="Vai trò tài khoản" description="Quyền được kiểm tra ở giao diện và API">
                 <div className="divide-y">
-                  <div className="grid grid-cols-1 gap-2 py-3 first:pt-0 sm:grid-cols-[180px_1fr]">
-                    <RoleTag role="staff" className="h-fit" />
-                    <div className="space-y-1">
-                      <p className="text-muted-foreground text-sm">
-                        Toàn bộ điều hướng.
-                      </p>
-                      <p className="text-sm">
-                        Nhập/sửa dữ liệu học phần, nộp khung giờ giảng viên, chạy
-                        giải Giai đoạn 1 &amp; 2, kéo-thả sửa tay, xuất file, lưu
-                        bản đã xếp.
-                      </p>
+                  {[
+                    ['gdct', 'Quản lý giảng viên thỉnh giảng và xếp lịch trong CTĐT được chọn.'],
+                    ['dpct', 'Quản lý giảng viên thỉnh giảng; không xếp lịch.'],
+                    ['assistant', 'Quản lý giảng viên thỉnh giảng, cập nhật giờ rảnh cơ hữu và xếp lịch toàn trường.'],
+                    ['resident', 'Khai giờ rảnh cho hồ sơ giảng viên được gán với tài khoản.'],
+                  ].map(([role, description]) => (
+                    <div key={role} className="grid grid-cols-1 gap-2 py-3 first:pt-0 sm:grid-cols-[180px_1fr]">
+                      <RoleTag role={role} className="h-fit" />
+                      <p className="text-sm">{description}</p>
                     </div>
-                  </div>
+                  ))}
                   <div className="grid grid-cols-1 gap-2 py-3 last:pb-0 sm:grid-cols-[180px_1fr]">
                     <RoleTag role="viewer" className="h-fit" />
                     <div className="space-y-1">
@@ -357,10 +372,20 @@ export default function GuidePage() {
                   </div>
                 </div>
                 <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-                  Vai trò chỉ đổi những gì hiện ra trên giao diện, không phải một
-                  tài khoản riêng — dữ liệu cả hai vai trò nhìn thấy là chung một
-                  trạng thái phía server. Muốn thử cả hai góc nhìn trên cùng dữ
-                  liệu, quay lại màn chọn vai trò và chọn lại là được.
+                  Tài khoản đăng nhập được lưu trong SQLite. Tạo tài khoản bằng
+                  lệnh <code>py manage_users.py create-user --username TEN --role ROLE</code>
+                  trong thư mục <code>webapp</code>; mật khẩu được nhập tương tác.
+                  GĐCT cần thêm <code>--program MA_CTDT</code>, còn giảng viên cơ hữu
+                  cần <code>--teacher-id MA_GIANG_VIEN</code>. Backend yêu cầu phiên
+                  hợp lệ, token CSRF cho thao tác ghi và kiểm tra quyền theo vai trò.
+                </p>
+                <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+                  Dữ liệu lịch là trạng thái dùng chung của máy chủ; vai trò
+                  GĐCT bị giới hạn xếp lịch trong chương trình được gán. Trợ lý khoa
+                  có thể tạo, gán vai trò, khóa/mở tài khoản VJU trực tiếp trong mục
+                  <strong> Quản trị &amp; cấu hình → Tài khoản &amp; phân quyền</strong> hoặc
+                  dùng CLI <code>py manage_users.py</code>, đồng thời chỉnh tham số hệ thống
+                  động tại <strong>Cấu hình tham số</strong>.
                 </p>
               </Card>
 
@@ -392,8 +417,9 @@ export default function GuidePage() {
                   </div>
                 </div>
                 <Notice tone="amber" icon={AlertTriangle} className="mt-3">
-                  Không có cơ sở dữ liệu — tắt terminal backend là mất hết dữ liệu
-                  đang thao tác, trừ khi đã "Lưu thời khoá biểu" hoặc xuất file.
+                  Dữ liệu lịch được lưu tự động vào CSDL (SQLite/MySQL) và hỗ trợ snapshot JSON để khôi phục
+                  khi khởi động lại backend. Nhập Excel hỗ trợ cả hai chế độ: Gộp thêm vào dữ liệu đang có (Merge) hoặc Xóa dữ liệu cũ nạp mới (Replace).
+                  Kết quả giải mới chưa lưu được dựng lại từ lịch chính thức; hãy bấm "Lưu thời khoá biểu" trước khi dừng.
                 </Notice>
               </Card>
             </>
@@ -416,7 +442,7 @@ export default function GuidePage() {
                         {step.desc}
                       </p>
                       <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        <RoleTag role="staff" />
+                        {step.roles.map((role) => <RoleTag key={role} role={role} />)}
                         {step.testerToo && <RoleTag role="tester" />}
                       </div>
                     </div>
@@ -447,6 +473,10 @@ export default function GuidePage() {
                   Dữ liệu học phần → Nhập từ Excel → chọn file .xlsx → xem bản xem
                   trước → "Xóa dữ liệu cũ và nạp N lớp".
                 </p>
+                <Notice tone="amber" icon={AlertTriangle} className="mt-3">
+                  Quy trình nhập Excel được mô tả để tham khảo; hiện chưa có hồ sơ vai trò
+                  nào được giao quyền dùng màn nhập/sửa dữ liệu học phần.
+                </Notice>
                 <Notice tone="amber" icon={AlertTriangle} className="mt-3">
                   Bước xác nhận sẽ <strong>xóa toàn bộ dữ liệu học phần đang
                   có</strong> rồi nạp dữ liệu mới — không có nút undo. Bước xem

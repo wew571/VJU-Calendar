@@ -1,9 +1,10 @@
+import { useEffect } from 'react';
 import {
   ChevronDown,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Repeat,
 } from 'lucide-react';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -15,20 +16,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-
-// Khoa khop voi gia tri onPick() cua RolePickerScreen.
-export const ROLE_LABELS = {
-  viewer: 'Xem thôi',
-  staff: 'Giáo vụ / Điều phối viên',
-};
+import { getRoleDefinition } from '@/constants/roles';
+import { setTesterMode } from '@/lib/tester-mode';
 
 export function roleLabel(role) {
-  return ROLE_LABELS[role] ?? ROLE_LABELS.staff;
+  return getRoleDefinition(role).label;
 }
 
 /**
  * Thanh điều khiển gọn: nút thu gọn/mở sidebar + tên công cụ (trái),
- * menu vai trò · đổi vai trò (phải).
+ * vai trò và đăng xuất (phải).
  *
  * Bên reference topbar để trống bên trái, nhưng công cụ này chạy độc lập
  * (không nằm trong cổng cán bộ) nên phải tự mang danh tính — đúng như mô tả
@@ -36,6 +33,12 @@ export function roleLabel(role) {
  */
 export function AppTopbar({ collapsed, onToggleSidebar, role, onChangeRole }) {
   const name = roleLabel(role);
+  // Chế độ kiểm thử chỉ dành cho vai trò cập nhật được giờ rảnh cơ hữu; đổi sang
+  // vai trò khác thì tắt hẳn để không lộ nút tự sinh giờ rảnh (BL10).
+  const canUseTesterMode = Boolean(getRoleDefinition(role).canEditResidentAvailability);
+  useEffect(() => {
+    if (!canUseTesterMode) setTesterMode(false);
+  }, [canUseTesterMode]);
 
   return (
     <header className="glass-topbar relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3">
@@ -67,13 +70,13 @@ export function AppTopbar({ collapsed, onToggleSidebar, role, onChangeRole }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-      <ThemeSwitcher />
-      {/* Vai trò · đổi vai trò */}
+      <ThemeSwitcher showTesterToggle={canUseTesterMode} />
+      {/* Vai trò · đăng xuất */}
       <DropdownMenu>
         <DropdownMenuTrigger className="hover:bg-muted focus-visible:ring-ring/50 flex shrink-0 items-center gap-2 rounded-md p-1 pr-2 focus-visible:ring-[3px] focus-visible:outline-none">
           <Avatar className="bg-primary size-8">
             <AvatarFallback className="bg-primary text-primary-foreground text-xs font-medium">
-              {role === 'viewer' ? 'XT' : 'GV'}
+              {getRoleDefinition(role).initials}
             </AvatarFallback>
           </Avatar>
           <span className="hidden text-sm font-medium sm:block">{name}</span>
@@ -88,8 +91,8 @@ export function AppTopbar({ collapsed, onToggleSidebar, role, onChangeRole }) {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onChangeRole}>
-            <Repeat className="size-4" />
-            Đổi vai trò
+            <LogOut className="size-4" />
+            Đăng xuất
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

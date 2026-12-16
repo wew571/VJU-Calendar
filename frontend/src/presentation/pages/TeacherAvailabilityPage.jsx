@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
-import { GraduationCap, Plus, TriangleAlert, Upload, Wand2 } from "lucide-react";
+import { GraduationCap, Plus, TriangleAlert, Wand2 } from "lucide-react";
 import { useAppData } from "../../context/AppDataContext";
 import TeacherEditDrawer from "../manual/TeacherEditDrawer";
-import ImportLecturersDialog from "../manual/ImportLecturersDialog";
 import { ListSearch } from "@/components/shared/list-search";
 import { FilterSelect } from "@/components/shared/filter-select";
 import { Notice } from "@/components/shared/notice";
@@ -25,6 +24,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { getRoleDefinition } from "../../constants/roles";
+import { useTesterMode } from "@/lib/tester-mode";
 
 // Trang nay GOP HAI man truoc day: "Giảng viên" (nhom rieng ngang hang, 2 tab
 // Co huu/Thinh giang) va "Chuẩn bị dữ liệu → Giờ rảnh GV" (chi xem/khai gio cua
@@ -55,20 +56,27 @@ function tongTiet(classes, teacherId) {
   return n;
 }
 
-export default function TeacherAvailabilityPage({ role }) {
+export default function TeacherAvailabilityPage({ role, teacherId, assignedProgram = "" }) {
   const { data, loading, generateAllTeacherAvailability } = useAppData();
-  // Mac dinh THINH GIANG: day la nhom co viec "khai gio" cap thiet hon (Giai
-  // doan 1 phu thuoc khung gio ho bao), con co huu Giai doan 2 tu do chon gio.
-  const [loai, setLoai] = useState("GUEST");
+  const permissions = getRoleDefinition(role);
+  const testerMode = useTesterMode();
+  const allowedTypes = permissions.canDeclareOwnAvailability
+    ? ["RESIDENT"]
+    : permissions.canEditResidentAvailability
+      ? ["GUEST", "RESIDENT"]
+      : ["GUEST"];
+  const [loai, setLoai] = useState(allowedTypes[0]);
   const [search, setSearch] = useState("");
   const [orgFilter, setOrgFilter] = useState("");
   const [drawerId, setDrawerId] = useState(null);
-  const [importOpen, setImportOpen] = useState(false);
   const [generateAllOpen, setGenerateAllOpen] = useState(false);
   const [generatingAll, setGeneratingAll] = useState(false);
+  const myTeacherId = teacherId == null ? "" : String(teacherId);
 
   const meta = LOAI[loai];
-  const canEdit = role !== "viewer";
+  const canEdit = loai === "GUEST"
+    ? permissions.canManageGuests
+    : permissions.canEditResidentAvailability || (permissions.canDeclareOwnAvailability && myTeacherId);
   const classes = data?.classes || [];
 
   // Lop cua tung nguoi: gom theo teacherIds (CA nhom dong giang), khong chi GV
@@ -96,7 +104,19 @@ export default function TeacherAvailabilityPage({ role }) {
     for (const t of all) if (m[t.type]) m[t.type].push(t);
     return m;
   }, [all]);
-  const cuaLoai = theoLoai[loai] ?? [];
+  const residentTeachers = theoLoai.RESIDENT ?? [];
+  const selectedResident = residentTeachers.find(
+    (teacher) => String(teacher.id) === myTeacherId,
+  );
+  // GDCT/DPCT da gan CTDT chi thay GV thinh giang cua CTDT minh + GV dung chung
+  // (chua thuoc CTDT nao) - backend cung chan sua ngoai pham vi (TC-S2-BS-15).
+  const ctdtCuaToi = (role === "gdct" || role === "dpct") ? assignedProgram.trim().toLowerCase() : "";
+  const thuocCtdt = (teacher) =>
+    !ctdtCuaToi || teacher.type !== "GUEST" || !(teacher.programs?.length)
+    || teacher.programs.some((p) => p.toLowerCase() === ctdtCuaToi);
+  const cuaLoai = (theoLoai[loai] ?? []).filter((teacher) =>
+    (!permissions.canDeclareOwnAvailability || String(teacher.id) === myTeacherId) && thuocCtdt(teacher),
+  );
 
   const orgs = useMemo(
     () => [...new Set(cuaLoai.map((t) => (t.org || "").trim()).filter(Boolean))].sort(),
@@ -148,12 +168,26 @@ export default function TeacherAvailabilityPage({ role }) {
   return (
     <div className="space-y-3">
       <div className="glass-panel rounded-xl border">
+        {permissions.canDeclareOwnAvailability && (
+          <div className="border-b p-3">
+            <Notice tone="amber">
+              {residentTeachers.length === 0
+                ? "Chưa có hồ sơ giảng viên cơ hữu trong dữ liệu hiện tại."
+                : selectedResident
+                  ? `Đang xem hồ sơ ${selectedResident.nameRaw || selectedResident.name}.`
+                  : "Tài khoản chưa được gán hồ sơ giảng viên cơ hữu."}{" "}
+              Chỉ tài khoản được gán mới có thể cập nhật giờ rảnh của hồ sơ này.
+            </Notice>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 border-b p-3">
           {/* Loc LOAI GV truoc tien - day la bo loc CAP MOT, quyet dinh ca danh
               sach ben duoi va nghia cua cot "Giờ có thể dạy". Dung chung mot
               kieu "segmented" voi tab man "Học phần" de dong bo. */}
           <div className="glass-segmented inline-flex h-9 items-center rounded-lg border p-0.75" role="tablist">
-            {Object.entries(LOAI).map(([key, m]) => (
+            {allowedTypes.map((key) => {
+              const m = LOAI[key];
+              return (
               <button
                 type="button"
                 key={key}
@@ -172,9 +206,13 @@ export default function TeacherAvailabilityPage({ role }) {
                   {theoLoai[key]?.length ?? 0}
                 </span>
               </button>
-            ))}
+              );
+            })}
           </div>
-          <span className="text-muted-foreground text-xs">{meta.moTa}</span>
+          <span className="text-muted-foreground text-xs">
+            {meta.moTa}
+            {ctdtCuaToi && loai === "GUEST" && ` Đang lọc theo CTĐT ${assignedProgram.trim()} (kèm GV dùng chung).`}
+          </span>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <ListSearch
@@ -183,7 +221,7 @@ export default function TeacherAvailabilityPage({ role }) {
               placeholder="Tìm tên, email, đơn vị"
               className="w-full sm:w-60"
             />
-            {canEdit && (
+            {permissions.canEditResidentAvailability && testerMode && (
               <Button
                 variant="outline"
                 size="sm"
@@ -201,39 +239,26 @@ export default function TeacherAvailabilityPage({ role }) {
               options={orgs}
               onChange={(v) => setOrgFilter(v ?? "")}
             />
-            {canEdit && loai === "RESIDENT" && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={loading}
-                onClick={() => setImportOpen(true)}
-                title="Nạp file danh sách giảng viên cơ hữu của trường (.xlsx) — dùng làm nguồn chính thức để phân loại"
-              >
-                <Upload className="size-4" />
-                Nhập danh sách cơ hữu
-              </Button>
-            )}
-            {canEdit && (
+            {!permissions.canDeclareOwnAvailability && canEdit && loai === "GUEST" && (
               <Button size="sm" disabled={loading} onClick={() => setDrawerId("new")}>
                 <Plus className="size-4" />
-                Thêm giảng viên
+                Mời giảng viên thỉnh giảng
               </Button>
             )}
           </div>
         </div>
 
-        {chuaNapDanhSach && loai === "RESIDENT" && (
+        {chuaNapDanhSach && loai === "RESIDENT" && role === "assistant" && (
           <div className="border-b p-3">
             <Notice tone="amber" icon={TriangleAlert}>
               Chưa nạp danh sách giảng viên cơ hữu. Hệ thống đang <strong>đoán</strong> loại giảng
               viên từ ô “Đơn vị công tác” trong file kế hoạch giảng dạy — ô đó giáo vụ gõ tay mỗi kỳ
-              nên hay bỏ trống hoặc ghi mỗi dòng một kiểu. Bấm <strong>Nhập danh sách cơ hữu</strong>{" "}
-              để phân loại theo danh sách chính thức.
+              nên hay bỏ trống hoặc ghi mỗi dòng một kiểu.               Cần đối chiếu danh sách chính thức trước khi dựa vào phân loại này.
             </Notice>
           </div>
         )}
 
-        {ngoaiDanhSach.length > 0 && (
+        {ngoaiDanhSach.length > 0 && role === "assistant" && (
           <div className="border-b p-3">
             <Notice tone="amber" icon={TriangleAlert}>
               {ngoaiDanhSach.length} người ở tab này <strong>không có trong danh sách cơ hữu</strong>{" "}
@@ -263,7 +288,11 @@ export default function TeacherAvailabilityPage({ role }) {
               {visible.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={9} className="text-muted-foreground py-6 text-center">
-                    Không có giảng viên {meta.nhan} nào khớp.
+                    {permissions.canDeclareOwnAvailability && !selectedResident
+                      ? residentTeachers.length === 0
+                        ? "Chưa có hồ sơ giảng viên cơ hữu trong dữ liệu."
+                        : "Tài khoản chưa được gán hồ sơ giảng viên cơ hữu."
+                      : `Không có giảng viên ${meta.nhan} nào khớp.`}
                   </TableCell>
                 </TableRow>
               )}
@@ -273,8 +302,8 @@ export default function TeacherAvailabilityPage({ role }) {
                 return (
                   <TableRow
                     key={t.id}
-                    className="hover:bg-muted/50 cursor-pointer"
-                    onClick={() => setDrawerId(t.id)}
+                    className={canEdit ? "hover:bg-muted/50 cursor-pointer" : ""}
+                    onClick={canEdit ? () => setDrawerId(t.id) : undefined}
                   >
                     <TableCell className="text-muted-foreground tabular-nums">{t.id}</TableCell>
                     <TableCell className="font-medium">
@@ -313,7 +342,11 @@ export default function TeacherAvailabilityPage({ role }) {
 
         <div className="text-muted-foreground border-t px-3 py-2 text-xs">
           <GraduationCap className="mr-1 inline size-3.5" />
-          Bấm vào một dòng để sửa thông tin, khai giờ có thể dạy hoặc chuyển loại cơ hữu ⇄ thỉnh giảng.
+          {loai === "GUEST"
+            ? "Mời giảng viên thỉnh giảng, cập nhật hồ sơ và giờ có thể dạy."
+            : permissions.canDeclareOwnAvailability
+              ? "Chỉ hồ sơ cơ hữu được gán cho tài khoản mới có thể khai báo giờ rảnh."
+              : "Trợ lý khoa có thể cập nhật giờ rảnh thay giảng viên cơ hữu."}
         </div>
       </div>
 
@@ -349,10 +382,9 @@ export default function TeacherAvailabilityPage({ role }) {
           data={data}
           teacher={drawerTeacher}
           onClose={() => setDrawerId(null)}
+          mode={loai === "GUEST" ? "guest" : "availability"}
         />
       )}
-
-      {importOpen && <ImportLecturersDialog open onOpenChange={setImportOpen} />}
     </div>
   );
 }

@@ -12,7 +12,7 @@ from domain import bo_qua
 from domain.chot import khoa_vi_da_chot
 from domain.hoc_chung import nhom_cua
 from domain.programs import KHOA_SPLIT_RE, tach_phan
-from domain.teachers import co_huu_theo_danh_sach, teaching_slots_by_teacher
+from domain.teachers import chuong_trinh_theo_gv, co_huu_theo_danh_sach, teaching_slots_by_teacher
 from state import DAY_LABELS_VN, STATE
 
 
@@ -219,6 +219,7 @@ def build_data_response(data, extra=None):
     #     khong xep duoc.
     # Nen hai thu di RIENG, luoi hien hai mau khac nhau.
     dang_day = teaching_slots_by_teacher(data)
+    ctdt_gv = chuong_trinh_theo_gv(data)
 
     teachers = [
         {
@@ -233,6 +234,11 @@ def build_data_response(data, extra=None):
             # tren) - de hien tren luoi "Gio co the day" nhu bang chung, khong
             # phai gio da khai.
             "teachingSlots": sorted(dang_day.get(t["id"], [])),
+            # CTDT cua GV (khai bao tay + suy tu lop dang day) va so phien ban de
+            # chong ghi de khi nhieu CTDT cung sua (PATCH gui lai version -> 409).
+            "programs": ctdt_gv.get(t["id"], []),
+            "declaredPrograms": list(t.get("programs") or []),
+            "version": int(t.get("version") or 0),
             # True = cho trong cho lop CHUA phan cong giang vien (nap tu Excel),
             # khong phai mot con nguoi. Cac man danh cho GV that loc bang co nay.
             "isPlaceholder": bool(t.get("placeholder")),

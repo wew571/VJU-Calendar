@@ -22,6 +22,7 @@ import SolverProgress from "../SolverProgress";
 import { Notice } from "@/components/shared/notice";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { getRoleDefinition } from "../../constants/roles";
 
 // MAN TRUNG TAM sau refactor - gop Giai doan 1, Giai doan 2, Tra cuu theo giang
 // vien va Check trung lien chuong trinh.
@@ -62,7 +63,18 @@ export function openLessonInManual({ role, lesson, pendingMove, onOpen }) {
   return true;
 }
 
-export default function SchedulePage({ role, filter, onFilterChange, onOpenManualSections }) {
+// GDCT (TC-S2-BS-11): mac dinh khoa vao CTDT duoc phan cong va duoc xep/sua;
+// bat "Xem toan truong" thi bo khoa CTDT de XEM moi lop nhung CHI DOC (khong
+// keo-tha, khong xep) - sua van chi trong CTDT minh (backend cung chan).
+export function phamViGdct({ role, assignedProgram, programExists, xemToanTruong }) {
+  const programCuaGdct = role === "gdct" && programExists ? assignedProgram : null;
+  const fixedProgram = xemToanTruong ? null : programCuaGdct;
+  const canEdit = getRoleDefinition(role).canSchedule &&
+    (role !== "gdct" || Boolean(fixedProgram));
+  return { programCuaGdct, fixedProgram, canEdit };
+}
+
+export default function SchedulePage({ role, assignedProgram, filter, onFilterChange }) {
   const {
     data, guestResult, residentResult, loading, error, solveGuest, solveResident,
     phamVi, setPhamVi,
@@ -97,7 +109,16 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
   const [navOpen, setNavOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const boLocXemTruocKhiXep = useRef(null);
-  const canEdit = role !== "viewer";
+  const programExists = (data?.classes ?? []).some((section) =>
+    (section.programParts ?? []).includes(assignedProgram),
+  );
+  const [xemToanTruong, setXemToanTruong] = useState(false);
+  const { programCuaGdct, fixedProgram, canEdit } = phamViGdct({
+    role, assignedProgram, programExists, xemToanTruong,
+  });
+  const scheduleScope = fixedProgram
+    ? { programs: [fixedProgram], cohorts: [] }
+    : phamVi;
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -122,15 +143,24 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
     };
   }, [fullscreen, inboxOpen, navOpen, moveDialog, saveConfirmOpen]);
 
-  const f = { ...DEFAULT_FILTER, ...(filter ?? {}) };
-  const set = (patch) => onFilterChange({ ...f, ...patch });
+  const f = {
+    ...DEFAULT_FILTER,
+    ...(filter ?? {}),
+    ...(fixedProgram ? { programs: [fixedProgram] } : {}),
+  };
+  const set = (patch) => onFilterChange({
+    ...f,
+    ...patch,
+    ...(fixedProgram ? { programs: [fixedProgram] } : {}),
+  });
   const handlePhamViChange = (next) => {
+    if (programCuaGdct) return;
     setPhamVi(next);
     set(boLocTheoPhamVi(next));
   };
   const openSetup = () => {
     boLocXemTruocKhiXep.current = boLocXemDeKhoiPhuc(f);
-    set(boLocTheoPhamVi(phamVi));
+    set(boLocTheoPhamVi(scheduleScope));
     setSetupOpen(true);
   };
   const handleSetupOpenChange = (open) => {
@@ -147,15 +177,15 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
     [data, guestResult, residentResult, pendingMove],
   );
   const view = useMemo(
-    () => buildScheduleView({ data, guestResult, residentResult, inbox, filter: f, phamVi }),
-    [data, guestResult, residentResult, inbox, filter, phamVi],
+    () => buildScheduleView({ data, guestResult, residentResult, inbox, filter: f, phamVi: scheduleScope }),
+    [data, guestResult, residentResult, inbox, filter, scheduleScope],
   );
   // Hop thu hien tren man: DA LOC theo dung pham vi dang chon o luoi. `inbox`
   // day du van duoc buildScheduleView dung (to mau buoi co van de) - loc ban do
   // se lam buoi ngoai pham vi mat danh dau khi doi bo loc.
   const inboxHien = useMemo(
-    () => filterProblemInbox(inbox, data, f, phamVi),
-    [inbox, data, f.programs, f.khoas, f.chiXemPhamVi, phamVi],
+    () => filterProblemInbox(inbox, data, f, scheduleScope),
+    [inbox, data, f.programs, f.khoas, f.chiXemPhamVi, scheduleScope],
   );
 
   const legendLessons = mode === "grid" ? view.gridLessons : view.lessons;
@@ -175,7 +205,7 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
       await scheduler.exportLuoi(dungDuLieuXuatLuoi({
         view: exportView,
         label: nhanHocKy(data),
-        moTaBoLoc: moTaBoLocDangDung(exportView, data, phamVi),
+        moTaBoLoc: moTaBoLocDangDung(exportView, data, scheduleScope),
       }));
     } catch (e) {
       window.alert(`Xuất lưới thất bại: ${e.message}`);
@@ -222,14 +252,14 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
   // cua chuong trinh do (xem adapters/phamVi.js va webapp/domain/pham_vi.py).
   const steps = useMemo(
     () => buildSteps({
-      data, guestResult, residentResult, gd2HetHieuLuc, phamVi,
+      data, guestResult, residentResult, gd2HetHieuLuc, phamVi: scheduleScope,
       // Bo nuoc keo-tha DANG CHO LUU truoc khi giai: banner con lai se moi giao
       // vu "Luu" mot nuoc di tinh tren vi tri CU, trong khi luoi da la ket qua
       // moi - bam Luu la ghi de len ket qua vua xep.
-      solveGuest: () => { setPendingMove(null); return solveGuest(phamVi); },
-      solveResident: () => { setPendingMove(null); return solveResident(phamVi); },
+      solveGuest: () => { setPendingMove(null); return solveGuest(scheduleScope); },
+      solveResident: () => { setPendingMove(null); return solveResident(scheduleScope); },
     }),
-    [data, guestResult, residentResult, gd2HetHieuLuc, phamVi, solveGuest, solveResident],
+    [data, guestResult, residentResult, gd2HetHieuLuc, scheduleScope, solveGuest, solveResident],
   );
   const completedSteps = steps.filter((step) => step.state === "done").length;
   const setupWarning = steps.some((step) => step.hint || ["blocked", "partial", "error"].includes(step.state));
@@ -238,6 +268,13 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
     return (
       <Notice tone="slate">
         Chưa có dữ liệu — sang "Chuẩn bị dữ liệu" để sinh hoặc nạp dữ liệu trước.
+      </Notice>
+    );
+  }
+  if (role === "gdct" && !programCuaGdct) {
+    return (
+      <Notice tone="amber">
+        CTĐT đã chọn không có trong dữ liệu hiện tại. Hãy đổi hồ sơ GĐCT và chọn CTĐT đang có dữ liệu.
       </Notice>
     );
   }
@@ -335,13 +372,6 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
     setSaveConfirmOpen(false);
     setMoveDialog(null);
   };
-  const handleOpenManual = (lesson) => openLessonInManual({
-    role,
-    lesson,
-    pendingMove,
-    onOpen: onOpenManualSections,
-  });
-
   const densityBlock = (
     <>
       <DensityNavigator
@@ -485,6 +515,7 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
           data={data}
           view={view}
           canEdit={canEdit}
+          canSaveSchedule={role === "assistant"}
           loading={loading}
           guestResult={guestResult}
           residentResult={residentResult}
@@ -498,7 +529,39 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
         />
       </div>
 
-      <ScheduleToolbar f={f} set={set} view={view} mode={mode} phamVi={phamVi} />
+      {programCuaGdct && (
+        <Notice tone="slate">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {xemToanTruong ? (
+                <>Đang xem <strong>toàn trường</strong> ở chế độ chỉ đọc. Chỉ sửa được lịch CTĐT <strong>{programCuaGdct}</strong>.</>
+              ) : (
+                <>Hồ sơ GĐCT chỉ xem và xếp CTĐT <strong>{programCuaGdct}</strong>. Các CTĐT khác không nằm trong phạm vi thao tác.</>
+              )}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={xemToanTruong}
+              onClick={() => {
+                setPendingMove(null);
+                setXemToanTruong((v) => !v);
+              }}
+            >
+              {xemToanTruong ? `Về CTĐT ${programCuaGdct}` : "Xem toàn trường (chỉ đọc)"}
+            </Button>
+          </div>
+        </Notice>
+      )}
+      <ScheduleToolbar
+        f={f}
+        set={set}
+        view={view}
+        mode={mode}
+        phamVi={scheduleScope}
+        lockedProgram={fixedProgram}
+      />
 
       {/* "Xep cho ai" doc TRUOC "bam gi" trong popup; bo loc tren toolbar chi
           quyet dinh lich dang xem, khong thay doi pham vi solver. */}
@@ -533,8 +596,9 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
         open={setupOpen}
         onOpenChange={handleSetupOpenChange}
         data={data}
-        phamVi={phamVi}
+        phamVi={scheduleScope}
         onPhamViChange={handlePhamViChange}
+        lockedProgram={fixedProgram}
         ketQuaPhamVi={residentResult?.phamVi ?? guestResult?.phamVi ?? null}
         steps={steps}
         canEdit={canEdit}
@@ -615,7 +679,6 @@ export default function SchedulePage({ role, filter, onFilterChange, onOpenManua
                 }
                 colorBy={f.colorBy}
                 onPickProblem={pickProblem}
-                onOpenManual={handleOpenManual}
                 scrollTarget={scrollTarget}
                 detailed={fullscreen}
                 // BUG DA SUA: truoc day gate them "&& !pendingMove" o day -

@@ -490,7 +490,7 @@ def _structured_sessions(row, layout, col):
     return out
 
 
-_DAY_LABELS_VN = tuple(CONFIG["calendar"]["dayLabels"])
+_DAY_LABELS_VN = list(CONFIG["calendar"]["dayLabels"])
 
 # Tiet lon nhat con TIN DUOC. He thong khong con chot cung 12 tiet/ngay: app.py noi
 # slotsPerDay theo tiet lon nhat gap trong file (file HK1 2026-2027-2 dung tiet 13),

@@ -16,6 +16,7 @@ import datetime
 import json
 import os
 
+from database import load_meta_json, save_meta_json
 from snapshot import KHOA_INT, save_snapshot
 from state import STATE
 
@@ -91,31 +92,43 @@ def _ghi_moc():
     m = STATE.get("moc_hoan_tac")
     if not m:
         return
+    payload = {
+        "data": {**m["data"],
+                 "forced_conflict_teacher_ids":
+                     sorted(m["data"].get("forced_conflict_teacher_ids") or [])},
+        "extra": m["extra"],
+        # Key cua overrides la INT -> JSON bien thanh chuoi, nap lai phai doi.
+        "overrides": {str(k): v for k, v in m["overrides"].items()},
+        "bo_ghim": sorted(m["bo_ghim"]),
+        "guestResult": m["guestResult"], "residentResult": m["residentResult"],
+        "nhan": m["nhan"], "at": m["at"],
+    }
     try:
-        with open(MOC_PATH, "w", encoding="utf-8") as f:
-            json.dump({
-                "data": {**m["data"],
-                         "forced_conflict_teacher_ids":
-                             sorted(m["data"].get("forced_conflict_teacher_ids") or [])},
-                "extra": m["extra"],
-                # Key cua overrides la INT -> JSON bien thanh chuoi, nap lai phai doi.
-                "overrides": {str(k): v for k, v in m["overrides"].items()},
-                "bo_ghim": sorted(m["bo_ghim"]),
-                "guestResult": m["guestResult"], "residentResult": m["residentResult"],
-                "nhan": m["nhan"], "at": m["at"],
-            }, f, ensure_ascii=False)
-    except OSError:
+        save_meta_json("moc_hoan_tac", payload)
+    except Exception:
         pass
+    if os.environ.get("VJU_JSON_BACKUP", "").lower() == "true":
+        try:
+            with open(MOC_PATH, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False)
+        except OSError:
+            pass
 
 
 def nap_moc():
-    """Doc lai moc khi khoi dong - de restart server khong mat diem quay ve."""
-    if not os.path.exists(MOC_PATH):
-        return
+    """Doc lai moc khi khoi dong: uu tien Database, fallback file JSON cu."""
+    m = None
     try:
-        with open(MOC_PATH, encoding="utf-8") as f:
-            m = json.load(f)
-    except (OSError, json.JSONDecodeError):
+        m = load_meta_json("moc_hoan_tac")
+    except Exception:
+        m = None
+    if not m and os.path.exists(MOC_PATH):
+        try:
+            with open(MOC_PATH, encoding="utf-8") as f:
+                m = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return
+    if not m:
         return
     data = m.get("data")
     if not data:

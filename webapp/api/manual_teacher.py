@@ -4,7 +4,7 @@
 import copy
 import re
 
-from flask import Blueprint, request
+from flask import Blueprint, g, request
 
 from api.common import can_du_lieu, loi, tra_du_lieu
 from domain.availability import loi_gio_ranh_trung_gio_day, parse_availability_slots
@@ -34,6 +34,40 @@ def _loi_so_dien_thoai(body):
     return None
 
 
+def _doc_programs(body):
+    """Truong `programs` (tuy chon, chi Tro ly khoa gui - authz chan GDCT/DPCT):
+    danh sach ten CTDT. Tra (danh_sach, loi)."""
+    if "programs" not in body:
+        return None, None
+    raw = body.get("programs")
+    if raw is None:
+        return [], None
+    if not isinstance(raw, list) or not all(isinstance(p, str) for p in raw):
+        return None, "Danh sách CTĐT của giảng viên không hợp lệ."
+    return list(dict.fromkeys(p.strip() for p in raw if p.strip())), None
+
+
+def _loi_phien_ban(teacher, body):
+    """Chong ghi de khi nhieu CTDT cung sua 1 GV (TC-S2-BS-22): client gui lai
+    `version` da doc; khac phien ban hien tai -> 409, client tai lai roi sua tiep."""
+    if "version" not in body:
+        return None
+    try:
+        da_doc = int(body["version"])
+    except (TypeError, ValueError):
+        return loi("Phiên bản dữ liệu giảng viên không hợp lệ.")
+    if da_doc != int(teacher.get("version") or 0):
+        return loi(
+            "Hồ sơ giảng viên vừa được người khác cập nhật. Hãy tải lại rồi sửa tiếp.",
+            409, currentVersion=int(teacher.get("version") or 0),
+        )
+    return None
+
+
+def _tang_phien_ban(teacher):
+    teacher["version"] = int(teacher.get("version") or 0) + 1
+
+
 @bp.post("/api/manual/teacher")
 @can_du_lieu
 def api_manual_add_teacher(data):
@@ -57,6 +91,13 @@ def api_manual_add_teacher(data):
     if err:
         return loi(err)
 
+    programs, err = _doc_programs(body)
+    if err:
+        return loi(err)
+    user = getattr(g, "current_user", None) or {}
+    if user.get("role") in ("gdct", "dpct") and user.get("program"):
+        programs = [user["program"]]
+
     slots = []
     if teacher_type == "GUEST":
         slots, err = parse_availability_slots(data, body)
@@ -70,6 +111,8 @@ def api_manual_add_teacher(data):
         "title": (body.get("title") or "").strip(),
         "email": (body.get("email") or "").strip(),
         "phone": (body.get("phone") or "").strip(),
+        "programs": programs or [],
+        "version": 0,
     }
     data.setdefault("manual_teacher_windows", {})[tid] = slots
     dem_lai_so_gv(data)
@@ -91,7 +134,13 @@ def api_manual_update_teacher(data, teacher_id):
         return loi(f"Không tìm thấy giảng viên id={teacher_id}.")
     body = request.get_json(force=True)
 
+    loi_pb = _loi_phien_ban(teacher, body)
+    if loi_pb:
+        return loi_pb
     err = _loi_so_dien_thoai(body)
+    if err:
+        return loi(err)
+    programs, err = _doc_programs(body)
     if err:
         return loi(err)
     # Kiem tra het truoc khi ghi bat ky field nao: bi tu choi thi du lieu da luu
@@ -116,8 +165,11 @@ def api_manual_update_teacher(data, teacher_id):
             teacher[field] = (body.get(field) or "").strip()
     if "teacherType" in body:
         teacher["type"] = body["teacherType"]
+    if programs is not None:
+        teacher["programs"] = programs
     if slots is not None:
         data.setdefault("manual_teacher_windows", {})[teacher_id] = slots
+    _tang_phien_ban(teacher)
 
     dem_lai_so_gv(data)
     sync_teacher_sections(data, teacher_id)
@@ -154,6 +206,7 @@ def api_manual_generate_availability(data, teacher_id):
     slots = generate_teacher_availability(data, teacher_id)
 
     data.setdefault("manual_teacher_windows", {})[teacher_id] = slots
+    _tang_phien_ban(teacher)
     dem_lai_so_gv(data)
     sync_teacher_sections(data, teacher_id)
     tach = tach_nhom_khong_hop_le(data)

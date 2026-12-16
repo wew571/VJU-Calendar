@@ -20,7 +20,7 @@ from ortools.sat.python import cp_model
 
 from app_config import CONFIG
 
-DAY_NAMES = tuple(CONFIG["calendar"]["slotDayNames"])
+DAY_NAMES = list(CONFIG["calendar"]["slotDayNames"])
 
 
 def slot_label(s, slots_per_day):
@@ -111,7 +111,7 @@ def khu_vuc(s):
 #
 # Khu vuc khong co ten trong day (o trong, co so moi) duoc gom chung vao mot muc
 # CUOI cung: khong biet cai nao xa hon thi doi xu nhu nhau, con hon doan bua.
-THU_TU_KHU_VUC = tuple(CONFIG["campuses"]["priority"])
+THU_TU_KHU_VUC = list(CONFIG["campuses"]["priority"])
 
 
 # KHOI CA HOC theo CO SO: mot buoi day phai nam GON trong mot khoi, khong duoc
@@ -688,7 +688,7 @@ def _trong_so_giu_cho(placed, uu_tien_giu):
     return {sid: (manh if sid in uu_tien_giu else 1) for sid in placed}
 
 
-def solve_guest_phase(data, time_limit_s=CONFIG["solver"]["timeLimitSeconds"], dong_bang=None, uu_tien_giu=None,
+def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
                       cap_can_ne=None, gio_lop_pha_khac=None):
     """dong_bang: cac buoi DA CO CHO ma pha nay khong duoc dung toi - dua vao mo
     hinh nhu interval dat CUNG mot slot de vua chiem gio giang vien, vua chiem mot
@@ -717,6 +717,8 @@ def solve_guest_phase(data, time_limit_s=CONFIG["solver"]["timeLimitSeconds"], d
     da chot gio thi khong. Khong bao truoc thi GD1 dat mot lop thinh giang de len
     dung o do va KHONG CON AI GO DUOC - do tren du lieu that: "Ky nang bo tro"
     (BCSE/VJU2025) de len "Quan tri kinh doanh" da chot Thu 6 tiet 3."""
+    if time_limit_s is None:
+        time_limit_s = CONFIG["solver"]["timeLimitSeconds"]
     p = data["params"]
     guest_sections = [s for s in data["sections"].values()
                       if s["teacher_type"] == "GUEST" and khoa_phai_xep(s)]
@@ -957,7 +959,7 @@ def solve_guest_phase(data, time_limit_s=CONFIG["solver"]["timeLimitSeconds"], d
     }
 
 
-def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_s=CONFIG["solver"]["timeLimitSeconds"],
+def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_s=None,
                          ghim_tay=None, bo_ghim=None, uu_tien_giu=None, cap_can_ne=None,
                          gio_lop_pha_khac=None):
     """forbidden: dict {section_id: [danh sach slot bi tu choi]}
@@ -982,6 +984,8 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
     ghim duoc sang Thu 7/Chu nhat. Truoc day app.py ghim bang cach cam moi slot
     hop le TRU slot da ghim, ma slot Chu nhat KHONG nam trong valid_starts cua
     RESIDENT -> "cam tat ca" -> domain rong -> ghim bi bo qua am tham."""
+    if time_limit_s is None:
+        time_limit_s = CONFIG["solver"]["timeLimitSeconds"]
     p = data["params"]
     forbidden = forbidden or {}
     bo_ghim = bo_ghim or set()

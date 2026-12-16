@@ -10,8 +10,12 @@ import json
 webapp_dir = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "webapp"))
 if webapp_dir not in sys.path:
     sys.path.insert(0, webapp_dir)
+test_dir = os.path.dirname(os.path.abspath(__file__))
+if test_dir not in sys.path:
+    sys.path.insert(0, test_dir)
 
 from app import app
+from client_helpers import authenticated_test_client
 from state import STATE, reset_ket_qua
 from snapshot import SNAPSHOT_PATH, load_snapshot
 
@@ -44,7 +48,7 @@ def restore_data():
 
 def run_tests():
     backup_data()
-    client = app.test_client()
+    client = authenticated_test_client(app)
     results = []
     
     def log(tc_id, title, passed, detail=""):

@@ -25,7 +25,11 @@ import {
   ListChecks,
   Save,
   ScrollText,
+  Settings,
+  SlidersHorizontal,
+  Users,
 } from 'lucide-react';
+import { getRoleDefinition, allowedDataSubKeys } from './roles';
 
 /** Muc don tren cung - man hinh chinh cua cong cu. */
 export const NAV_HOME = {
@@ -102,10 +106,16 @@ export const NAV_GROUPS = [
       { key: 'saved', label: 'Bản đã lưu', icon: Save },
     ],
   },
+  {
+    key: 'system',
+    label: 'Quản trị & cấu hình',
+    icon: Settings,
+    children: [
+      { key: 'config', label: 'Cấu hình tham số', icon: SlidersHorizontal },
+      { key: 'users', label: 'Tài khoản & phân quyền', icon: Users },
+    ],
+  },
 ];
-
-// Vai tro "Xem thoi" chi vao duoc man chi-doc + huong dan su dung.
-export const VIEWER_ALLOWED_KEYS = ['schedule', 'history', 'guide'];
 
 /** Nhan hien tren topbar / page header cho tung trang. */
 export const PAGE_LABELS = {
@@ -126,10 +136,13 @@ export function firstSubKey(pageKey) {
   return group?.children[0]?.key ?? null;
 }
 
-/** Loc nhom theo vai tro; vai tro "Xem thoi" chi thay man chi-doc. */
+/** Lọc điều hướng theo vai trò của tài khoản đã xác thực. */
 export function getAllowedGroups(role) {
-  if (role === 'viewer') {
-    return NAV_GROUPS.filter((g) => VIEWER_ALLOWED_KEYS.includes(g.key));
-  }
-  return NAV_GROUPS;
+  const allowedPages = getRoleDefinition(role).pages;
+  const allowedSubs = allowedDataSubKeys(role);
+  return NAV_GROUPS
+    .filter((g) => allowedPages.includes(g.key))
+    .map((g) => g.key === 'data'
+      ? { ...g, children: g.children.filter((child) => allowedSubs.includes(child.key)) }
+      : g);
 }

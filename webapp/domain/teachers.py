@@ -7,6 +7,7 @@ lop, khong duoc chi ghi lai truong `type`.
 """
 
 import fate_lecturers
+import scheduler_core as sc
 from domain.time_rules import apply_section_time
 from state import STATE
 
@@ -177,3 +178,31 @@ def doi_chieu_danh_sach(data, by_key):
         ],
         "khongDay": sorted(v["name"] for k, v in by_key.items() if k not in co_trong_ds),
     }
+
+
+def chuong_trinh_theo_gv(data):
+    """{teacher_id: [ten CTDT, ...]} - CTDT cua moi GV = CTDT khai bao tay
+    (teacher["programs"], Tro ly khoa gan hoac tu dong gan khi GDCT/DPCT tao GV)
+    cong CTDT cua cac lop GV dang day. Danh sach rong = GV dung chung, chua thuoc
+    CTDT nao (TC-S2-BS-15: GV thinh giang tach theo CTDT)."""
+    ket_qua = {}
+    for tid, t in (data.get("teachers") or {}).items():
+        ds = [p.strip() for p in (t.get("programs") or []) if isinstance(p, str) and p.strip()]
+        ket_qua[tid] = dict.fromkeys(ds)
+    for s in (data.get("sections") or {}).values():
+        tids = s.get("teacher_ids") or [s.get("teacher_id")]
+        ten = sc.section_program_names(data, s)
+        for tid in tids:
+            if tid in ket_qua:
+                for p in ten:
+                    ket_qua[tid].setdefault(p, None)
+    return {tid: list(ds) for tid, ds in ket_qua.items()}
+
+
+def gv_thuoc_ctdt(data, teacher_id, program):
+    """GV co thuoc CTDT `program` khong (khong phan biet hoa/thuong). GV chua
+    thuoc CTDT nao duoc coi la dung chung -> True."""
+    if not program:
+        return True
+    ds = chuong_trinh_theo_gv(data).get(teacher_id) or []
+    return not ds or program.strip().lower() in {p.lower() for p in ds}
