@@ -49,7 +49,7 @@ STATE = {
 }
 
 
-DAY_LABELS_VN = tuple(CONFIG["calendar"]["dayLabels"])
+DAY_LABELS_VN = list(CONFIG["calendar"]["dayLabels"])
 
 
 # Sentinel: phan biet "khong truyen time_info" voi "truyen None" (= de he thong

@@ -2,6 +2,8 @@
 """HOC PHAN nhap tay: them moi va sua. Mot hoc phan dung chung cho nhieu lop nen
 sua o day anh huong TAT CA lop tham chieu toi no."""
 
+import re
+
 from flask import Blueprint, request
 
 from api.common import can_du_lieu, loi, tra_du_lieu
@@ -10,6 +12,25 @@ from domain.sections import id_moi, ke_hoach_doi_ma_lop
 from snapshot import save_snapshot
 
 bp = Blueprint("manual_course", __name__)
+
+# BL08 / TC-13 - quy tac ky tu cho Ma/Ten hoc phan:
+# - Ten: phai co it nhat 1 chu cai hoac chu so (chap nhan tieng Viet co dau),
+#   khong chua < > (tranh chen the HTML), khong chi gom khoang trang/ky hieu.
+# - Ma (khong bat buoc): chi gom chu, so, khoang trang va - _ . /
+_CO_CHU_HOAC_SO = re.compile(r"[^\W_]")
+_KY_TU_CAM_TEN = re.compile(r"[<>]")
+_MA_HOP_LE = re.compile(r"[\w\s./-]+")
+
+
+def kiem_tra_ma_ten(code, name):
+    """Tra ve thong diep loi (tieng Viet) hoac None neu Ma/Ten hop le."""
+    if not name:
+        return "Tên học phần không được để trống."
+    if _KY_TU_CAM_TEN.search(name) or not _CO_CHU_HOAC_SO.search(name):
+        return "Tên học phần phải có chữ hoặc số và không được chứa ký tự < >."
+    if code and (not _MA_HOP_LE.fullmatch(code) or not _CO_CHU_HOAC_SO.search(code)):
+        return "Mã học phần chỉ gồm chữ, số, khoảng trắng và các ký tự - _ . /"
+    return None
 
 
 @bp.post("/api/manual/course")
@@ -22,6 +43,9 @@ def api_manual_add_course(data):
     name = (body.get("name") or "").strip()
     if not name:
         return loi("Thiếu Tên học phần.")
+    sai = kiem_tra_ma_ten((body.get("code") or "").strip(), name)
+    if sai:
+        return loi(sai)
     try:
         credits = int(body["credits"]) if body.get("credits") not in (None, "") else None
     except (TypeError, ValueError):
@@ -61,6 +85,9 @@ def api_manual_update_course(data, course_id):
     doi_ten, doi_ma = name != course.get("name"), code != (course.get("code") or "")
     if not doi_ten and not doi_ma:
         return tra_du_lieu(data)
+    sai = kiem_tra_ma_ten(code, name)
+    if sai:
+        return loi(sai)
 
     da_chot = [s for s in data["sections"].values() if s.get("course_id") == course_id and s.get("chot")]
     if da_chot:

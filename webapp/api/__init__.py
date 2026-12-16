@@ -9,6 +9,7 @@ va de biet loi nam o dau chi can nhin ten file.
 from api.bo_qua import bp as bp_bo_qua
 from api.auth import bp as bp_auth
 from api.chot import bp as bp_chot
+from api.config_api import bp as bp_config
 from api.data import bp as bp_data
 from api.export import bp as bp_export
 from api.frontend import bp as bp_frontend
@@ -21,6 +22,7 @@ from api.manual_section import bp as bp_manual_section
 from api.manual_teacher import bp as bp_manual_teacher
 from api.schedule import bp as bp_schedule
 from api.solve import bp as bp_solve
+from api.users import bp as bp_users
 
 _TAT_CA = (
     bp_auth,       # /api/auth/{login,session,logout}
@@ -38,6 +40,8 @@ _TAT_CA = (
     bp_hoc_chung,  # /api/manual/hoc-chung
     bp_bo_qua,     # /api/manual/bo-qua
     bp_export,     # /api/manual/export
+    bp_config,     # /api/config
+    bp_users,      # /api/users
 )
 
 

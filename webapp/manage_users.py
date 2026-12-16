@@ -15,8 +15,9 @@ def _parser():
 
     create = commands.add_parser("create-user", help="Create an account.")
     create.add_argument("--username", required=True)
+    create.add_argument("--email", help="Optional VJU email (@vju.ac.vn or @st.vju.ac.vn).")
     create.add_argument("--role", required=True, choices=sorted(ROLE_CAPABILITIES))
-    create.add_argument("--program", help="Required for gdct accounts.")
+    create.add_argument("--program", help="Required for gdct accounts; optional for dpct (limits guest lecturers to that program).")
     create.add_argument("--teacher-id", type=int, help="Required for resident accounts.")
 
     commands.add_parser("list-users", help="List accounts without password data.")
@@ -41,6 +42,7 @@ def main():
                 args.role,
                 program=args.program,
                 teacher_id=args.teacher_id,
+                email=args.email,
             )
         except sqlite3.IntegrityError as exc:
             raise SystemExit("That username already exists.") from exc

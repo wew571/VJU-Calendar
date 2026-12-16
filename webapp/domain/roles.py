@@ -6,7 +6,7 @@ ROLE_CAPABILITIES = {
     "dpct": frozenset({"read", "manage_guests"}),
     "assistant": frozenset({
         "read", "schedule", "manage_guests", "manage_data", "manage_lecturers",
-        "manage_availability",
+        "manage_availability", "manage_users", "manage_config",
     }),
     "resident": frozenset({"read", "declare_own_availability"}),
     "viewer": frozenset({"read"}),

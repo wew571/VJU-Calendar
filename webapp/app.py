@@ -42,8 +42,9 @@ from flask import Flask
 
 from api import register_blueprints
 from api.authz import protect_api_request
-from database import get_database_path, initialize_database
+from database import create_user, get_database_path, initialize_database, list_users
 from domain.hoan_tac import nap_moc
+from domain.system_config import load_persisted_config_on_startup
 from snapshot import load_snapshot
 
 app = Flask(__name__)
@@ -63,6 +64,11 @@ app.config.update(
     DATABASE_PATH=str(get_database_path()),
 )
 initialize_database(app.config["DATABASE_PATH"])
+load_persisted_config_on_startup()
+_bootstrap_user = os.environ.get("VJU_BOOTSTRAP_ADMIN_USER")
+_bootstrap_pass = os.environ.get("VJU_BOOTSTRAP_ADMIN_PASSWORD")
+if _bootstrap_user and _bootstrap_pass and not list_users(app.config["DATABASE_PATH"]):
+    create_user(_bootstrap_user, _bootstrap_pass, "assistant", path=app.config["DATABASE_PATH"])
 register_blueprints(app)
 app.before_request(protect_api_request)
 

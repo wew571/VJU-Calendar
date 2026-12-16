@@ -7,6 +7,7 @@ from flask import g, jsonify, request, session
 
 from api.auth import _session_user
 from domain.roles import has_capability
+from domain.teachers import gv_thuoc_ctdt
 from state import STATE
 
 PUBLIC_ENDPOINTS = frozenset({"auth.login", "auth.current_session"})
@@ -38,6 +39,11 @@ _ENDPOINT_CAPABILITIES = {
     "hoc_chung.api_hoc_chung_tao": "manage_data",
     "hoc_chung.api_hoc_chung_xoa": "manage_data",
     "bo_qua.api_bo_qua": "manage_data",
+    "config_api.api_update_config": "manage_config",
+    "config_api.api_reset_config": "manage_config",
+    "users_api.api_list_users": "manage_users",
+    "users_api.api_create_user": "manage_users",
+    "users_api.api_update_user": "manage_users",
 }
 
 _READ_ONLY_POST_ENDPOINTS = frozenset({
@@ -52,6 +58,13 @@ def _error(message, status):
     return jsonify({"error": message}), status
 
 
+def _trong_ctdt(user, teacher_id):
+    """GDCT/DPCT da gan CTDT chi duoc dong vao GV thinh giang thuoc CTDT do (hoac
+    GV dung chung chua thuoc CTDT nao) - TC-S2-BS-15/22."""
+    data = STATE.get("data") or {}
+    return gv_thuoc_ctdt(data, teacher_id, user.get("program"))
+
+
 def _authorized_teacher_update(user, endpoint):
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
@@ -59,7 +72,8 @@ def _authorized_teacher_update(user, endpoint):
 
     if endpoint == "manual_teacher.api_manual_add_teacher":
         if user["role"] in ("gdct", "dpct"):
-            return body.get("teacherType") == "GUEST"
+            # CTDT cua GV moi do he thong tu gan theo tai khoan, khong nhan tu body.
+            return body.get("teacherType") == "GUEST" and "programs" not in body
         return has_capability(user["role"], "manage_guests")
 
     teacher_id = request.view_args.get("teacher_id")
@@ -70,12 +84,14 @@ def _authorized_teacher_update(user, endpoint):
     if user["role"] == "resident":
         return (
             teacher_id == user.get("teacherId")
-            and set(body) == {"availability"}
+            and set(body) - {"version"} == {"availability"}
         )
     if user["role"] in ("gdct", "dpct"):
         return (
             teacher.get("type") == "GUEST"
             and body.get("teacherType", "GUEST") == "GUEST"
+            and "programs" not in body
+            and _trong_ctdt(user, teacher_id)
         )
     return has_capability(user["role"], "manage_guests")
 
@@ -94,7 +110,7 @@ def _authorized_teacher_availability(user, endpoint):
             and has_capability(user["role"], "declare_own_availability")
         )
     if user["role"] in ("gdct", "dpct"):
-        return teacher.get("type") == "GUEST"
+        return teacher.get("type") == "GUEST" and _trong_ctdt(user, teacher_id)
     return has_capability(user["role"], "manage_guests")
 
 
@@ -171,7 +187,9 @@ def protect_api_request():
     if endpoint == "auth.logout":
         return None
 
-    if request.method in _SAFE_METHODS or endpoint in _READ_ONLY_POST_ENDPOINTS:
+    if request.method in _SAFE_METHODS:
+        capability = _ENDPOINT_CAPABILITIES.get(endpoint, "read")
+    elif endpoint in _READ_ONLY_POST_ENDPOINTS:
         capability = "read"
     elif endpoint == "manual_teacher.api_manual_update_teacher":
         if not _authorized_teacher_update(user, endpoint):

@@ -15,6 +15,7 @@ def _user_payload(account):
     return {
         "id": account["id"],
         "username": account["username"],
+        "email": account.get("email"),
         "role": account["role"],
         "roleLabel": ROLE_LABELS[account["role"]],
         "program": account["program"],
