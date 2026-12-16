@@ -105,8 +105,12 @@ export default function SubmissionsPage({ role }) {
   // (domain/teachers.py: sync_teacher_sections), nen 1 GV day nhieu lop chi
   // khai MOT LAN duy nhat, khong phai lam lai cho tung lop.
   const handleSaveTeacherAvailability = async (teacherId, slots) => {
+    const teacher = (data.teachers || []).find((t) => t.id === teacherId);
+    const payload = teacher?.version != null
+      ? { availability: slots, version: teacher.version }
+      : { availability: slots };
     try {
-      await updateManualTeacher(teacherId, { availability: slots });
+      await updateManualTeacher(teacherId, payload);
       setOpenTeacherId(null);
     } catch {
       // updateManualTeacher da tu ghi Nhat ky + gan `error` (hien ben duoi) -

@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import TeacherAvailabilityPage from "@/presentation/pages/TeacherAvailabilityPage";
-import { phamViGdct } from "@/presentation/pages/SchedulePage";
+import { phamViGdct, openLessonInManual } from "@/presentation/pages/SchedulePage";
 
 const teachers = [
   { id: 1, name: "GV FTH", nameRaw: "GV FTH", type: "GUEST", programs: ["FTH"], availabilitySlots: [] },
@@ -47,5 +47,13 @@ describe("GĐCT xem toàn trường chỉ đọc (TC-S2-BS-11)", () => {
       programCuaGdct: "FTH", fixedProgram: null, canEdit: false,
     });
     expect(phamViGdct({ role: "assistant", assignedProgram: "", programExists: false, xemToanTruong: false }).canEdit).toBe(true);
+  });
+
+  it("gđct bị chặn mở Dữ liệu học phần trong openLessonInManual", () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const onOpen = vi.fn();
+    expect(openLessonInManual({ role: "gdct", lesson: { id: 1, classCode: "F1" }, onOpen })).toBe(false);
+    expect(alert).toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });

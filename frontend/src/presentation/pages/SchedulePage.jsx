@@ -51,8 +51,8 @@ export function boLocXemDeKhoiPhuc(filter) {
 }
 
 export function openLessonInManual({ role, lesson, pendingMove, onOpen }) {
-  if (role === "viewer") {
-    window.alert("Vai trò Xem thôi không có quyền mở Dữ liệu học phần.");
+  if (!getRoleDefinition(role).canManageData) {
+    window.alert("Chỉ vai trò Trợ lý khoa mới có quyền mở Dữ liệu học phần.");
     return false;
   }
   if (pendingMove && !window.confirm("Thao tác kéo-thả chưa được lưu và sẽ mất nếu rời lịch. Tiếp tục?")) {
@@ -113,6 +113,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     (section.programParts ?? []).includes(assignedProgram),
   );
   const [xemToanTruong, setXemToanTruong] = useState(false);
+  const canManageData = Boolean(getRoleDefinition(role).canManageData);
   const { programCuaGdct, fixedProgram, canEdit } = phamViGdct({
     role, assignedProgram, programExists, xemToanTruong,
   });
@@ -267,7 +268,9 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   if (!data) {
     return (
       <Notice tone="slate">
-        Chưa có dữ liệu — sang "Chuẩn bị dữ liệu" để sinh hoặc nạp dữ liệu trước.
+        {canManageData
+          ? 'Chưa có dữ liệu — sang "Dữ liệu học phần" để nhập từ Excel hoặc thêm lớp trước.'
+          : 'Chưa có dữ liệu — liên hệ Trợ lý khoa nhập dữ liệu học phần trước.'}
       </Notice>
     );
   }
@@ -397,10 +400,10 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // KHONG bi trung GV/het phong (xem unplacedAnalysis.js), nen thuong di
       // thang, 409 (hiem, vd 2 giao vu bam gan nhau) se hien qua thong bao loi
       // ngay trong tab.
-      onPlace={(sectionId, slot) => doMoveLesson(sectionId, slot)}
-      // "Danh dau hoc chung": cach sua thu hai cho vu trung giang vien - xem
-      // ProblemInbox va webapp/domain/hoc_chung.py.
-      onHocChung={canEdit ? (sectionIds) => doHocChung(sectionIds) : undefined}
+      onPlace={canEdit ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
+      // "Danh dau hoc chung": chi Tro ly khoa (manage_data) moi duoc tao/xoa
+      // nhom hoc chung o backend - khong hien cho GDCT de tranh 403.
+      onHocChung={canManageData ? (sectionIds) => doHocChung(sectionIds) : undefined}
     />
   );
 
@@ -515,7 +518,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           data={data}
           view={view}
           canEdit={canEdit}
-          canSaveSchedule={role === "assistant"}
+          canSaveSchedule={canManageData}
           loading={loading}
           guestResult={guestResult}
           residentResult={residentResult}
@@ -691,7 +694,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 // khong mat du lieu) thay vi bi khoa.
                 onMoveLesson={canEdit ? handleDropLesson : undefined}
                 onClearOverride={canEdit ? doClearOverride : undefined}
-                onTachHocChung={canEdit ? doBoHocChung : undefined}
+                onTachHocChung={canManageData ? doBoHocChung : undefined}
               />
               )}
             </>
