@@ -61,6 +61,7 @@ def test_logout_clears_session_and_revokes_internal_api_access(client):
     assert response.status_code == 200
     assert client.get("/api/auth/session").get_json() == {"authenticated": False}
     assert client.get("/api/state").status_code == 401
+    assert client.post("/api/manual/init", json={}).status_code == 401
 
 
 def test_mutations_require_csrf_and_a_role_capability(client):
@@ -115,3 +116,4 @@ def test_disabling_a_logged_in_user_revokes_the_session(client):
 
     assert client.get("/api/state").status_code == 401
     assert client.get("/api/auth/session").get_json() == {"authenticated": False}
+    assert client.post("/api/manual/init", json={}).status_code == 401
