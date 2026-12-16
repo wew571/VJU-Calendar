@@ -10,14 +10,19 @@ describe("role navigation and permissions", () => {
     expect(clampPageForRole("schedule", "dpct")).toBe("data");
   });
 
-  it("does not grant unassigned course-data editing to any business role", () => {
-    for (const role of ["gdct", "dpct", "assistant", "resident"]) {
+  it("grants manual course-data and hours tabs only to assistant among business roles", () => {
+    for (const role of ["gdct", "dpct", "resident"]) {
       const groups = getAllowedGroups(role);
       expect(groups.some((group) => group.key === "manual")).toBe(false);
       expect(groups.find((group) => group.key === "data").children.map(({ key }) => key))
         .toEqual(["availability"]);
       expect(clampSubForRole("data", "hours", role)).toBe("availability");
     }
+    const assistantGroups = getAllowedGroups("assistant");
+    expect(assistantGroups.some((group) => group.key === "manual")).toBe(true);
+    expect(assistantGroups.find((group) => group.key === "data").children.map(({ key }) => key))
+      .toEqual(["hours", "availability"]);
+    expect(clampSubForRole("data", "hours", "assistant")).toBe("hours");
   });
 
   it("limits the resident profile to availability declaration", () => {

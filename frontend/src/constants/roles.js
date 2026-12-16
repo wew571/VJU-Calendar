@@ -24,9 +24,10 @@ export const ROLE_DEFINITIONS = {
   assistant: {
     label: "Trợ lý khoa",
     initials: "TK",
-    description: "Quản lý giảng viên thỉnh giảng, cập nhật giờ rảnh cơ hữu, cấu hình hệ thống, phân quyền và xếp lịch toàn trường.",
-    pages: ["schedule", "data", "history", "guide", "system"],
-    dataSubKeys: ["availability"],
+    description: "Quản lý dữ liệu học phần, giảng viên thỉnh giảng, giờ rảnh cơ hữu, cấu hình hệ thống, phân quyền và xếp lịch toàn trường.",
+    pages: ["schedule", "manual", "data", "history", "guide", "system"],
+    dataSubKeys: ["hours", "availability"],
+    canManageData: true,
     canManageGuests: true,
     canEditResidentAvailability: true,
     canManageSystem: true,
