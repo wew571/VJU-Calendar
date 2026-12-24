@@ -32,13 +32,13 @@ export const initManual = () => apiPost("/api/manual/init");
 // chi doc file va bao se ra cai gi) roi moi commit (ghi de toan bo du lieu).
 export const importPreview = (file) => apiUpload("/api/manual/import/preview", file);
 // mode: "replace" (xoa het roi nap) | "merge" (gop them vao du lieu dang co)
-export const importCommit = (mode = "replace") =>
-  apiPost("/api/manual/import/commit", { mode });
+export const importCommit = (mode, importId) =>
+  apiPost("/api/manual/import/commit", { mode, importId });
 // DANH SACH GV CO HUU cua truong - nguon CHINH THUC de phan loai co huu/thinh
 // giang. Cung 2 buoc nhu nhap file ke hoach: nap no co the doi loai nhieu GV,
 // keo theo lop chuyen giai doan xep lich.
 export const lecturersPreview = (file) => apiUpload("/api/manual/lecturers/preview", file);
-export const lecturersCommit = () => apiPost("/api/manual/lecturers/commit");
+export const lecturersCommit = (importId) => apiPost("/api/manual/lecturers/commit", { importId });
 export const lecturersClear = () => apiDelete("/api/manual/lecturers");
 export const getLecturers = () => apiGet("/api/manual/lecturers");
 export const addManualTeacher = (payload) => apiPost("/api/manual/teacher", payload);

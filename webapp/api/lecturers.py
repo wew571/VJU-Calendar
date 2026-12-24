@@ -7,7 +7,8 @@ DOI LOAI nhieu giang vien, keo theo lop doi giai doan xep lich - phai cho xem
 truoc ai bi doi roi moi quyet.
 """
 
-from flask import Blueprint, jsonify, request
+from domain import import_sessions
+from flask import g, Blueprint, jsonify, request
 
 from api.common import loi
 from domain.response import build_data_response
@@ -43,9 +44,10 @@ def api_manual_lecturers_preview():
     if err:
         return loi(err)
     by_key = {m["key"]: m for m in result["rows"]}
-    STATE["co_huu_pending"] = {"byKey": by_key, "fileName": f.filename,
+    pending = {"byKey": by_key, "fileName": f.filename,
                                "count": len(by_key), "result": result}
     return jsonify({
+        **import_sessions.register(g.current_user["id"], "lecturers", pending),
         "fileName": f.filename, "sheet": result["sheet"], "count": len(by_key),
         "duplicates": result["duplicates"], "skipped": result["skipped"],
         "sample": [m["name"] for m in result["rows"][:8]],
@@ -56,12 +58,13 @@ def api_manual_lecturers_preview():
 @bp.post("/api/manual/lecturers/commit")
 def api_manual_lecturers_commit():
     """Ghi danh sach vua xem truoc vao STATE va phan loai lai toan bo GV."""
-    pending = STATE.get("co_huu_pending")
-    if not pending:
-        return loi("Chưa có bản xem trước. Hãy tải file lên trước.")
+    body = request.get_json(silent=True)
+    key = body.get("importId") if isinstance(body, dict) else None
+    pending, error = import_sessions.resolve(g.current_user["id"], "lecturers", key)
+    if error:
+        return loi(*error)
     STATE["co_huu"] = {"byKey": pending["byKey"], "fileName": pending["fileName"],
                        "count": pending["count"]}
-    STATE["co_huu_pending"] = None
     doi = ap_lai_loai_gv(STATE["data"]) if STATE["data"] else []
     # Phan loai lai HANG LOAT co the lam mot nhom hoc chung lech pha (mot lop sang
     # thinh giang, lop kia con co huu) - hai pha giai la hai bai toan rieng nen
@@ -80,7 +83,6 @@ def api_manual_lecturers_commit():
 def api_manual_lecturers_clear():
     """Bo danh sach co huu -> quay ve luat cu (doc o "Don vi cong tac")."""
     STATE["co_huu"] = None
-    STATE["co_huu_pending"] = None
     doi = ap_lai_loai_gv(STATE["data"]) if STATE["data"] else []
     tach = tach_nhom_khong_hop_le(STATE["data"]) if STATE["data"] else []
     save_snapshot()

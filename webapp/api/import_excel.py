@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """NAP FILE EXCEL ke hoach giang day: xem truoc -> (tai loi ra .xlsx) -> ghi vao.
 
-Hai buoc xem-truoc/ghi-vao dung chung mot ban doc duoc cache o
-STATE['import_pending'], nen buoc ghi chi viec gan vao: khong phai tai file len
-lan hai va khong co nguy co lan 2 ra ket qua khac lan 1.
+Mỗi lượt xem trước thuộc một tài khoản và hết hiệu lực khi dữ liệu thay đổi.
 """
 
-from flask import Blueprint, jsonify, request, send_file
+from copy import deepcopy
+from domain import import_sessions
+from flask import g, Blueprint, jsonify, request, send_file
 
 from api.common import loi
 from domain.excel_preview import build_import_preview_response
@@ -41,7 +41,7 @@ def api_manual_import_preview():
 
     data, err_rows, canh_bao_gv = build_manual_data_from_rows(result["rows"])
 
-    STATE["import_pending"] = {
+    pending = {
         "data": data,
         "fileName": f.filename,
         "sheet": result["sheet"],
@@ -50,16 +50,22 @@ def api_manual_import_preview():
         "result": result,
     }
 
-    return jsonify(build_import_preview_response(result, data, err_rows, canh_bao_gv, f.filename))
+    response = build_import_preview_response(result, data, err_rows, canh_bao_gv, f.filename)
+    current = STATE["data"]
+    response["existingCount"] = len(current["sections"]) if current else 0
+    response["mergePreview"] = (gop_manual_data(deepcopy(current), deepcopy(data)) if current else
+                                {"soLopThem": len(data["sections"]), "soLopTrung": 0})
+    response.update(import_sessions.register(g.current_user["id"], "schedule", pending))
+    return jsonify(response)
 
 
 @bp.get("/api/manual/import/issues.xlsx")
 def api_manual_import_issues_xlsx():
     """Tai danh sach loi du lieu cua ban xem truoc ra .xlsx - de gui khoa/CTDT sua
     o FILE GOC (chi ho sua duoc; xem fate_audit). Doc-only, khong doi STATE."""
-    pending = STATE.get("import_pending")
-    if not pending or not pending.get("result"):
-        return loi("Chưa có bản xem trước. Hãy tải file lên trước.")
+    pending, error = import_sessions.resolve(g.current_user["id"], "schedule", request.args.get("importId"))
+    if error:
+        return loi(*error)
     nhom = fate_audit.kiem_tra(pending["result"]["rows"], pending["data"]["teachers"])
     buf = fate_export.build_issues_workbook(nhom, pending.get("fileName") or "")
     ten = (pending.get("fileName") or "file").rsplit(".", 1)[0]
@@ -69,9 +75,9 @@ def api_manual_import_issues_xlsx():
 
 @bp.post("/api/manual/import/commit")
 def api_manual_import_commit():
-    """Ghi ban xem truoc vao STATE. Body JSON tuy chon: {"mode": "replace"|"merge"}.
+    """Ghi ban xem truoc vao STATE. Body JSON can importId va mode: {"mode": "replace"|"merge"}.
 
-    - "replace" (mac dinh): XOA HET du lieu dang co.
+    - "replace": XOA HET du lieu dang co.
     - "merge": GOP THEM vao du lieu dang co - de nap file cua khoa nay roi nap tiep
       file cua khoa khac, hoac nap bo sung dot 2 ma khong mat cong da sua.
 
@@ -79,12 +85,13 @@ def api_manual_import_commit():
     "Du lieu hoc phan" chi mo khoa sua khi thay nhan do (xem isManualMode ben
     ManualEntryPage). Ten file di rieng qua 'importedFrom' de van truy nguyen duoc.
     """
-    pending = STATE.get("import_pending")
-    if not pending:
-        return loi("Chưa có bản xem trước. Hãy tải file lên trước.")
-
-    body = request.get_json(silent=True) or {}
-    mode = body.get("mode", "replace")
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return loi("Hãy xem trước lại và chọn cách nhập.")
+    pending, error = import_sessions.resolve(g.current_user["id"], "schedule", body.get("importId"))
+    if error:
+        return loi(*error)
+    mode = body.get("mode")
     if mode not in ("replace", "merge"):
         return loi("mode phải là 'replace' hoặc 'merge'.")
 
@@ -122,7 +129,7 @@ def api_manual_import_commit():
     # lop moi chen vao, phong/gio phai tinh lai).
     STATE["guestResult"] = None
     STATE["residentResult"] = None
-    STATE["import_pending"] = None
+    STATE["pham_vi"] = None
     # Ghep lai cac nhom HOC CHUNG theo ma lop. Phai lam TRUOC dat_lich_ban_dau:
     # tao nhom co the dong bo gio cac thanh vien ve gio dai dien, ma lich ban dau
     # doc chinh gio do.

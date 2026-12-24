@@ -36,9 +36,6 @@ STATE = {
     # {"byKey": {khoa_ten: {name, gender, faculty, note}}, "fileName", "count"}
     # None = chua nap -> quay ve luat cu theo o don vi.
     "co_huu": None,
-    # Ban vua doc tu file, CHUA ap dung (buoc xem truoc) - xem
-    # api/lecturers.py: api_manual_lecturers_preview.
-    "co_huu_pending": None,
     # PHAM VI XEP cua lan giai gan nhat: {"programs": [...], "cohorts": [...]} hoac
     # None (= toan khoa). Giu o day de Giai doan 2 chay dung pham vi ma Giai doan 1
     # da dong bang, va de tai lai trang van biet dang xep cho chuong trinh nao.

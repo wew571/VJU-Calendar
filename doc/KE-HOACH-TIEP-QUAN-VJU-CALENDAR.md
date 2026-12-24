@@ -13,7 +13,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 |---|---|---|---|---:|---|
 | [x] | T01 | Tái lập bản đang chạy, sao lưu và phục hồi thử | — | 1 | M1 |
 | [x] | T02 | Lưu lịch, nhập file và hoàn tác an toàn khi DB lỗi | T01 | 2–3 | M1 |
-| [ ] | T03 | Tách lượt nhập Excel và danh sách giảng viên | T02 | 1–2 | M1 |
+| [x] | T03 | Tách lượt nhập Excel và danh sách giảng viên | T02 | 1–2 | M1 |
 | [ ] | T04 | Đồng bộ kéo thả, lưu, xuất và thông báo lỗi | T03 | 1 | M1 |
 | [ ] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
 | [ ] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
@@ -111,11 +111,11 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 **Nơi sửa** `webapp/api/import_excel.py`, `webapp/api/lecturers.py`, `frontend/src/services/schedulerService.js`, `frontend/src/context/AppDataContext.jsx`, `frontend/src/presentation/manual/ImportExcelDialog.jsx` và `ImportLecturersDialog.jsx` cùng thư mục.
 
-- [ ] Tạo `test/backend/test_import_sessions.py` và `test/frontend/ImportSession.test.jsx`. Dùng hai tài khoản, hai tab cùng tài khoản và hai file có mã lớp khác nhau.
-- [ ] Tạo `webapp/domain/import_sessions.py`. Preview trả `importId`, tên file, loại dữ liệu, hạn dùng và dấu nhận biết phiên bản đầu vào. Gắn người tạo từ phiên đăng nhập. Giới hạn số lượt và dọn lượt hết hạn.
-- [ ] Commit và tải báo cáo lỗi đều dùng đúng ID. Yêu cầu gửi rõ `mode` cho nhập TKB. Từ chối thiếu ID, sai chủ, sai loại, đã dùng hoặc dữ liệu nền đã đổi. Kiểm tra lại trước khi ghi. Sau T07 dùng chung phiên bản DB.
-- [ ] Hiển thị tên file, số buổi thêm/sửa và phạm vi bị thay thế trước xác nhận. Gửi lại sau lỗi mạng phải nhận kết quả cũ hoặc cảnh báo đã xử lý, không gộp trùng.
-- [ ] Cập nhật frontend và backend cùng đợt. Tab cũ thiếu ID phải yêu cầu xem trước lại.
+- [x] Tạo `test/backend/test_import_sessions.py` và `test/frontend/ImportSession.test.jsx`. Dùng hai tài khoản, hai tab cùng tài khoản và hai file có mã lớp khác nhau.
+- [x] Tạo `webapp/domain/import_sessions.py`. Preview trả `importId`, tên file, loại dữ liệu, hạn dùng và dấu nhận biết phiên bản đầu vào. Gắn người tạo từ phiên đăng nhập. Giới hạn số lượt và dọn lượt hết hạn.
+- [x] Commit và tải báo cáo lỗi đều dùng đúng ID. Yêu cầu gửi rõ `mode` cho nhập TKB. Từ chối thiếu ID, sai chủ, sai loại, đã dùng hoặc dữ liệu nền đã đổi. Kiểm tra lại trước khi ghi. Sau T07 dùng chung phiên bản DB.
+- [x] Hiển thị tên file, số buổi thêm/sửa và phạm vi bị thay thế trước xác nhận. Gửi lại sau lỗi mạng phải nhận kết quả cũ hoặc cảnh báo đã xử lý, không gộp trùng.
+- [x] Cập nhật frontend và backend cùng đợt. Tab cũ thiếu ID phải yêu cầu xem trước lại.
 
 **Đạt khi** A chỉ có thể nhập nội dung A đã xem. Sau khi A thay dữ liệu, B phải xem lại nếu bản nền đã cũ. Kiểm tra cả tải file lỗi, gộp, thay thế và danh sách GV. Chạy `py -m pytest test/backend/test_import_sessions.py -q` và `npm --prefix frontend test -- ImportSession`.
 
@@ -255,3 +255,4 @@ Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa ch�
 | 24/12/2026 | T01 đang chạy | d6fcf44 | Đã phục hồi SQLite sang DB trống, integrity_check OK, dump trùng toàn bộ. 293 buổi, 171 GV, 250 lịch, 4 mục metadata | Bản git archive cần tạo hai JSON từ file mẫu như README | Đối chiếu test sạch và test cục bộ |
 | 24/12/2026 | T01 | d6fcf44 | Bản sạch 176 backend, 171/174 frontend rồi 33/33 ở hai file timeout khi chạy lại với 2 worker. Bản cục bộ 176 + 178 qua. Cả hai build được, cảnh báo chunk >500 kB | Chỉ xác minh local. Dockerfile dùng gunicorn 1 worker, 4 luồng. Chưa đối chiếu máy chủ triển khai | T02 |
 | 24/12/2026 | T02 | Sau 6593fc6 | 8 ca mới thất bại trước sửa. Sau sửa 185/185 backend qua, gồm 9 ca ghi lỗi, thử lại, nạp lại mốc, danh sách GV và JSON | Dùng bản sao phục hồi RAM dưới khóa một tiến trình để giữ các tham chiếu hiện có. Dữ liệu và mốc ghi trong cùng giao dịch SQL. Chưa thử MySQL | T03 |
+| 24/12/2026 | T03 | Sau 469ed2c | Thiếu importId tái hiện ở API và UI. Sau sửa 14/14 backend liên quan và 19/19 frontend qua, hai tài khoản, hai lượt cùng chủ, sai loại, hết hạn, thử lại, tải lỗi và gộp | Lưu tối đa 12 lượt trong RAM, hạn 15 phút. Thay đổi dữ liệu hoặc restart yêu cầu xem trước lại. Triển khai UI và API cùng đợt | T04 |

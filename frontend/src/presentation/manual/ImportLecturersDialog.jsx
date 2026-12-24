@@ -22,11 +22,13 @@ import {
 export default function ImportLecturersDialog({ open, onOpenChange }) {
   const { loading, doLecturersPreview, doLecturersCommit } = useAppData();
   const inputRef = useRef(null);
+  const requestId = useRef(0);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
 
   const reset = () => {
+    requestId.current += 1;
     setFile(null);
     setPreview(null);
     setError(null);
@@ -36,19 +38,22 @@ export default function ImportLecturersDialog({ open, onOpenChange }) {
   const handlePick = async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    const id = ++requestId.current;
+    e.target.value = "";
     setFile(f);
     setPreview(null);
     setError(null);
     try {
-      setPreview(await doLecturersPreview(f));
+      const result = await doLecturersPreview(f);
+      if (id === requestId.current) setPreview(result);
     } catch (err) {
-      setError(err.message);
+      if (id === requestId.current) setError(err.message);
     }
   };
 
   const handleCommit = async () => {
     try {
-      await doLecturersCommit();
+      await doLecturersCommit(preview.importId);
       onOpenChange(false);
       reset();
     } catch (err) {
@@ -145,7 +150,7 @@ export default function ImportLecturersDialog({ open, onOpenChange }) {
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Hủy
           </Button>
-          <Button onClick={handleCommit} disabled={loading || !preview}>
+          <Button onClick={handleCommit} disabled={loading || !preview?.importId}>
             <Upload className="size-4" />
             {loading ? "Đang nạp…" : `Nạp danh sách${preview ? ` (${preview.count} người)` : ""}`}
           </Button>

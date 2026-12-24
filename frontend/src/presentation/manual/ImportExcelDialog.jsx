@@ -23,11 +23,13 @@ import {
 export default function ImportExcelDialog({ open, onOpenChange }) {
   const { loading, doImportPreview, doImportCommit } = useAppData();
   const inputRef = useRef(null);
+  const requestId = useRef(0);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
 
   const reset = () => {
+    requestId.current += 1;
     setFile(null);
     setPreview(null);
     setError(null);
@@ -37,19 +39,22 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
   const handlePick = async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    const id = ++requestId.current;
+    e.target.value = "";
     setFile(f);
     setPreview(null);
     setError(null);
     try {
-      setPreview(await doImportPreview(f));
+      const result = await doImportPreview(f);
+      if (id === requestId.current) setPreview(result);
     } catch (err) {
-      setError(err.message);
+      if (id === requestId.current) setError(err.message);
     }
   };
 
   const handleCommit = async (mode = "replace") => {
     try {
-      await doImportCommit(mode);
+      await doImportCommit(mode, preview.importId);
       onOpenChange(false);
       reset();
     } catch (err) {
@@ -162,7 +167,7 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
                   // Nguoi sua duoc nhung loi nay la khoa/CTDT, khong phai nguoi
                   // dang bam nhap - ho can mot file mo bang Excel duoc, co so dong
                   // de nhay den, chu khong phai anh chup man hinh.
-                  taiVe="/api/manual/import/issues.xlsx"
+                  taiVe={`/api/manual/import/issues.xlsx?importId=${encodeURIComponent(preview.importId)}`}
                 />
               )}
 
@@ -208,9 +213,15 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
                 />
               )}
 
+              {preview.mergePreview && (
+                <Notice tone="blue">
+                  <strong>Gộp thêm</strong> giữ dữ liệu hiện tại, thêm {preview.mergePreview.soLopThem} buổi
+                  và bỏ qua {preview.mergePreview.soLopTrung} buổi trùng. Cả hai cách nhập đều tạo lại lưới lịch.
+                </Notice>
+              )}
               <Notice tone="red" icon={TriangleAlert}>
-                Nạp file sẽ <strong>xóa toàn bộ dữ liệu hiện có</strong> (kể cả kết quả đã
-                giải) và thay bằng nội dung file. Không hoàn tác được.
+                <strong>Thay thế</strong> sẽ xóa toàn bộ {preview.existingCount} buổi hiện có
+                và nạp {s.soLopDungDuoc} buổi từ {file?.name}. Không hoàn tác được.
               </Notice>
             </>
           )}
@@ -223,10 +234,10 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
           {/* GOP THEM: de nap file khoa nay roi nap tiep file khoa khac, hoac nap
               lai file da sua ma khong mat cong da chinh. Lop trung (cung ma lop +
               hoc phan + GV + gio) bi bo qua, so luong bao lai sau khi nap. */}
-          <Button variant="outline" disabled={!preview || loading} onClick={() => handleCommit("merge")}>
+          <Button variant="outline" disabled={loading || !preview?.importId} onClick={() => handleCommit("merge")}>
             {loading ? "Đang nạp…" : "Gộp thêm vào dữ liệu hiện có"}
           </Button>
-          <Button variant="destructive" disabled={!preview || loading} onClick={() => handleCommit("replace")}>
+          <Button variant="destructive" disabled={loading || !preview?.importId} onClick={() => handleCommit("replace")}>
             {loading ? "Đang nạp…" : `Xóa dữ liệu cũ và nạp ${s?.soLopDungDuoc ?? ""} lớp`}
           </Button>
         </DialogFooter>

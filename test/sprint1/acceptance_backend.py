@@ -51,11 +51,12 @@ def preview():
 response=preview()
 data=call('/api/data').get_json()
 check('S1-01','Xem trước file Excel','HTTP 200, dữ liệu QA chưa bị thay thế',f'HTTP {response.status_code}; classes={len(data["classes"])}',response.status_code==200 and any(c['code']=='QA0' for c in data['courses']))
-response=call('/api/manual/import/commit',{'mode':'merge'})
+response=call('/api/manual/import/commit',{'importId':response.json['importId'],'mode':'merge'})
 codes=[c['code'] for c in call('/api/data').get_json()['courses']]
 check('S1-02','Gộp dữ liệu Excel','Giữ QA0/QA1 và thêm IMP0/IMP1',str(codes),response.status_code==200 and {'QA0','QA1','IMP0','IMP1'}<=set(codes))
-assert preview().status_code==200
-response=call('/api/manual/import/commit',{'mode':'replace'})
+response=preview()
+assert response.status_code==200
+response=call('/api/manual/import/commit',{'importId':response.json['importId'],'mode':'replace'})
 codes=[c['code'] for c in call('/api/data').get_json()['courses']]
 check('S1-03','Thay thế dữ liệu Excel','Chỉ còn IMP0/IMP1',str(codes),response.status_code==200 and set(codes)=={'IMP0','IMP1'})
 setup('QA')

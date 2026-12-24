@@ -45,6 +45,7 @@ from flask import Flask, g, jsonify, request
 from api import register_blueprints
 from api.authz import protect_api_request
 from database import create_user, get_database_path, initialize_database, list_users
+from domain import import_sessions
 from domain.hoan_tac import nap_moc
 from domain.system_config import load_persisted_config_on_startup
 from snapshot import PersistenceError, load_snapshot
@@ -117,6 +118,15 @@ def prepare_manual_write():
     if (request.path.startswith("/api/manual/") and request.method in {"POST", "PATCH", "DELETE", "PUT"}
             and not request.path.startswith("/api/manual/export") and not request.path.endswith("/preview")):
         g.before_write = deepcopy(STATE)
+
+
+@app.after_request
+def invalidate_old_previews(response):
+    if (200 <= response.status_code < 300 and request.method in {"POST", "PATCH", "DELETE", "PUT"}
+            and ("before_write" in g or request.blueprint in {"config_api", "schedule", "solve"})
+            and not request.path.endswith("/preview")):
+        import_sessions.invalidate()
+    return response
 
 
 @app.errorhandler(PersistenceError)

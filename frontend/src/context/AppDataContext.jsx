@@ -296,8 +296,8 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction]);
 
-  const doLecturersCommit = useCallback(() => runAction(
-    () => scheduler.lecturersCommit(),
+  const doLecturersCommit = useCallback((importId) => runAction(
+    () => scheduler.lecturersCommit(importId),
     {
       onSuccess: apDungPhanHoi,
       messageFn: (res) =>
@@ -307,11 +307,12 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, apDungPhanHoi]);
 
-  const doImportCommit = useCallback((mode = "replace") => runAction(
-    () => scheduler.importCommit(mode),
+  const doImportCommit = useCallback((mode, importId) => runAction(
+    () => scheduler.importCommit(mode, importId),
     {
       onSuccess: (res) => {
         setData(res);
+        setPhamVi(null);
         // Nap file xong da co LICH BAN DAU tu cac gio chot trong file (backend
         // dung san, ghim luon) - dat thang vao de man TKB hien ngay, thay vi de
         // null roi bao "chua co lich nao".

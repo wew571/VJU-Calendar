@@ -30,6 +30,7 @@ vi.mock("@/services/schedulerService", () => ({
 }));
 
 const preview = {
+  importId: "example-id",
   summary: {
     sheet: "FATE",
     soLopDungDuoc: 2,
@@ -112,7 +113,7 @@ describe("Sprint 1 - 16 acceptance test cases", () => {
     chooseFile();
     await screen.findByRole("button", { name: "Gộp thêm vào dữ liệu hiện có" });
     await user.click(screen.getByRole("button", { name: "Gộp thêm vào dữ liệu hiện có" }));
-    await waitFor(() => expect(app.doImportCommit).toHaveBeenCalledWith("merge"));
+    await waitFor(() => expect(app.doImportCommit).toHaveBeenCalledWith("merge", "example-id"));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -122,7 +123,7 @@ describe("Sprint 1 - 16 acceptance test cases", () => {
     chooseFile();
     await screen.findByText("Xóa dữ liệu cũ và nạp 2 lớp");
     await user.click(screen.getByRole("button", { name: "Xóa dữ liệu cũ và nạp 2 lớp" }));
-    await waitFor(() => expect(app.doImportCommit).toHaveBeenCalledWith("replace"));
+    await waitFor(() => expect(app.doImportCommit).toHaveBeenCalledWith("replace", "example-id"));
   });
 
   it("TC-03: shows an error when the Excel file has an invalid shape", async () => {
