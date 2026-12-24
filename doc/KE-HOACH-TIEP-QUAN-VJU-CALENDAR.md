@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M5 hoàn tất cục bộ · T12 chưa cần hàng đợi theo số đo
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M5 hoàn tất cục bộ · M6 đang triển khai
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -360,3 +360,28 @@ Chạy riêng từng bản bằng `py test/acceptance/m5_latency.py <thư-mục-
 - Sau sửa, 5/5 test luồng duyệt qua. Hai phiên của cùng trợ lý công bố đồng thời nhận 200 và 409, có đúng một sự kiện công bố. Tài khoản khác bị từ chối. Ghi DB thất bại giữ nguyên bản duyệt. Dữ liệu nền đổi khiến phương án cũ bị từ chối.
 - Frontend trên bản Git tách khỏi sửa đổi có sẵn qua 189/189 test, build thành công, Vite cảnh báo chunk trên 500 kB. Sau sửa, backend qua 222/222 test trên bản sạch. Chạy lại E01–E08 và T11 trên SQLite và MySQL 8 đều qua. Đã dừng máy chủ MySQL thử nghiệm.
 - Phạm vi thí điểm gồm một worker. Công bố cập nhật toàn bộ lịch cho người xem. Trước lần đầu người xem thấy thông báo chưa có lịch. Xem [hướng dẫn triển khai và quay lui](HUONG_DAN_DEPLOY_RENDER.md) trước khi đưa lên môi trường dùng chung.
+
+## M6 — Ổn định nghiệp vụ sau nghiệm thu M1–M5
+
+Bắt đầu ngày 24/12/2026 từ `9037423` trên nhánh `codex/vju-m6-stability`. Ước lượng 7,5–12,5 ngày cho một người. Giữ một worker và quyền duyệt đã chốt ở T11. Chạy bằng DB riêng, giữ nguyên thay đổi cá nhân, chỉ commit cục bộ.
+
+| Xong | Mục | Ưu tiên | Ngày | Điều kiện nghiệm thu |
+|---|---|---|---|---|
+| [ ] | T13 · Tài khoản giảng viên | P1 | 2–3 | ID 0 dùng được. Thay bộ dữ liệu không trao quyền cho tài khoản cũ |
+| [ ] | T14 · Kiểm tra phương án | P1 | 1–2 | Chặn phương án dở dang khi áp dụng, gửi, duyệt và công bố |
+| [ ] | T15 · Đồng bộ lịch và file | P2 | 1 | Chuyển về lấy đúng lịch mới nhất, xuất từ đúng phiên bản |
+| [ ] | T16 · Kéo thả | P2 | 0,5 | Phải áp dụng hoặc hủy thay đổi trước khi chuyển về |
+| [ ] | T17 · Nhiều CTĐT | P2 | 2–4 | Hai phương án độc lập công bố nối tiếp được, xung đột vẫn bị chặn |
+| [ ] | T18 · Nghiệm thu | P1 | 1–2 | Chạy hồi quy, build, trình duyệt, kiểm tra phục hồi và phạm vi commit |
+
+### Các bước và ca kiểm tra
+
+1. **T13** · Nâng cấp bảng users SQLite có thể chạy lặp lại. Gắn tài khoản với cặp mã bộ dữ liệu và mã GV, kiểm tra loại cơ hữu ở server. Tài khoản cũ không có bằng chứng liên kết hoặc đã thay học kỳ phải được trợ lý xác nhận lại. Kiểm tra cả khai giờ, sinh giờ, cập nhật tài khoản và giao diện chọn mã 0.
+2. **T14** · Dùng chung bước kiểm tra lịch sau ghép trong schedule và plans. Kiểm tra buổi chờ, GV tạm, trạng thái giai đoạn và phạm vi. Giữ khả năng lưu nháp. Thử 1/2 buổi sau bước thỉnh giảng, lịch đủ, lớp ngoài phạm vi và kiểm thử giả lập.
+3. **T15** · Sửa AppDataContext, api và đường tải Excel. Tải lại dữ liệu khi về lịch chính thức, giữ nháp nếu lỗi, từ chối phản hồi muộn. Đối chiếu phiên bản cả khi người xem tải lịch công bố. Thử A mở nháp, B đổi dữ liệu, A về lịch, kiểm tra lỗi tải và xuất từ tab cũ.
+4. **T16** · Kiểm tra nút về lịch trong SchedulePage và mọi đường chuyển khi pendingMove tồn tại. Thử kéo lần thứ hai trên nháp, hủy hoặc xác nhận rồi mới cho chuyển.
+5. **T17** · Chỉ ghép khi chứng minh được các lần thay đổi trung gian là công bố độc lập trong cùng bộ dữ liệu. Giữ nguyên lịch ngoài phạm vi, kiểm tra lại lớp chung, khóa, GV, sinh viên và phòng trước khi ghi trong giao dịch. Nếu không đủ bằng chứng, tiếp tục trả 409. Kiểm tra hai CTĐT, sửa dữ liệu nền, trùng tài nguyên và công bố lặp.
+6. **T18** · Chạy pytest backend, Vitest frontend, build và E01–E08 cùng T11 trên bản tách riêng. Kiểm tra cả mã nguồn đã chọn commit và workspace hiện tại. Khi quay lui, dừng ghi, khôi phục đồng thời hai DB và cặp frontend/backend tương thích. Không mở lại quyền GV cho đến khi kiểm tra liên kết.
+
+### Nhật ký M6
+
