@@ -60,6 +60,7 @@ export const addManualCourse = (payload) => apiPost("/api/manual/course", payloa
 export const updateManualCourse = (courseId, payload) => apiPatch(`/api/manual/course/${courseId}`, payload);
 export const addManualSection = (payload) => apiPost("/api/manual/section", payload);
 export const assignUnassignedTeachers = (mode = "confirmed") => apiPost("/api/manual/sections/assign-unassigned", { mode });
+export const autoScheduleTimes = (payload = {}) => apiPost("/api/manual/sections/auto-schedule-times", payload);
 export const updateManualSection = (sectionId, payload) => apiPatch(`/api/manual/section/${sectionId}`, payload);
 export const deleteManualSection = (sectionId) => apiDelete(`/api/manual/section/${sectionId}`);
 // "Xoa gio" hang loat - dat lai Thu/Tiet dau/Tiet cuoi cua nhieu lop thanh

@@ -418,6 +418,24 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, apDungPhanHoi]);
 
+  const autoScheduleTimes = useCallback((payload = {}) => runAction(
+    () => scheduler.autoScheduleTimes(payload),
+    {
+      onSuccess: apDungPhanHoi,
+      messageFn: (res) => {
+        const parts = [];
+        if (res.autoAssignment) {
+          parts.push(`đã phân công ${res.autoAssignment.assignedCount ?? 0}/${res.autoAssignment.total ?? 0} lớp chưa có giảng viên`);
+        }
+        if (res.autoSchedule) {
+          parts.push(`đã xếp giờ ${res.autoSchedule.scheduledCount ?? 0}/${res.autoSchedule.total ?? 0} lớp`);
+        }
+        return parts.length ? `Tự động hoàn tất: ${parts.join("; ")}.` : "Đã chạy tự động xếp giờ.";
+      },
+      errorPrefix: "Tự động xếp giờ thất bại",
+    },
+  ), [runAction, apDungPhanHoi]);
+
   const addManualCourse = useCallback((payload) => runAction(
     () => scheduler.addManualCourse(payload),
     {
@@ -442,7 +460,13 @@ export function AppDataProvider({ children }) {
     () => scheduler.addManualSection(payload),
     {
       onSuccess: apDungPhanHoi,
-      messageFn: () => `Đã thêm lớp "${payload.classCode || payload.courseId}".`,
+      messageFn: (res) => {
+        const base = `Đã thêm lớp "${payload.classCode || payload.courseId}"`;
+        const scheduled = res?.autoSchedule?.scheduled?.[0];
+        if (scheduled?.timeLabel) return `${base} — tự xếp giờ: ${scheduled.timeLabel}.`;
+        if (res?.autoSchedule?.unresolved?.length) return `${base} — chưa tự xếp được giờ (đang chờ xếp).`;
+        return `${base}.`;
+      },
       errorPrefix: "Thêm lớp thất bại",
     },
   ), [runAction, apDungPhanHoi]);
@@ -451,7 +475,14 @@ export function AppDataProvider({ children }) {
     () => scheduler.updateManualSection(sectionId, payload),
     {
       onSuccess: apDungPhanHoi,
-      messageFn: () => `Đã lưu lớp #${sectionId}.`,
+      messageFn: (res) => {
+        const base = `Đã lưu lớp #${sectionId}`;
+        const scheduled = res?.autoSchedule?.scheduled?.find((item) => item.sectionId === sectionId)
+          ?? res?.autoSchedule?.scheduled?.[0];
+        if (scheduled?.timeLabel) return `${base} — tự xếp giờ: ${scheduled.timeLabel}.`;
+        if (res?.autoSchedule?.unresolved?.length) return `${base} — chưa tự xếp được giờ (đang chờ xếp).`;
+        return `${base}.`;
+      },
       errorPrefix: "Sửa lớp thất bại",
     },
   ), [runAction, apDungPhanHoi]);
@@ -548,7 +579,7 @@ export function AppDataProvider({ children }) {
     doLecturersPreview, doLecturersCommit, doChotSection, doBoChotSection,
     addManualTeacher, updateManualTeacher, generateTeacherAvailability, generateAllTeacherAvailability,
     addManualCourse, updateManualCourse,
-    addManualSection, updateManualSection, deleteManualSection, doClearManualTimes, assignUnassignedTeachers,
+    addManualSection, updateManualSection, deleteManualSection, doClearManualTimes, assignUnassignedTeachers, autoScheduleTimes,
     doHocChung, doBoHocChung, doHoanTac, doBoQua,
   };
 

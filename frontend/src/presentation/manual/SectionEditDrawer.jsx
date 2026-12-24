@@ -13,6 +13,7 @@ import { DrawerBody, DrawerSection } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useTesterMode } from "@/lib/tester-mode";
 
 const LOCATION_OPTIONS = ["Hòa Lạc", "Mỹ Đình", "Khác"];
 const TEACHING_MODE_OPTIONS = ["Trực tiếp", "Trực tuyến", "LMS"];
@@ -136,14 +137,29 @@ function formFromClass(c) {
   };
 }
 
+function schedulingFieldsChanged(section, form) {
+  if (!section) return false;
+  const prevTeachers = (section.teacherIds?.length ? section.teacherIds : [section.teacherId])
+    .filter((id) => id != null && id !== "").map(Number).join(",");
+  const nextTeachers = form.teacherIds.filter(Boolean).map(Number).join(",");
+  if (prevTeachers !== nextTeachers) return true;
+  if ((section.location || "") !== (form.location || "")) return true;
+  if ((Number(section.thCredits || 0) > 0) !== (Number(form.thCredits || 0) > 0)) return true;
+  if (programForSave(section.programName || "") !== programForSave(form.program)) return true;
+  if (joinPair(splitCohorts(section.cohort || "")) !== joinPair(splitCohorts(form.cohort))) return true;
+  if ((section.teachingMode || "") !== (form.teachingMode || "")) return true;
+  return false;
+}
+
 // Side-panel: tao lop moi (section=null) hoac sua lop da co (section=1 dong tu
 // data.classes). Tu goi useAppData() truc tiep (khong qua props tu trang cha) vi
 // day la 1 "man con" kha doc lap voi nhieu hanh dong rieng (them GV nhanh,
 // luu, xoa) - giam prop-drilling qua ManualEntryPage.
 // onOpenTeacher: mo ngan cua MOT giang vien trong lop (de sua thong tin/khai gio
 // co the day) - trang cha giu state ngan nao dang mo nen phai di qua props.
-export default function SectionEditDrawer({ data, section, onClose, onDuplicated, onOpenTeacher }) {
+export default function SectionEditDrawer({ data, section, onClose, onDuplicated, onOpenTeacher, onAutoScheduleResult }) {
   const { loading, addManualTeacher, addManualSection, updateManualSection, deleteManualSection, doBoQua } = useAppData();
+  const testerMode = useTesterMode();
   const [form, setForm] = useState(section ? formFromClass(section) : emptyForm());
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -313,19 +329,35 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
       teachingHoursLt: form.teachingHoursLt === "" ? null : Number(form.teachingHoursLt),
       teachingHoursTh: form.teachingHoursTh === "" ? null : Number(form.teachingHoursTh),
     };
+    const scheduleMode = testerMode ? "test" : "confirmed";
     if (form.autoSchedule && (!hasDisplayedTime || section?.timeAssumed || section?.timePreview)) {
       payload.autoSchedule = true;
       payload.timeSource = "auto";
+      payload.scheduleNow = true;
+      payload.scheduleMode = scheduleMode;
     } else {
       payload.day = form.day;
       payload.periodStart = form.periodStart;
       payload.periodEnd = form.periodEnd;
       payload.timeSource = form.autoSchedule ? "auto" : "manual";
+      if (
+        section
+        && form.autoSchedule
+        && !timeLocked
+        && !section.timeAssumed
+        && !section.timePreview
+        && schedulingFieldsChanged(section, form)
+      ) {
+        payload.revalidateAutoSchedule = true;
+        payload.scheduleMode = scheduleMode;
+      }
     }
 
     try {
-      if (section) await updateManualSection(section.sectionId, payload);
-      else await addManualSection(payload);
+      const res = section
+        ? await updateManualSection(section.sectionId, payload)
+        : await addManualSection(payload);
+      if (res?.autoSchedule) onAutoScheduleResult?.(res.autoSchedule);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -708,7 +740,9 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                 </Label>
                 {form.autoSchedule && !hasDisplayedTime && (
                   <Notice tone="slate">
-                    Đang chờ xếp. Lựa chọn này chỉ giao giờ cho solver; hệ thống không tự chạy khi bạn tick hoặc lưu form.
+                    {testerMode
+                      ? "Đang chờ xếp. Khi bấm Lưu (chế độ kiểm thử), hệ thống sẽ tự tìm và lưu một khung giờ trống phù hợp (dùng cả giờ rảnh sinh tự động); nếu chưa xếp được, lớp vẫn lưu ở trạng thái chờ xếp."
+                      : "Đang chờ xếp. Khi bấm Lưu, hệ thống sẽ tự tìm và lưu một khung giờ trống phù hợp theo giờ rảnh đã xác nhận; nếu chưa xếp được, lớp vẫn lưu ở trạng thái chờ xếp."}
                   </Notice>
                 )}
                 {form.autoSchedule && hasDisplayedTime && (

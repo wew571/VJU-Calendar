@@ -1,7 +1,8 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SectionEditDrawer from "@/presentation/manual/SectionEditDrawer";
+import { setTesterMode } from "@/lib/tester-mode";
 
 const app = vi.hoisted(() => ({
   updateManualSection: vi.fn(),
@@ -59,7 +60,14 @@ describe("SectionEditDrawer", () => {
       disconnect() {}
     };
   });
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setTesterMode(false);
+  });
+  afterEach(() => {
+    cleanup();
+    setTesterMode(false);
+  });
 
   it("dung popup 1500x750 ba cot, dat Thoi gian o cot cuoi va khong them nhanh hoc phan", () => {
     render(<SectionEditDrawer data={data} section={makeSection()} onClose={vi.fn()} />);
@@ -455,6 +463,112 @@ describe("SectionEditDrawer", () => {
       await user.click(screen.getByRole("button", { name: "Lưu" }));
       expect(app.updateManualSection).not.toHaveBeenCalled();
       expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  describe("tự động xếp giờ ngay khi lưu", () => {
+    it("tự xếp giờ ngay khi lưu lớp đang chờ xếp theo chế độ hiện tại và trả báo cáo về trang cha", async () => {
+      const user = userEvent.setup();
+      const report = {
+        mode: "confirmed", total: 1, scheduledCount: 1,
+        scheduled: [{ sectionId: 20, classCode: "MTH101-1", timeLabel: "Thứ 2, tiết 2-4" }],
+        unresolved: [],
+      };
+      app.updateManualSection.mockResolvedValue({ autoSchedule: report });
+      const onAutoScheduleResult = vi.fn();
+      const onClose = vi.fn();
+
+      const { unmount } = render(
+        <SectionEditDrawer
+          data={data}
+          section={makeSection({ timeAssumed: true, timeSource: "auto", day: null, periodStart: null, periodEnd: null })}
+          onClose={onClose}
+          onAutoScheduleResult={onAutoScheduleResult}
+        />,
+      );
+
+      expect(screen.getByText(/Đang chờ xếp\. Khi bấm Lưu, hệ thống sẽ tự tìm và lưu/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(app.updateManualSection.mock.calls[0][1]).toMatchObject({
+        autoSchedule: true,
+        timeSource: "auto",
+        scheduleNow: true,
+        scheduleMode: "confirmed",
+      });
+      expect(onAutoScheduleResult).toHaveBeenCalledWith(report);
+
+      unmount();
+      app.updateManualSection.mockClear();
+      setTesterMode(true);
+      const onClose2 = vi.fn();
+      render(
+        <SectionEditDrawer
+          data={data}
+          section={makeSection({ timeAssumed: true, timeSource: "auto", day: null, periodStart: null, periodEnd: null })}
+          onClose={onClose2}
+        />,
+      );
+      expect(screen.getByText(/Đang chờ xếp\. Khi bấm Lưu \(chế độ kiểm thử\)/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await waitFor(() => expect(onClose2).toHaveBeenCalled());
+      expect(app.updateManualSection.mock.calls[0][1]).toMatchObject({
+        autoSchedule: true,
+        scheduleNow: true,
+        scheduleMode: "test",
+      });
+    });
+
+    it("chuyển từ giờ nhập tay sang để hệ thống tự xếp gửi scheduleNow khi lưu", async () => {
+      const user = userEvent.setup();
+      app.updateManualSection.mockResolvedValue({});
+      render(<SectionEditDrawer data={data} section={makeSection()} onClose={vi.fn()} />);
+
+      await user.click(screen.getByRole("checkbox", { name: "Để hệ thống tự xếp giờ" }));
+      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await waitFor(() => expect(app.updateManualSection).toHaveBeenCalled());
+      expect(app.updateManualSection.mock.calls[0][1]).toMatchObject({
+        autoSchedule: true,
+        timeSource: "auto",
+        scheduleNow: true,
+        scheduleMode: "confirmed",
+      });
+    });
+
+    it("sửa trường ảnh hưởng lịch trên lớp đã lưu giờ tự động gửi revalidateAutoSchedule", async () => {
+      const user = userEvent.setup();
+      app.updateManualSection.mockResolvedValue({});
+      render(
+        <SectionEditDrawer
+          data={data}
+          section={makeSection({ timeSource: "auto", timeAssumed: false, location: "Hòa Lạc" })}
+          onClose={vi.fn()}
+        />,
+      );
+
+      await user.selectOptions(screen.getByRole("combobox", { name: "Địa điểm giảng dạy" }), "Mỹ Đình");
+      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await waitFor(() => expect(app.updateManualSection).toHaveBeenCalled());
+      expect(app.updateManualSection.mock.calls[0][1]).toMatchObject({
+        day: 0,
+        periodStart: 1,
+        periodEnd: 3,
+        timeSource: "auto",
+        revalidateAutoSchedule: true,
+        scheduleMode: "confirmed",
+      });
+      expect(app.updateManualSection.mock.calls[0][1]).not.toHaveProperty("autoSchedule");
+    });
+
+    it("nhân bản thêm buổi khác không tự gửi scheduleNow", async () => {
+      const user = userEvent.setup();
+      app.addManualSection.mockResolvedValue({ classes: [{ sectionId: 99 }] });
+      render(<SectionEditDrawer data={data} section={makeSection()} onClose={vi.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /Thêm buổi khác/ }));
+      await waitFor(() => expect(app.addManualSection).toHaveBeenCalled());
+      expect(app.addManualSection.mock.calls[0][0]).toMatchObject({ autoSchedule: true });
+      expect(app.addManualSection.mock.calls[0][0]).not.toHaveProperty("scheduleNow");
     });
   });
 });
