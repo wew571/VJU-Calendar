@@ -106,7 +106,7 @@ function suggestTeacherType(org) {
 
 function emptyForm() {
   return {
-    teacherIds: [""], courseId: "", classCode: "", program: "",
+    teacherIds: [""], replacementTeacherIds: [], courseId: "", classCode: "", program: "",
     ltCredits: "", thCredits: "", cohort: "", expectedStudents: "",
     duration: "2", autoSchedule: true, timeSource: "auto", day: null, periodStart: null, periodEnd: null,
     location: "", teachingMode: "", language: "", otherRequirements: "", notes: "",
@@ -119,6 +119,7 @@ function formFromClass(c) {
   return {
     // MOI giang vien cua lop, vai tro ngang nhau (khong co "GV chinh").
     teacherIds: (c.teacherIds?.length ? c.teacherIds : [c.teacherId]).map(String),
+    replacementTeacherIds: (c.replacementTeacherIds ?? []).map(String),
     courseId: c.courseId != null ? String(c.courseId) : "",
     classCode: c.classCode || "", program: c.programName || "",
     ltCredits: c.ltCredits ?? "", thCredits: c.thCredits ?? "",
@@ -182,6 +183,16 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
   const teacherTypeFor = (ids) => ids.some((id) => teachers.find((t) => String(t.id) === String(id))?.type === "GUEST")
     ? "GUEST"
     : "RESIDENT";
+  const isPlaceholderTeacher = (ids) => ids.length === 1 && teachers.find((t) => String(t.id) === String(ids[0]))?.isPlaceholder;
+  const emptyTeacher = isPlaceholderTeacher(form.teacherIds.filter(Boolean));
+  const eligibleTeacherOptions = teachers.filter((t) => !t.isPlaceholder
+    && (emptyTeacher || t.type === teacherTypeFor(form.teacherIds.filter(Boolean)))
+    && !form.teacherIds.includes(String(t.id)));
+  const historicalTeacherIds = new Set((data?.classes ?? [])
+    .filter((c) => String(c.courseId) === String(form.courseId))
+    .flatMap((c) => c.teacherIds ?? [c.teacherId]).map(String));
+  const suggestedTeachers = eligibleTeacherOptions.filter((t) => historicalTeacherIds.has(String(t.id))
+    && !form.replacementTeacherIds.includes(String(t.id)));
   const maxDayFor = (ids) => Math.min(numDays - 1, teacherTypeFor(ids) === "GUEST" ? 5 : 4);
   const maxDayIndex = maxDayFor(form.teacherIds.filter(Boolean));
   const timeLocked = Boolean(section?.sectionChot || section?.hocChungLockedBy);
@@ -213,6 +224,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
     return {
       ...f,
       teacherIds,
+      replacementTeacherIds: f.replacementTeacherIds.filter((id) => !teacherIds.includes(id) && (isPlaceholderTeacher(teacherIds.filter(Boolean)) || teachers.find((t) => String(t.id) === id)?.type === teacherTypeFor(teacherIds.filter(Boolean)))),
       ...(invalidDay ? { day: null, periodStart: null, periodEnd: null } : {}),
     };
   });
@@ -222,6 +234,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
     return {
       ...f,
       teacherIds,
+      replacementTeacherIds: f.replacementTeacherIds.filter((id) => !teacherIds.includes(id) && (isPlaceholderTeacher(teacherIds.filter(Boolean)) || teachers.find((t) => String(t.id) === id)?.type === teacherTypeFor(teacherIds.filter(Boolean)))),
       ...(invalidDay ? { day: null, periodStart: null, periodEnd: null } : {}),
     };
   });
@@ -285,6 +298,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
 
     const payload = {
       teacherIds: form.teacherIds.filter(Boolean).map(Number),
+      replacementTeacherIds: form.teacherIds.filter(Boolean).length === 1 ? form.replacementTeacherIds.filter((id) => !form.teacherIds.includes(id)).map(Number) : [],
       courseId: Number(form.courseId),
       classCode: form.classCode.trim(), program: programForSave(form.program),
       ltCredits: form.ltCredits === "" ? 0 : Number(form.ltCredits),
@@ -339,6 +353,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
     if (Object.keys(limitErrors).length) return setError("Có ô nhập chưa hợp lệ — xem thông báo đỏ dưới từng ô.");
     const payload = {
       teacherIds: form.teacherIds.filter(Boolean).map(Number),
+      replacementTeacherIds: form.teacherIds.filter(Boolean).length === 1 ? form.replacementTeacherIds.filter((id) => !form.teacherIds.includes(id)).map(Number) : [],
       courseId: Number(form.courseId),
       classCode: form.classCode.trim(), program: programForSave(form.program),
       ltCredits: form.ltCredits === "" ? 0 : Number(form.ltCredits),
@@ -404,7 +419,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                     value: String(c.id),
                     label: c.code ? `${c.code} — ${c.name}` : c.name,
                   }))}
-                  onChange={(courseId) => setForm((f) => ({ ...f, courseId: courseId ?? "" }))}
+                  onChange={(courseId) => setForm((f) => ({ ...f, courseId: courseId ?? "", replacementTeacherIds: [] }))}
                 />
               )}
             </FormRow>
@@ -585,6 +600,28 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                 </Button>
               </div>
             )}
+          </DrawerSection>
+
+          <DrawerSection title={emptyTeacher ? "Giảng viên được phép phân công" : "Giảng viên được phép thay thế"}>
+            <p className="text-muted-foreground text-xs">Chọn người đã được xác nhận đủ chuyên môn dạy học phần này. Hệ thống chỉ tự thay khi có giờ rảnh đã khai và lớp chưa chốt.</p>
+            {form.teacherIds.filter(Boolean).length === 1 && form.courseId ? (
+              <>
+                <FilterSelect label="Chọn giảng viên thay thế" emptyLabel="Chọn giảng viên thay thế" value={null} searchable full modal={false}
+                  options={eligibleTeacherOptions.filter((t) => !form.replacementTeacherIds.includes(String(t.id)))
+                    .map((t) => ({ value: String(t.id), label: `${t.name} · ${historicalTeacherIds.has(String(t.id)) ? "Cùng học phần · " : ""}${t.availabilitySource === "declared" && t.availabilitySlots?.length ? "Đã khai giờ" : "Chưa xác nhận giờ"}` }))}
+                  onChange={(id) => id && setForm((f) => ({ ...f, replacementTeacherIds: [...f.replacementTeacherIds, String(id)] }))} />
+                {suggestedTeachers.length > 0 && <Button type="button" variant="outline" size="sm"
+                  onClick={() => setForm((f) => ({ ...f, replacementTeacherIds: [...f.replacementTeacherIds, ...suggestedTeachers.map((t) => String(t.id))] }))}>
+                  Duyệt {suggestedTeachers.length} GV từng được phân công cùng học phần
+                </Button>}
+                {form.replacementTeacherIds.map((id) => (
+                  <div key={id} className="flex items-center justify-between gap-2 text-sm">
+                    <span>{teachers.find((t) => String(t.id) === id)?.name ?? `GV #${id}`}</span>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setForm((f) => ({ ...f, replacementTeacherIds: f.replacementTeacherIds.filter((t) => t !== id) }))}>Bỏ</Button>
+                  </div>
+                ))}
+              </>
+            ) : <p className="text-xs">Chỉ hỗ trợ lớp có một giảng viên và đã chọn học phần.</p>}
           </DrawerSection>
 
           <DrawerSection title="Giảng viên kỳ trước">

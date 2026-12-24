@@ -111,4 +111,21 @@ describe("SchedulingWorkflowDialog", () => {
     expect(screen.queryByRole("button", { name: "Xếp" })).not.toBeInTheDocument();
     expect(screen.getByText("Solver không phản hồi").closest("div")).toHaveClass("font-bold", "text-black");
   });
+
+  it("che do tu thay giang vien mac dinh tat, bat tat rieng va khoa khi dang giai", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const props = { open: true, data: {}, steps, canEdit: true, onAutoReplaceTeachersChange: onChange };
+    const { rerender } = render(<SchedulingWorkflowDialog {...props} />);
+    const toggle = screen.getByRole("checkbox", { name: /Tự động thay giảng viên/ });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+    rerender(<SchedulingWorkflowDialog {...props} autoReplaceTeachers />);
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(false);
+    rerender(<SchedulingWorkflowDialog {...props} loading />);
+    expect(toggle).toBeDisabled();
+  });
 });

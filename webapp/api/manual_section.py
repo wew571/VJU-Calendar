@@ -1,19 +1,84 @@
 # -*- coding: utf-8 -*-
 """LOP HOC PHAN nhap tay: them, sua, xoa."""
 
-from flask import Blueprint, request
+import copy
+import datetime
+
+from flask import Blueprint, g, request
 
 from api.common import can_du_lieu, loi, tra_du_lieu
 from domain.chot import khoa_vi_da_chot
 from domain.hoc_chung import don_nhom_hong, kiem_tra_sua_lop
-from domain.luoi import dong_bo_ket_qua
+from domain.luoi import dong_bo_ket_qua, slot_dang_hien
 from domain.pinning import ghim_theo_gio_form, lan_gio_sang_nhom
 from domain.sections import don_ma_lop_sau_xoa, id_moi, kiem_tra_gioi_han_nhap_tay, validate_section_body
 from domain.time_rules import apply_section_time
+from domain.teacher_assignment import assign_unassigned
 from snapshot import save_snapshot
 from state import STATE
 
 bp = Blueprint("manual_section", __name__)
+
+
+@bp.post("/api/manual/sections/assign-unassigned")
+@can_du_lieu
+def api_assign_unassigned(data):
+    """Assign empty sections in one transaction, keeping their official times."""
+    body = request.get_json(silent=True)
+    if body is None:
+        body = {}
+    if not isinstance(body, dict) or body.get("mode", "confirmed") not in ("confirmed", "test"):
+        return loi("Chế độ phân công không hợp lệ.")
+    mode = body.get("mode", "confirmed")
+    visible = {sid: slot_dang_hien(data, sid) for sid in data["sections"]}
+    fixed = {}
+    for sid, section in data["sections"].items():
+        override = STATE["overrides"].get(sid) or {}
+        if override.get("slot") is not None:
+            fixed[sid] = override["slot"]
+        elif not section.get("time_assumed") and section.get("original_slot") is not None:
+            fixed[sid] = section["original_slot"]
+    report = assign_unassigned(data, visible, fixed, mode=mode)
+    if not report["assignments"]:
+        return tra_du_lieu(data, autoAssignment=report)
+
+    working = copy.deepcopy(data)
+    slots_per_day = working["params"]["slotsPerDay"]
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    for assignment in report["assignments"]:
+        sid, tid = assignment["sectionId"], assignment["teacherId"]
+        section = working["sections"][sid]
+        teacher = working["teachers"][tid]
+        section["teacher_id"], section["teacher_ids"] = tid, [tid]
+        section["teacher_type"] = teacher["type"]
+        section["replacement_teacher_ids"] = [candidate for candidate in section.get("replacement_teacher_ids", [])
+                                                if candidate != tid and candidate in working["teachers"]
+                                                and working["teachers"][candidate].get("type") == teacher["type"]]
+        time_info = None
+        if assignment["fixed"]:
+            day, period = divmod(assignment["slot"], slots_per_day)
+            time_info = {"day": day, "period_start": period + 1, "period_end": period + section["duration"]}
+        apply_section_time(working, sid, teacher, section["duration"], time_info)
+        section["availability_assumed"] = False
+        working.setdefault("teacher_assignment_history", []).append({**assignment, "mode": mode,
+            "savedAt": now, "savedBy": g.current_user["username"]})
+
+    previous = {key: STATE[key] for key in ("data", "guestResult", "residentResult")}
+    STATE["data"] = working
+    STATE["guestResult"] = copy.deepcopy(previous["guestResult"])
+    STATE["residentResult"] = copy.deepcopy(previous["residentResult"])
+    try:
+        dong_bo_ket_qua(working, [a["sectionId"] for a in report["assignments"]])
+        for key in ("guestResult", "residentResult"):
+            if STATE[key]:
+                STATE[key]["initial"] = True
+                STATE[key].pop("teacherRepair", None)
+        if not save_snapshot(raise_on_error=True):
+            raise RuntimeError("Database không xác nhận lưu dữ liệu.")
+    except Exception as exc:
+        STATE.update(previous)
+        return loi(f"Không thể lưu phân công tự động: {exc}", 409)
+    return tra_du_lieu(working, autoAssignment=report)
 
 
 @bp.post("/api/manual/section")
@@ -69,6 +134,9 @@ def api_manual_update_section(data, section_id):
         if raw_teacher_ids is None:
             raw_teacher_ids = ([body["teacherId"]] if "teacherId" in body else []) + list(body.get("coTeacherIds") or [])
         incoming_teacher_ids = [int(t) for t in raw_teacher_ids]
+        if ("replacementTeacherIds" not in body and int(body.get("courseId")) == current.get("course_id")
+                and incoming_teacher_ids == (current.get("teacher_ids") or [current.get("teacher_id")])):
+            body["replacementTeacherIds"] = current.get("replacement_teacher_ids", [])
         unchanged_legacy_time = (
             not body.get("autoSchedule")
             and int(body.get("day")) == current.get("day")

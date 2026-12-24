@@ -173,6 +173,8 @@ def validate_config_dict(raw_config):
     _int_value(solver["timeLimitSeconds"], "solver.timeLimitSeconds", 1)
     _int_value(solver["numSearchWorkers"], "solver.numSearchWorkers", 1)
     _int_value(solver["crossProgramCombinationLimit"], "solver.crossProgramCombinationLimit", 1)
+    solver["teacherReplacementTimeLimitSeconds"] = _int_value(
+        solver.get("teacherReplacementTimeLimitSeconds", 10), "solver.teacherReplacementTimeLimitSeconds", 1)
     _int_value(legacy["seed"], "legacyDataParams.seed")
     _int_value(legacy["pctPreSubmitted"], "legacyDataParams.pctPreSubmitted")
     _int_value(legacy["numForcedConflicts"], "legacyDataParams.numForcedConflicts")

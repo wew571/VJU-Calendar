@@ -15,6 +15,7 @@ PUBLIC_ENDPOINTS = frozenset({"auth.login", "auth.current_session"})
 _ENDPOINT_CAPABILITIES = {
     "solve.api_solve_guest": "schedule",
     "solve.api_solve_resident": "schedule",
+    "solve.api_discard_replacement": "schedule",
     "schedule.api_move_lesson": "schedule",
     "schedule.api_clear_override": "schedule",
     "schedule.api_save_schedule": "manage_data",
@@ -34,6 +35,7 @@ _ENDPOINT_CAPABILITIES = {
     "manual_section.api_manual_add_section": "manage_data",
     "manual_section.api_manual_update_section": "manage_data",
     "manual_section.api_manual_delete_section": "manage_data",
+    "manual_section.api_assign_unassigned": "manage_data",
     "chot.api_manual_chot_section": "manage_data",
     "chot.api_manual_bo_chot_section": "manage_data",
     "hoc_chung.api_hoc_chung_tao": "manage_data",

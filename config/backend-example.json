@@ -50,7 +50,8 @@
   "solver": {
     "timeLimitSeconds": 30,
     "numSearchWorkers": 8,
-    "crossProgramCombinationLimit": 5000
+    "crossProgramCombinationLimit": 5000,
+    "teacherReplacementTimeLimitSeconds": 10
   },
   "legacyDataParams": {
     "seed": 0,

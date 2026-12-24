@@ -158,6 +158,7 @@ def build_classes_list(data):
             # giu lai cho cac man chi can 1 ten (luoi TKB, tra cuu theo GV).
             "teachers": gv_cua_lop,
             "teacherIds": tids,
+            "replacementTeacherIds": s.get("replacement_teacher_ids", []),
             "teacherId": s["teacher_id"], "teacherName": sc.teacher_display(data, s["teacher_id"]),
             "teacherNameRaw": teacher.get("name"),  # khong co hau to "(GV#n)" - dung cho bang mirror Excel
             "teacherType": s["teacher_type"], "teacherOrg": teacher.get("org"), "teacherTitle": teacher.get("title"),
@@ -229,6 +230,7 @@ def build_data_response(data, extra=None):
             # khac "name" o tren (da gan them hau to "(GV#n)" de phan biet tren cac man khac).
             "nameRaw": t.get("name"), "title": t.get("title"), "email": t.get("email"), "phone": t.get("phone"),
             "availabilitySlots": sorted(manual_windows.get(t["id"], [])),
+            "availabilitySource": t.get("availability_source"),
             "availabilityWindows": [sc.slot_label(s, params["slotsPerDay"]) for s in sorted(manual_windows.get(t["id"], []))],
             # O gio nguoi nay DANG DAY theo cac lop da chot gio (xem dang_day o
             # tren) - de hien tren luoi "Gio co the day" nhu bang chung, khong

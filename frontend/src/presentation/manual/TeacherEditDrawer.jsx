@@ -299,6 +299,9 @@ export default function TeacherEditDrawer({ data, teacher, onClose, mode = "full
                   ngay "nguoi nay dang day T5 tiet 3-5", chu khong phai luoi trong tron.
                   Hai loai o KHONG tron lam mot: xem chu thich o SubmissionWindowGrid. */}
               <DrawerSection title="Giờ có thể dạy">
+                {liveTeacher?.availabilitySource !== "declared" && liveTeacher?.availabilitySlots?.length > 0 && (
+                  <p className="text-muted-foreground text-xs">Nếu giờ rảnh này đã được giảng viên xác nhận, bấm Lưu khung giờ để cho phép hệ thống sử dụng khi tự động thay giảng viên.</p>
+                )}
                 <SubmissionWindowGrid
                   numDays={numDays} slotsPerDay={slotsPerDay}
                   initialSlots={liveTeacher?.availabilitySlots || []}

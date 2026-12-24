@@ -149,11 +149,13 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, residentResult]);
 
-  const solveResident = useCallback((pv = null) => runAction(
-    () => scheduler.solveResident(pv),
+  const solveResident = useCallback((pv = null, autoReplaceTeachers = false) => runAction(
+    () => scheduler.solveResident(pv, autoReplaceTeachers),
     {
       onSuccess: (res) => {
-        setResidentResult(res);
+        const { guestResult: repairedGuest, ...resident } = res;
+        if (repairedGuest !== undefined) setGuestResult(repairedGuest);
+        setResidentResult(resident);
         setGd2HetHieuLuc(false);
         setPhamVi(chuanHoaPhamVi(pv));
       },
@@ -161,6 +163,11 @@ export function AppDataProvider({ children }) {
       errorPrefix: "Giải Giai đoạn 2 thất bại",
     },
   ), [runAction]);
+
+  const discardTeacherReplacement = useCallback(() => runAction(
+    () => scheduler.discardTeacherReplacement(),
+    { onSuccess: apDungPhanHoi, messageFn: () => "Đã hủy đề xuất thay giảng viên." },
+  ), [runAction, apDungPhanHoi]);
 
   // Keo-tha sua tay (thay "Tu choi - luan chuyen" cu). KHONG di qua runAction:
   // ham do tu dong log MOI loi thanh dong do trong Nhat ky, nhung 409 "can ghi
@@ -204,6 +211,7 @@ export function AppDataProvider({ children }) {
     {
       onSuccess: apDungPhanHoi,
       messageFn: (res) => `Đã lưu ${res.savedCount} buổi vào Dữ liệu học phần` +
+        (res.replacementSavedCount ? ` — ${res.replacementSavedCount} lớp đã đổi giảng viên` : "") +
         (res.problemCount ? ` — ${res.problemCount} buổi có vấn đề` : "") +
         (res.missingCount ? `, ${res.missingCount} buổi vẫn chưa có giờ` : "") + ".",
       errorPrefix: "Lưu thời khoá biểu thất bại",
@@ -360,6 +368,15 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, apDungPhanHoi]);
 
+  const assignUnassignedTeachers = useCallback((mode) => runAction(
+    () => scheduler.assignUnassignedTeachers(mode),
+    {
+      onSuccess: apDungPhanHoi,
+      messageFn: (res) => `Đã tự động phân công ${res.autoAssignment?.assignedCount ?? 0}/${res.autoAssignment?.total ?? 0} lớp chưa có giảng viên.`,
+      errorPrefix: "Tự động phân công giảng viên thất bại",
+    },
+  ), [runAction, apDungPhanHoi]);
+
   const addManualCourse = useCallback((payload) => runAction(
     () => scheduler.addManualCourse(payload),
     {
@@ -464,12 +481,12 @@ export function AppDataProvider({ children }) {
     data, guestResult, residentResult, loading, error, gd2HetHieuLuc,
     phamVi, setPhamVi,
     refreshData,
-    solveGuest, solveResident, doMoveLesson, doClearOverride, doSaveSchedule,
+    solveGuest, solveResident, discardTeacherReplacement, doMoveLesson, doClearOverride, doSaveSchedule,
     initManual, doImportPreview, doImportCommit,
     doLecturersPreview, doLecturersCommit, doChotSection, doBoChotSection,
     addManualTeacher, updateManualTeacher, generateTeacherAvailability, generateAllTeacherAvailability,
     addManualCourse, updateManualCourse,
-    addManualSection, updateManualSection, deleteManualSection, doClearManualTimes,
+    addManualSection, updateManualSection, deleteManualSection, doClearManualTimes, assignUnassignedTeachers,
     doHocChung, doBoHocChung, doHoanTac, doBoQua,
   };
 

@@ -20,7 +20,7 @@ y het hanh vi cu. Toan bo luat nam o domain/pham_vi.py - o day chi doc request,
 goi domain, dong goi response.
 """
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 
 from api.common import can_du_lieu, loi
 from domain import nhom_sinh_vien as nsv
@@ -29,6 +29,7 @@ from domain.luoi import (attach_ca_hai, attach_override_metadata, dong_bo_ket_qu
                          gan_buoi_don_vi_khac)
 from domain.pinning import (ghim_tay_o_giai_doan_2, solve_guest_with_overrides,
                             tam_bo_ghim)
+from domain.teacher_replacement_draft import discard_replacement, prepare_replacement
 from state import STATE
 
 import scheduler_core as sc
@@ -60,7 +61,7 @@ def _bo_du_lieu_cua_pham_vi(data, pham_vi):
 def api_solve_guest(data):
     """Giai doan 1: xep cac lop THINH GIANG theo khung gio da bao."""
     pham_vi = _doc_pham_vi()
-    trong, gio_truoc = _bo_du_lieu_cua_pham_vi(data, pham_vi)
+    trong = pv.sids_thuoc(data, pham_vi)
 
     # CHAN giai khi con lop chua san sang: hoac chua co GV THAT (con la cho
     # trong), hoac co GV nhung chua bao gio THAT - ca hai deu khien solver phai
@@ -79,6 +80,8 @@ def api_solve_guest(data):
             missingCount=len(con_thieu),
         )
 
+    discard_replacement()
+    gio_truoc = pv.gio_truoc_khi_giai(data)
     with tam_bo_ghim(data):
         with pv.ghim_ngoai_pham_vi(data, trong, gio_truoc):
             # Giai doan 1 von khong biet gi ve lop CO HUU (GD2 chay sau se ne no).
@@ -227,12 +230,18 @@ def api_solve_resident(data):
     """Giai doan 2: ghep cac lop CO HUU vao cho con lai sau Giai doan 1."""
     # "initial" = lich ban dau doc tu file, CHUA phai ket qua giai Giai doan 1
     # (xem pinning.lich_ban_dau) - van phai chay buoc 2 truoc.
+    body = request.get_json(silent=True) or {}
+    enabled = body.get("autoReplaceTeachers", False) if isinstance(body, dict) else None
+    if not isinstance(enabled, bool):
+        return loi("Tùy chọn tự động thay giảng viên phải là true hoặc false.")
     if STATE["guestResult"] is None or STATE["guestResult"].get("initial"):
         return loi("Cần chạy Giai đoạn 1 (thỉnh giảng) trước.")
 
     pham_vi = _doc_pham_vi()
     if pham_vi != STATE.get("pham_vi"):
         return loi("Phạm vi xếp đã đổi — cần chạy lại bước Xếp thỉnh giảng cho phạm vi này trước.")
+    had_draft = bool(STATE.get("teacher_replacement_draft"))
+    discard_replacement()
     trong, gio_truoc = _bo_du_lieu_cua_pham_vi(data, pham_vi)
 
     with tam_bo_ghim(data):
@@ -251,7 +260,28 @@ def api_solve_resident(data):
     attach_override_metadata(data, result, "RESIDENT")
     STATE["residentResult"] = result
     STATE["pham_vi"] = pham_vi
+    if enabled:
+        try:
+            prepare_replacement(data, trong, g.current_user["id"], gio_truoc)
+        except Exception:
+            current_app.logger.exception("Không thể tối ưu thay thế giảng viên")
+            discard_replacement()
+            placed = sum(STATE[key]["placedCount"] for key in ("guestResult", "residentResult"))
+            STATE["residentResult"]["teacherRepair"] = {"status": "ERROR", "beforePlaced": placed,
+                "afterPlaced": placed, "replacementCount": 0, "movedCount": 0}
+        for phase, key in (("GUEST", "guestResult"), ("RESIDENT", "residentResult")):
+            current = STATE[key]
+            current["phamVi"] = pv.tom_tat(data, pham_vi, trong, current, phase, gio_truoc)
+        return jsonify({**STATE["residentResult"], "guestResult": STATE["guestResult"]})
+    if had_draft:
+        return jsonify({**result, "guestResult": STATE["guestResult"]})
     return jsonify(result)
+
+
+@bp.post("/api/teacher-replacement/discard")
+def api_discard_replacement():
+    discard_replacement()
+    return jsonify({"guestResult": STATE["guestResult"], "residentResult": STATE["residentResult"]})
 
 
 @bp.get("/api/results")

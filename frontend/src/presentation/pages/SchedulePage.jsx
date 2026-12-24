@@ -79,7 +79,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     data, guestResult, residentResult, loading, error, solveGuest, solveResident,
     phamVi, setPhamVi,
     doMoveLesson, doClearOverride, doSaveSchedule, doHocChung, doBoHocChung, doHoanTac,
-    gd2HetHieuLuc,
+    gd2HetHieuLuc, discardTeacherReplacement,
   } = useAppData();
   const [activeProblem, setActiveProblem] = useState(null);
   // Buoi can cuon toi tren luoi - { id, seq }; xem pickProblem.
@@ -108,6 +108,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const [inboxOpen, setInboxOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [autoReplaceTeachers, setAutoReplaceTeachers] = useState(false);
+  const teacherRepair = residentResult?.teacherRepair;
   const boLocXemTruocKhiXep = useRef(null);
   const programExists = (data?.classes ?? []).some((section) =>
     (section.programParts ?? []).includes(assignedProgram),
@@ -117,6 +119,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const { programCuaGdct, fixedProgram, canEdit } = phamViGdct({
     role, assignedProgram, programExists, xemToanTruong,
   });
+  const canAdjust = canEdit && !teacherRepair?.pending;
   const scheduleScope = fixedProgram
     ? { programs: [fixedProgram], cohorts: [] }
     : phamVi;
@@ -258,9 +261,9 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // vu "Luu" mot nuoc di tinh tren vi tri CU, trong khi luoi da la ket qua
       // moi - bam Luu la ghi de len ket qua vua xep.
       solveGuest: () => { setPendingMove(null); return solveGuest(scheduleScope); },
-      solveResident: () => { setPendingMove(null); return solveResident(scheduleScope); },
+      solveResident: () => { setPendingMove(null); return autoReplaceTeachers ? solveResident(scheduleScope, true) : solveResident(scheduleScope); },
     }),
-    [data, guestResult, residentResult, gd2HetHieuLuc, scheduleScope, solveGuest, solveResident],
+    [data, guestResult, residentResult, gd2HetHieuLuc, scheduleScope, solveGuest, solveResident, autoReplaceTeachers],
   );
   const completedSteps = steps.filter((step) => step.state === "done").length;
   const setupWarning = steps.some((step) => step.hint || ["blocked", "partial", "error"].includes(step.state));
@@ -400,10 +403,10 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // KHONG bi trung GV/het phong (xem unplacedAnalysis.js), nen thuong di
       // thang, 409 (hiem, vd 2 giao vu bam gan nhau) se hien qua thong bao loi
       // ngay trong tab.
-      onPlace={canEdit ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
+      onPlace={canAdjust ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
       // "Danh dau hoc chung": chi Tro ly khoa (manage_data) moi duoc tao/xoa
       // nhom hoc chung o backend - khong hien cho GDCT de tranh 403.
-      onHocChung={canManageData ? (sectionIds) => doHocChung(sectionIds) : undefined}
+      onHocChung={canManageData && !teacherRepair?.pending ? (sectionIds) => doHocChung(sectionIds) : undefined}
     />
   );
 
@@ -529,6 +532,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           onSaveSchedule={doSaveSchedule}
           onHoanTac={doHoanTac}
           onXuatLuoi={handleXuatLuoi}
+          replacementPending={Boolean(teacherRepair?.pending)}
         />
       </div>
 
@@ -608,7 +612,29 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         loading={loading}
         error={error}
         problemInbox={inboxBlock}
+        autoReplaceTeachers={autoReplaceTeachers}
+        onAutoReplaceTeachersChange={setAutoReplaceTeachers}
       />
+
+      {teacherRepair && (
+        <Notice tone={teacherRepair.pending ? "amber" : "slate"}>
+          <div className="space-y-2">
+            <strong>Tự động thay giảng viên: {teacherRepair.beforePlaced} → {teacherRepair.afterPlaced} lớp có lịch</strong>
+            <div>{teacherRepair.replacementCount} lớp đổi giảng viên · {teacherRepair.movedCount} lớp đổi giờ{teacherRepair.beforeTeacherConflicts != null && ` · ${teacherRepair.beforeTeacherConflicts} → ${teacherRepair.afterTeacherConflicts} xung đột giảng viên`}</div>
+            {teacherRepair.pending ? (
+              <>
+                <div className="max-h-32 overflow-y-auto text-sm">
+                  {teacherRepair.changes.map((item) => <div key={item.sectionId}>{item.courseName}: {item.fromTeacherName} → {item.toTeacherName} · {item.fromSlot == null ? "Chưa xếp → " : item.fromSlot !== item.toSlot ? `${slotRangeLabel(item.fromSlot, item.duration, view.slotsPerDay)} → ` : "Giữ giờ "}{slotRangeLabel(item.toSlot, item.duration, view.slotsPerDay)}</div>)}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>Lưu thời khóa biểu để xác nhận phân công. Hủy đề xuất nếu muốn tiếp tục chỉnh sửa.</span>
+                  {canEdit && <button type="button" disabled={loading} className="rounded border px-2 py-1" onClick={() => discardTeacherReplacement?.().catch(() => {})}>Hủy đề xuất</button>}
+                </div>
+              </>
+            ) : <div>{teacherRepair.status === "NO_APPROVED_CANDIDATES" ? "Không có ứng viên đã duyệt và khai giờ rảnh phù hợp." : teacherRepair.status === "NO_REPAIR_NEEDED" ? "Không có lớp chưa chốt cần xử lý trong phạm vi này." : teacherRepair.status === "ERROR" ? "Lượt tối ưu thay thế gặp lỗi. Lịch cơ sở vẫn được giữ." : "Không tìm được phương án cải thiện; giữ lịch hiện tại."}</div>}
+          </div>
+        </Notice>
+      )}
 
       {error && (
         <Notice tone="red" icon={TriangleAlert}>
@@ -667,7 +693,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                       ? null
                       : view.searchMatchIds.size > 0 ? "match" : "none"
                   }
-                  onMoveLesson={canEdit ? handleDropLesson : undefined}
+                  onMoveLesson={canAdjust ? handleDropLesson : undefined}
                 />
               ) : (
               <LessonGridBoard
@@ -692,9 +718,9 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 // dinh, ma tat ca het toan bo he thong keo-tha ngay sau lan
                 // dau. Keo tiep gio se THAY THE pendingMove cu (chua luu gi nen
                 // khong mat du lieu) thay vi bi khoa.
-                onMoveLesson={canEdit ? handleDropLesson : undefined}
-                onClearOverride={canEdit ? doClearOverride : undefined}
-                onTachHocChung={canManageData ? doBoHocChung : undefined}
+                onMoveLesson={canAdjust ? handleDropLesson : undefined}
+                onClearOverride={canAdjust ? doClearOverride : undefined}
+                onTachHocChung={canManageData && !teacherRepair?.pending ? doBoHocChung : undefined}
               />
               )}
             </>

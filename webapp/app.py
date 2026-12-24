@@ -37,8 +37,9 @@ BAN DO MA NGUON - tim loi o dau:
 import logging
 import os
 import secrets
+from threading import RLock
 
-from flask import Flask
+from flask import Flask, g, jsonify, request
 
 from api import register_blueprints
 from api.authz import protect_api_request
@@ -46,6 +47,7 @@ from database import create_user, get_database_path, initialize_database, list_u
 from domain.hoan_tac import nap_moc
 from domain.system_config import load_persisted_config_on_startup
 from snapshot import load_snapshot
+from state import STATE
 
 app = Flask(__name__)
 secret_key = os.environ.get("VJU_SECRET_KEY")
@@ -70,7 +72,40 @@ _bootstrap_pass = os.environ.get("VJU_BOOTSTRAP_ADMIN_PASSWORD")
 if _bootstrap_user and _bootstrap_pass and not list_users(app.config["DATABASE_PATH"]):
     create_user(_bootstrap_user, _bootstrap_pass, "assistant", path=app.config["DATABASE_PATH"])
 register_blueprints(app)
+_state_lock = RLock()
+
+
+@app.before_request
+def lock_api_state():
+    if request.path.startswith("/api/"):
+        _state_lock.acquire()
+        g.state_lock_held = True
+
+
+@app.teardown_request
+def unlock_api_state(error):
+    if g.pop("state_lock_held", False):
+        _state_lock.release()
+
+
 app.before_request(protect_api_request)
+
+
+@app.before_request
+def protect_replacement_preview():
+    draft = STATE.get("teacher_replacement_draft")
+    if not draft or not request.path.startswith("/api/") or request.path.startswith("/api/auth/"):
+        return None
+    if request.method in ("GET", "HEAD", "OPTIONS") and not request.path.startswith("/api/manual/export"):
+        return None
+    user = getattr(g, "current_user", {})
+    can_resolve = user.get("role") == "assistant" or user.get("id") == draft["owner"]
+    if can_resolve and request.endpoint in {
+        "solve.api_solve_guest", "solve.api_solve_resident", "solve.api_discard_replacement",
+        "schedule.api_save_schedule", "schedule.api_hoan_tac",
+    }:
+        return None
+    return jsonify({"error": "Có kết quả tự thay giảng viên đang chờ lưu. Hãy lưu hoặc hủy đề xuất trước khi sửa dữ liệu hoặc xuất lịch."}), 409
 
 load_snapshot()  # phuc hoi du lieu nhap tay lan chay truoc (neu co) ngay khi module nap
 nap_moc()        # va diem quay ve cua nut "Huy thay doi" - xem domain/hoan_tac.py

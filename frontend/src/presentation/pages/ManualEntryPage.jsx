@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Eraser, Eye, EyeOff, GraduationCap, Lock, Plus, RotateCcw, TriangleAlert, Upload } from "lucide-react";
+import { Download, Eraser, Eye, EyeOff, GraduationCap, Lock, Plus, RotateCcw, TriangleAlert, Upload, Wand2 } from "lucide-react";
 import { useAppData } from "../../context/AppDataContext";
 import SectionEditDrawer from "../manual/SectionEditDrawer";
 import TeacherEditDrawer from "../manual/TeacherEditDrawer";
@@ -13,6 +13,8 @@ import { Notice } from "@/components/shared/notice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import SectionTable, { STATUS_META } from "../manual/SectionTable";
+import { useTesterMode } from "@/lib/tester-mode";
+import { getRoleDefinition } from "../../constants/roles";
 
 const PAGE_STEP = 25;
 
@@ -57,8 +59,10 @@ export default function ManualEntryPage({
   onFocusHandled,
 }) {
   const { data, loading, initManual, doClearManualTimes, doBoChotSection,
-          doBoHocChung, doBoQua } = useAppData();
+          doBoHocChung, doBoQua, assignUnassignedTeachers } = useAppData();
   const canEdit = role !== "viewer";
+  const canAssign = Boolean(getRoleDefinition(role).canManageData);
+  const testerMode = useTesterMode();
   const [localViewState, setLocalViewState] = useState(DEFAULT_MANUAL_VIEW_STATE);
   const currentViewState = { ...DEFAULT_MANUAL_VIEW_STATE, ...(viewState ?? localViewState) };
   const updateViewState = (patch) => {
@@ -93,9 +97,32 @@ export default function ManualEntryPage({
   const [teacherPopupId, setTeacherPopupId] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [assignError, setAssignError] = useState(null);
+  const [assignmentReport, setAssignmentReport] = useState(null);
 
   const isManualMode = data?.sourceLabel === "Nhập liệu thủ công";
   const classes = data?.classes || [];
+  const placeholderIds = new Set((data?.teachers || []).filter((t) => t.isPlaceholder).map((t) => t.id));
+  const unassignedCount = classes.filter((c) => {
+    const ids = c.teacherIds ?? [c.teacherId];
+    return !c.boQua && !c.donViDieuPhoi && ids.length === 1 && placeholderIds.has(ids[0]);
+  }).length;
+  const handleAssignAll = async () => {
+    if (assigning) return;
+    setAssigning(true);
+    setAssignError(null);
+    try {
+      const result = await assignUnassignedTeachers(testerMode ? "test" : "confirmed");
+      setAssignmentReport(result.autoAssignment);
+      setAssignOpen(false);
+    } catch (error) {
+      setAssignError(error.message);
+    } finally {
+      setAssigning(false);
+    }
+  };
   const handledFocusRef = useRef(null);
 
   useEffect(() => {
@@ -327,6 +354,13 @@ export default function ManualEntryPage({
           )}
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {canAssign && (
+              <Button variant="outline" size="sm" disabled={loading || unassignedCount === 0 || !assignUnassignedTeachers}
+                onClick={() => { setAssignError(null); setAssignOpen(true); }}>
+                <Wand2 className="size-4" />
+                Tự động phân công giảng viên ({unassignedCount})
+              </Button>
+            )}
             {canEdit && isManualMode && (
               <>
                 <Button variant="outline" size="sm" onClick={() => setDrawer({ type: "teacher", id: "new" })}>
@@ -467,6 +501,19 @@ export default function ManualEntryPage({
           </Notice>
         )}
 
+        {assignmentReport && (
+          <Notice tone={assignmentReport.unresolved.length ? "amber" : "slate"}>
+            <div className="space-y-2">
+              <strong>Đã phân công {assignmentReport.assignedCount}/{assignmentReport.total} lớp{assignmentReport.mode === "test" ? " (kiểm thử)" : ""}.</strong>
+              <div className="max-h-40 overflow-y-auto text-sm">
+                {assignmentReport.assignments.map((a) => <div key={a.sectionId}>{a.classCode || a.courseName} → {a.teacherName} · {a.tier === 0 ? "Đã duyệt" : a.tier === 1 ? "Cùng học phần" : "Cùng CTĐT (kiểm thử)"}{a.fixed ? " · giữ giờ cố định" : " · chờ xếp giờ"}</div>)}
+                {assignmentReport.unresolved.map((a) => <div key={a.sectionId}>{a.classCode || a.courseName} · {a.reason === "NO_ELIGIBLE_TEACHER" ? "Chưa có ứng viên" : a.reason === "HOC_CHUNG" ? "Lớp học chung" : "Chưa tìm được giảng viên rảnh phù hợp"}</div>)}
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setAssignmentReport(null)}>Đóng kết quả</Button>
+            </div>
+          </Notice>
+        )}
+
         <SectionTable
           rows={shown}
           canEdit={canEdit}
@@ -517,6 +564,21 @@ export default function ManualEntryPage({
       )}
 
       <ImportExcelDialog open={importOpen} onOpenChange={setImportOpen} />
+      <Dialog open={assignOpen} onOpenChange={(open) => !assigning && setAssignOpen(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Tự động phân công giảng viên?</DialogTitle>
+            <DialogDescription>
+              Hệ thống tìm giảng viên cho {unassignedCount} lớp còn trống trong toàn bộ dữ liệu, giữ giờ cố định và phân công sẵn người cho lớp sẽ xếp giờ sau. {testerMode ? "Chế độ kiểm thử sử dụng cả giờ sinh tự động, ưu tiên cùng học phần rồi cùng CTĐT. Kết quả cần được rà soát chuyên môn trước khi sử dụng chính thức." : "Chỉ sử dụng giảng viên đã được duyệt cho lớp và có giờ rảnh đã xác nhận."}
+            </DialogDescription>
+          </DialogHeader>
+          {assignError && <Notice tone="red">{assignError}</Notice>}
+          <DialogFooter>
+            <Button variant="outline" type="button" disabled={assigning} onClick={() => setAssignOpen(false)}>Hủy</Button>
+            <Button type="button" disabled={assigning} onClick={handleAssignAll}>{assigning ? "Đang phân công…" : "Xác nhận"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* Xuat theo BO LOC dang dung: gui thang danh sach dang hien (`visible`,
           KHONG phai `shown` - `shown` con bi cat theo phan trang, xuat theo no
           la mat lop chi vi dang xem trang 1). */}

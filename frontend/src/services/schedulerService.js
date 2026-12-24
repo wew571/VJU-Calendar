@@ -9,7 +9,8 @@ export const getData = () => apiGet("/api/data");
 // LUON gui khoa "phamVi" (ke ca khi null): backend phan biet "khong gui" (= giu
 // pham vi cua lan giai truoc) voi "gui null" (= lan nay xep toan khoa).
 export const solveGuest = (phamVi = null) => apiPost("/api/solve-guest", { phamVi });
-export const solveResident = (phamVi = null) => apiPost("/api/solve-resident", { phamVi });
+export const solveResident = (phamVi = null, autoReplaceTeachers = false) => apiPost("/api/solve-resident", { phamVi, ...(autoReplaceTeachers ? { autoReplaceTeachers } : {}) });
+export const discardTeacherReplacement = () => apiPost("/api/teacher-replacement/discard", {});
 // Keo-tha sua tay (thay cho "Tu choi - luan chuyen" cu). moveLesson khong ghi
 // reason se bi 409 neu o do dang co van de - xem api.js (err.body.conflict).
 export const moveLesson = (sectionId, slot, reason) =>
@@ -53,6 +54,7 @@ export const boChotSection = (sectionId) => apiDelete(`/api/manual/section/${sec
 export const addManualCourse = (payload) => apiPost("/api/manual/course", payload);
 export const updateManualCourse = (courseId, payload) => apiPatch(`/api/manual/course/${courseId}`, payload);
 export const addManualSection = (payload) => apiPost("/api/manual/section", payload);
+export const assignUnassignedTeachers = (mode = "confirmed") => apiPost("/api/manual/sections/assign-unassigned", { mode });
 export const updateManualSection = (sectionId, payload) => apiPatch(`/api/manual/section/${sectionId}`, payload);
 export const deleteManualSection = (sectionId) => apiDelete(`/api/manual/section/${sectionId}`);
 // "Xoa gio" hang loat - dat lai Thu/Tiet dau/Tiet cuoi cua nhieu lop thanh

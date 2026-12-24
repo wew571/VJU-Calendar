@@ -169,7 +169,7 @@ export default function ScheduleToolbar({ f, set, view, mode, phamVi, lockedProg
 export function ScheduleActions({
   data, view, canEdit, loading, guestResult, residentResult,
   mode, onModeChange, fullscreen, onFullscreenChange, onSaveSchedule, onHoanTac,
-  onXuatLuoi, canSaveSchedule = canEdit,
+  onXuatLuoi, canSaveSchedule = canEdit, replacementPending = false,
 }) {
   const moc = data.hoanTac;
 
@@ -182,7 +182,7 @@ export function ScheduleActions({
             disabled={loading}
             onClick={() => {
               if (window.confirm(
-                "Ghi đè Thứ, Tiết bắt đầu/kết thúc và Trạng thái của TOÀN BỘ lớp đang xếp vào Dữ liệu học phần?",
+                replacementPending ? "Lưu giờ học và các phân công giảng viên thay thế vào Dữ liệu học phần?" : "Ghi đè Thứ, Tiết bắt đầu/kết thúc và Trạng thái của TOÀN BỘ lớp đang xếp vào Dữ liệu học phần?",
               )) {
                 onSaveSchedule();
               }
@@ -199,7 +199,7 @@ export function ScheduleActions({
         <Button
           variant="outline"
           size="sm"
-          disabled={loading || view.lessons.length === 0}
+          disabled={loading || replacementPending || view.lessons.length === 0}
           onClick={onXuatLuoi}
           title={view.lessons.length
             ? `Xuất ${view.lessons.length} buổi đang hiện ra .xlsx, đúng bố cục lưới này`

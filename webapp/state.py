@@ -13,6 +13,7 @@ STATE = {
     "extra": None,  # {isRealData, sourceLabel, numTimeAssumed} - luu lai de /api/data doc lai duoc
     "guestResult": None,
     "residentResult": None,
+    "teacher_replacement_draft": None,
     # section_id(int) -> {"slot": int, "reason": str|None, "problem": dict|None}
     # "Ghim" tu keo-tha sua tay (thay cho tinh nang "Tu choi - luan chuyen" cu).
     # KHAC voi ket qua giai (guestResult/residentResult): overrides KHONG bi xoa
@@ -63,6 +64,7 @@ def reset_ket_qua():
     giu overrides lai la ghim bua vao cac lop khong lien quan."""
     STATE["guestResult"] = None
     STATE["residentResult"] = None
+    STATE["teacher_replacement_draft"] = None
     STATE["overrides"] = {}
     STATE["bo_ghim"] = set()
     # Pham vi tro toi ten CTDT/Khoa cua BO CU - bo moi co the khong con chuong

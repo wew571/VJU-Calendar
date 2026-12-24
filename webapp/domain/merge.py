@@ -147,6 +147,7 @@ def gop_manual_data(cu, moi):
             **s,
             "teacher_id": map_gv[s["teacher_id"]],
             "teacher_ids": [map_gv[t] for t in (s.get("teacher_ids") or [s["teacher_id"]])],
+            "replacement_teacher_ids": [map_gv[t] for t in s.get("replacement_teacher_ids", []) if t in map_gv],
             "course_id": map_hp.get(s.get("course_id")),
         }
         # CTDT: gop theo NGUYEN VAN o trong file ("BCSE+MJM") roi tach lai thanh

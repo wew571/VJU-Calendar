@@ -56,12 +56,13 @@ def save_snapshot(raise_on_error=False):
                     ensure_ascii=False,
                 )
             os.replace(temp_path, SNAPSHOT_PATH)
-        except OSError:
+        except OSError as exc:
             try:
                 os.remove(temp_path)
             except OSError:
                 pass
-            if raise_on_error:
+            logger.warning("Không thể ghi bản sao JSON: %s", exc)
+            if raise_on_error and not saved:
                 raise
 
     return saved

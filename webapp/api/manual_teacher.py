@@ -115,6 +115,8 @@ def api_manual_add_teacher(data):
         "version": 0,
     }
     data.setdefault("manual_teacher_windows", {})[tid] = slots
+    if slots:
+        data["teachers"][tid]["availability_source"] = "declared"
     dem_lai_so_gv(data)
 
     save_snapshot()
@@ -169,6 +171,7 @@ def api_manual_update_teacher(data, teacher_id):
         teacher["programs"] = programs
     if slots is not None:
         data.setdefault("manual_teacher_windows", {})[teacher_id] = slots
+        teacher["availability_source"] = "declared"
     _tang_phien_ban(teacher)
 
     dem_lai_so_gv(data)
@@ -206,6 +209,7 @@ def api_manual_generate_availability(data, teacher_id):
     slots = generate_teacher_availability(data, teacher_id)
 
     data.setdefault("manual_teacher_windows", {})[teacher_id] = slots
+    teacher["availability_source"] = "generated"
     _tang_phien_ban(teacher)
     dem_lai_so_gv(data)
     sync_teacher_sections(data, teacher_id)
@@ -233,6 +237,7 @@ def api_manual_generate_all_availability(data):
     windows = working_data.setdefault("manual_teacher_windows", {})
     for teacher_id, slots in generated.items():
         windows[teacher_id] = slots
+        working_data["teachers"][teacher_id]["availability_source"] = "generated"
     dem_lai_so_gv(working_data)
     for teacher_id in teacher_ids:
         sync_teacher_sections(working_data, teacher_id)

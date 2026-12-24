@@ -17,6 +17,8 @@ export default function SchedulingWorkflowDialog({
   error,
   problemInbox,
   lockedProgram,
+  autoReplaceTeachers = false,
+  onAutoReplaceTeachersChange,
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -37,6 +39,13 @@ export default function SchedulingWorkflowDialog({
               ketQuaPhamVi={ketQuaPhamVi}
               lockedProgram={lockedProgram}
             />
+            <label className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+              <input type="checkbox" checked={autoReplaceTeachers} disabled={loading || !canEdit}
+                onChange={(event) => onAutoReplaceTeachersChange?.(event.target.checked)} className="mt-1" />
+              <span><strong>Tự động thay giảng viên khi trùng lịch</strong>
+                <span className="mt-1 block text-xs text-muted-foreground">Sau khi ghép cơ hữu, ưu tiên giữ giờ. Nếu cần, xếp lại các lớp liên quan chưa chốt. Chỉ sử dụng giảng viên thay thế đã được duyệt và đã khai giờ rảnh.</span>
+              </span>
+            </label>
             {error && (
               <Notice tone="red" icon={TriangleAlert} className="font-bold text-black">
                 {error}

@@ -117,6 +117,20 @@ describe("SectionEditDrawer", () => {
     expect(screen.getByRole("button", { name: /GV thỉnh giảng/ })).toBeInTheDocument();
   });
 
+  it("duyet giang vien thay the cung loai va luu rieng voi danh sach dong giang", async () => {
+    const user = userEvent.setup();
+    app.updateManualSection.mockResolvedValue({});
+    const eligibleData = { ...data, teachers: [...data.teachers, { id: 3, name: "GV dự phòng", type: "RESIDENT", availabilitySource: "declared", availabilitySlots: [1, 2, 3] }] };
+    render(<SectionEditDrawer data={eligibleData} section={makeSection()} onClose={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: /Chọn giảng viên thay thế/ }));
+    const menu = screen.getByRole("menu");
+    expect(within(menu).queryByText(/GV thỉnh giảng/)).not.toBeInTheDocument();
+    await user.click(within(menu).getByText(/GV dự phòng/));
+    await user.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(app.updateManualSection).toHaveBeenCalled());
+    expect(app.updateManualSection.mock.calls[0][1]).toMatchObject({ teacherIds: [1], replacementTeacherIds: [3] });
+  });
+
   it("xoa gio dang chon khi doi so tiet lam sai do dai", async () => {
     const user = userEvent.setup();
     render(<SectionEditDrawer data={data} section={makeSection()} onClose={vi.fn()} />);

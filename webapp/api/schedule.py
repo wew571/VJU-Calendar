@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """SUA TAY TREN LUOI THOI KHOA BIEU: keo-tha, bo ghim, luu thoi khoa bieu."""
 
-from flask import Blueprint, jsonify, request
+import copy
+
+from flask import Blueprint, g, jsonify, request
 
 from api.common import can_du_lieu, loi, tra_du_lieu
 from domain.chot import khoa_vi_da_chot
@@ -12,6 +14,7 @@ from domain.time_rules import apply_section_time, overlaps
 from domain.hoan_tac import dat_moc, hoan_tac
 from snapshot import save_snapshot
 from state import DAY_LABELS_VN, STATE
+from domain.teacher_replacement_draft import apply_replacement, discard_replacement
 
 import scheduler_core as sc
 
@@ -157,6 +160,26 @@ def api_save_schedule(data):
     viết lại), để cột Thứ/Tiết BĐ/Tiết KT ở màn 'Dữ liệu học phần' khớp với
     lưới. Không xoá guestResult/residentResult/overrides - chỉ sao chép giá trị
     sang sections, màn Thời khoá biểu hiển thị như cũ sau khi lưu."""
+    draft = STATE.get("teacher_replacement_draft")
+    if not draft:
+        return _save_schedule(data)
+    previous = {key: STATE[key] for key in ("data", "guestResult", "residentResult", "teacher_replacement_draft")}
+    working = copy.deepcopy(data)
+    try:
+        apply_replacement(working, g.current_user["username"])
+        STATE["data"] = working
+        STATE["guestResult"] = copy.deepcopy(STATE["guestResult"])
+        STATE["residentResult"] = copy.deepcopy(STATE["residentResult"])
+        STATE["teacher_replacement_draft"] = None
+        STATE["residentResult"].pop("teacherRepair", None)
+        return _save_schedule(working, strict=True, replacement_count=sum(
+            item["fromTeacherId"] != item["toTeacherId"] for item in draft["changes"]))
+    except Exception as exc:
+        STATE.update(previous)
+        return loi(f"Không thể lưu đề xuất thay giảng viên: {exc}", 409)
+
+
+def _save_schedule(data, strict=False, replacement_count=0):
     if STATE["guestResult"] is None and STATE["residentResult"] is None:
         return loi("Chưa có kết quả xếp để lưu.")
 
@@ -195,7 +218,8 @@ def api_save_schedule(data):
     by_teacher = {}
     for s in data["sections"].values():
         if s.get("day") is not None:
-            by_teacher.setdefault(s["teacher_id"], []).append(s)
+            for tid in s.get("teacher_ids") or [s["teacher_id"]]:
+                by_teacher.setdefault(tid, []).append(s)
 
     problem_ids = set()
     for group in by_teacher.values():
@@ -227,12 +251,16 @@ def api_save_schedule(data):
     # ten/giai doan cua tung buoi khop voi ban vua luu (vi tri khong doi: chinh
     # vi tri dang hien vua duoc sao sang sections).
     dong_bo_ket_qua(data)
-    save_snapshot()
+    if strict:
+        if not save_snapshot(raise_on_error=True):
+            raise RuntimeError("Database không xác nhận lưu dữ liệu.")
+    else:
+        save_snapshot()
     # Moi lan luu la mot "ban da chot" - ghi moc de nut "Huy thay doi" quay ve
     # duoc dung day (xem domain/hoan_tac.py: dat_moc).
     dat_moc("lần lưu thời khoá biểu")
     return tra_du_lieu(data, savedCount=saved_count, problemCount=problem_count,
-                       missingCount=missing_count)
+                       missingCount=missing_count, replacementSavedCount=replacement_count)
 
 
 @bp.post("/api/manual/hoan-tac")
@@ -244,6 +272,7 @@ def api_hoan_tac(data):
     Khac han "Bo ghim" (mot buoi) va nut "Huy" o banner keo-tha (mot buoi CHUA
     luu): cai nay quay lai CA MAN - gio cua moi lop, ghim, trang thai chot, nhom
     hoc chung va ca luoi dang hien."""
+    discard_replacement()
     tt, err = hoan_tac()
     if err:
         return loi(err)

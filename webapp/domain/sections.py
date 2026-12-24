@@ -142,6 +142,21 @@ def validate_section_body(data, body, enforce_day_cap=True):
         return None, None, None, None, "Số tiết mỗi buổi dạy phải là số nguyên > 0."
 
     teacher_type = loai_lop(data, teacher_ids)
+    replacement_ids = body.get("replacementTeacherIds", [])
+    if not isinstance(replacement_ids, list):
+        return None, None, None, None, "Danh sách giảng viên thay thế không hợp lệ."
+    approved = []
+    for tid in replacement_ids:
+        if isinstance(tid, bool) or not isinstance(tid, int) or tid not in data["teachers"]:
+            return None, None, None, None, "Giảng viên thay thế không tồn tại."
+        if tid in teacher_ids or tid in approved:
+            continue
+        candidate = data["teachers"][tid]
+        if candidate.get("placeholder") or (not teacher.get("placeholder") and candidate.get("type") != teacher_type):
+            return None, None, None, None, "Giảng viên thay thế phải cùng loại và là giảng viên thực tế."
+        approved.append(tid)
+    if approved and len(teacher_ids) != 1:
+        return None, None, None, None, "Chưa hỗ trợ tự động thay giảng viên của lớp đồng giảng."
     time_info, time_err = parse_class_time(
         body, data["params"]["slotsPerDay"], teacher_type, enforce_cap=enforce_day_cap,
     )
@@ -167,6 +182,7 @@ def validate_section_body(data, body, enforce_day_cap=True):
         "course_name": f"{course['name']} ({class_code})" if class_code else course["name"],
         # teacher_id = nguoi dau danh sach (khoa hien thi), teacher_ids = CA NHOM.
         "teacher_id": teacher_id, "teacher_ids": teacher_ids,
+        "replacement_teacher_ids": approved,
         # Loai lop tinh theo CA NHOM - xem teachers.loai_lop().
         "teacher_type": teacher_type,
         "room_type": room_type, "duration": duration,

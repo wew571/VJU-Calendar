@@ -342,6 +342,7 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
     }
   }
   const slotThat = new Map(daXep.map((l) => [l.id, l.slot]));
+  const lessonById = new Map(daXep.map((l) => [l.id, l]));
   // Cac buoi CUA KHOA - dung cho moi luat xoay quanh giang vien.
   const daXepCuaKhoa = daXep.filter((l) => !l.boQua);
 
@@ -358,7 +359,8 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
   const rowsHieuLuc = sq.rows.map((r) => {
     const slot = slotThat.get(r.sectionId);
     if (slot == null) return r;
-    return { ...r, windowSlots: [slot], state: SUB_STATE.SET };
+    const lesson = lessonById.get(r.sectionId);
+    return { ...r, ...(lesson?.teacherRepair ? { teacherId: lesson.teacherId, teacherIds: lesson.teacherIds, teacherName: lesson.teacherName } : {}), windowSlots: [slot], state: SUB_STATE.SET };
   });
   // Tra cuu dong theo id - dung ban HIEU LUC de moi cho hien gio deu khop nhau.
   const rowById = new Map(rowsHieuLuc.map((r) => [r.sectionId, r]));
