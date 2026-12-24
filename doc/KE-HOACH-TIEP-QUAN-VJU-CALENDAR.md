@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 hoàn tất · M2 đang nghiệm thu
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 chưa bắt đầu
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -275,7 +275,8 @@ Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa ch�
 | 24/12/2026 | T05 | 39ba5e8 | 3 test API/domain và 20 test UI liên quan qua. Hai cách xếp đều kiểm tra trước. Đếm theo ID buổi, giữ giờ cũ hợp lệ, chặn sai quyền. Đã sửa test kéo thả chờ React hoàn tất hiệu ứng. | T06, sau đó kiểm tra hành trình bằng trình duyệt |
 | 24/12/2026 | T06 kiểm chứng FATE | Sau 39ba5e8 | Đã so sánh từng ID và giờ gốc của 79 buổi mất giờ. Tự động báo 145 buổi thiếu đầu vào và 162 buổi chờ sau giải. Không thay dữ liệu học phần. | Kiểm tra bản sạch và trình duyệt |
 | 24/12/2026 | T06 | da4cdfd | Test so sánh trước/sau của ba thao tác giải và các test giao diện đã qua. Edge mở đúng lớp, quay lại tự kiểm tra, giữ bộ lọc CT, xem danh sách 79 buổi và chặn lưu. | Nghiệm thu toàn M2 |
-| 24/12/2026 | Rà soát M2 | Sau da4cdfd | 3 ca mới đã tái hiện lỗi rồi qua sau khi sửa. Kiểm tra cả giờ và cơ sở của thành viên học chung do đơn vị khác điều phối, không cộng thành viên này vào số buổi phải xếp. So sánh khi chạy lại dùng bản xem trước đang hiển thị. Buổi vừa được xếp mới vừa thay GV có mặt ở cả hai danh sách. | Chạy lại toàn bộ test và build |
+| 24/12/2026 | Rà soát M2 | 1f9db73 | 3 ca mới đã tái hiện lỗi rồi qua sau khi sửa. Kiểm tra cả giờ và cơ sở của thành viên học chung do đơn vị khác điều phối, không cộng thành viên này vào số buổi phải xếp. So sánh khi chạy lại dùng bản xem trước đang hiển thị. Buổi vừa được xếp mới vừa thay GV có mặt ở cả hai danh sách. | Chạy lại toàn bộ test và build |
+| 24/12/2026 | Nghiệm thu M2 | 1f9db73 | Bản sạch qua 200/200 backend, 186/186 frontend và build. Frontend trong workspace qua 190/190 và build. Kiểm thử Edge với cả hồ sơ lớp và giảng viên. | Dừng tại M2 |
 
 ### Đối chiếu FATE ở M2
 
@@ -292,3 +293,10 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 | Dữ liệu nguồn | So sánh toàn bộ dữ liệu học phần trước/sau bằng nhau. Giữ chính sách lưu và chốt hiện hành. Không tự nới ràng buộc |
 
 17 buổi mang mã `CONSTRAINTS` chỉ xác định được sau khi giải. Đây là lý do tổng quát của solver, chưa xác định ràng buộc cụ thể cho từng trường hợp. Không cộng 17 vào số thiếu thông tin trước khi chạy.
+
+### Biên bản bàn giao M2
+
+- Mốc gốc `7917a17`. Các commit chức năng nằm trên nhánh cục bộ `codex/vju-m2-readiness`. Chưa push, chưa triển khai máy chủ. Đã kiểm tra lại từng dòng thêm/xóa của 8 file sửa trước M2 và nội dung file test chưa theo dõi. Các phần này được giữ ngoài commit.
+- Kiểm tra trên bản tách từ Git với hai cấu hình mẫu và SQLite biệt lập. Lệnh chạy là `py -m pytest test/backend -q --tb=short`, `npm --prefix frontend test -- --maxWorkers=4`, `npm --prefix frontend run build`. Frontend trong workspace chạy với 3 worker. Build còn cảnh báo chunk trên 500 kB.
+- Edge trên máy cục bộ đã xác nhận mở “Xếp từng bước”, thấy 86 buổi chặn, chuyển sang “Xếp lịch tự động”, thấy 145 buổi cần kiểm tra, mở hồ sơ, quay lại tự kiểm tra với từ khóa CT, chạy thử, mở đủ 79 dòng mất giờ và nút lưu bị khóa. Bản tự động chỉ để xem khi dùng giờ sinh trong chế độ kiểm thử. Quyền và chính sách lưu từng bước giữ nguyên như M1.
+- Giới hạn còn lại là bản nháp dùng chung, chưa tách phiên bản theo tài khoản và chưa xác minh trên MySQL/Azure. M2 không thay schema. Nếu cần quay lui, dùng cả giao diện và backend tại `7917a17` sau khi sao lưu dữ liệu. Không dùng riêng giao diện M2 với API cũ vì thiếu endpoint kiểm tra đầu vào.
