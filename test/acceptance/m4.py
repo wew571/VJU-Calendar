@@ -152,8 +152,21 @@ def exercise(browser, url, fate, engine):
     assert move["slot"] == target
     assert STATE["data"]["sections"][0]["original_slot"] != target
     assert "0" in move["guestResult"]["overrides"]
-    a.call("manual/save-schedule", {}, plan=move["plan"])
+    checkpoint_grid = signature(a.call("manual/save-schedule", {}, plan=move["plan"]))
     assert STATE["data"]["sections"][0]["original_slot"] == target
+    back = a.page.get_by_role("button", name="Về lịch chính thức", exact=True)
+    back.wait_for()
+    source.drag_to(a.page.locator(".sv-drop-cell").nth((1 if target == 9 else 9) * columns))
+    cancel = a.page.get_by_role("button", name="Hủy", exact=True)
+    cancel.wait_for()
+    assert back.is_disabled()
+    cancel.click()
+    b.call("manual/teacher/0", {"name": "Renamed Demo"}, method="PATCH")
+    with a.page.expect_response("**/api/data") as refreshed:
+        back.click()
+    assert refreshed.value.ok
+    a.page.locator('[data-lesson-id="0"]').filter(has_text="Renamed Demo").first.wait_for()
+    mark("T15-T16")
     locked = a.call("manual/section/0/chot", {})
     assert locked["classes"][0]["sectionChot"]
     a.call("move-lesson", {"sectionId": 0, "slot": 6}, status=409)
@@ -180,7 +193,7 @@ assert section['chot'] and not checkpoint.get('chot')
 assert section['original_slot'] == checkpoint['original_slot'] == int(sys.argv[2])
 """, engine.dialect.name, str(target)], cwd=ROOT / "webapp", check=True)
     restored = a.call("manual/hoan-tac", {})
-    assert not restored["classes"][0]["sectionChot"] and signature(restored) == signature(locked)
+    assert not restored["classes"][0]["sectionChot"] and signature(restored) == checkpoint_grid
     mark("E05")
     started, resume = Event(), Event()
     actual = solve.plan_automatic_schedule
@@ -278,6 +291,23 @@ assert section['original_slot'] == checkpoint['original_slot'] == int(sys.argv[2
     assert viewer.call("data")["publishedPlanId"] == trial["planId"]
     assert not any(p.errors for p in (a, b, dp, director, gv, viewer))
     mark("E08", len(after))
+    seed(a)
+    gv.call("manual/teacher/1", {"availability": [4, 5]}, method="PATCH", status=403)
+    a.call("manual/teacher/1", {"availability": [4, 5]}, method="PATCH")
+    other = Profile(browser, url, "test-other", "gdct", program="OTHER")
+    incomplete = director.call("solve-guest", {})["plan"]
+    director.call("plans/" + incomplete["planId"] + "/submit", {"assistantId": assistant_id},
+                  plan=incomplete, status=409)
+    approved = []
+    for owner in (director, other):
+        plan = owner.call("solve-automatic", {})["plan"]
+        route = "plans/" + plan["planId"]
+        sent = owner.call(route + "/submit", {"assistantId": assistant_id}, plan=plan)["plan"]
+        approved.append((route, a.call(route + "/approve", {}, plan=sent)["plan"]))
+    for route, plan in approved:
+        a.call(route + "/publish", {}, plan=plan)
+    assert all(row[2] is not None for row in signature(viewer.call("data")))
+    mark("T13-T14-T17")
 
 
 def main():

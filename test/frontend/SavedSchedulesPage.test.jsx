@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { listPlans, changePlan } from "../../frontend/src/services/schedulerService";
 import SavedSchedulesPage from "../../frontend/src/presentation/pages/SavedSchedulesPage";
@@ -48,5 +48,5 @@ it("offers revalidation only for independently published changes", async () => {
   ] });
   render(<SavedSchedulesPage role="assistant" />);
   expect(await screen.findByText(/kiểm tra lại xung đột/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Công bố" })).toBeEnabled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Công bố" })).toBeEnabled());
 });

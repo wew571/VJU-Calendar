@@ -72,3 +72,11 @@ Giữ **một instance, một worker**. Solver chạy trên bản sao và nhả 
 - GĐCT mở phương án đã lưu, chọn trợ lý khoa và bấm **Gửi duyệt**. Chỉ trợ lý đó có thể trả lại kèm lý do hoặc duyệt rồi công bố. Khi trả lại, GĐCT sửa và gửi lại. Nếu dữ liệu gốc đã đổi, tạo phương án mới từ dữ liệu hiện hành.
 - Trước lần công bố đầu tiên, người xem chưa có lịch. Kiểm tra các lớp liên CTĐT riêng trước khi công bố vì thao tác này đưa toàn bộ lịch chính thức sau khi áp dụng phương án lên màn hình người xem. Thay dữ liệu làm việc vẫn giữ bản công bố cũ cho đến lần công bố tiếp theo.
 - Nếu quay về M4, tạm khóa truy cập của người xem trước khi chuyển phiên bản vì M4 đọc lịch làm việc trực tiếp. Khôi phục đồng bộ DB và mã nguồn đã sao lưu, kiểm tra quyền và nội dung lịch trước khi mở lại.
+
+### Nâng cấp M6
+
+1. Dừng ghi và sao lưu DB lịch cùng SQLite tài khoản. Khởi động một worker với cặp mã frontend và backend M6. Backend tự nâng bảng users trong giao dịch, thêm teacher_dataset và cho phép mã GV bằng 0. Kiểm tra quyền ghi của thư mục SQLite trước khi khởi động.
+2. Vào **Quản lý tài khoản** bằng tài khoản trợ lý. Với từng dòng **Cần liên kết lại**, đối chiếu hồ sơ rồi chọn đúng giảng viên cơ hữu và lưu. Tài khoản cũ vẫn đăng nhập được nhưng chưa thể khai hoặc sinh giờ khi chưa xác nhận. Lặp lại bước này sau khi khởi tạo hoặc thay bộ dữ liệu, kể cả khi mã GV trùng với học kỳ trước. Không tự gán theo thứ tự hoặc tên.
+3. Thử tài khoản GV đã liên kết, kiểm tra giờ vừa khai, tải lại và đối chiếu. Người dùng đang mở tab cũ cần tải lại trang sau nâng cấp hoặc đổi liên kết. Nếu tải file nhận 409, tải lại lịch, kiểm tra bộ lọc rồi xuất lại.
+4. Sao lưu cả bảng schedule_publications mới. Mỗi lần công bố ghi một dòng cùng giao dịch với lịch và sự kiện. Chỉ phương án đã gửi hoặc duyệt của CTĐT khác có đủ lịch sử mới được kiểm tra ghép tiếp. Kiểm tra ghép có thể từ chối nếu phát sinh xung đột. Nếu có khoảng trống hoặc chỉnh sửa khác, cần lấy nền mới và duyệt lại.
+5. Khi quay lui, dừng ghi, khóa truy cập của GV và người xem, khôi phục đồng thời hai DB trước nâng cấp và phiên bản ứng dụng tương ứng. Tránh chạy M5 trên DB tài khoản M6 vì M5 không kiểm tra liên kết học kỳ. Xác minh quyền từng tài khoản trước khi mở lại.

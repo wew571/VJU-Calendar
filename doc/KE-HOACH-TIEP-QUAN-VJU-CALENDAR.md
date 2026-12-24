@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M5 hoàn tất cục bộ · M6 đang triển khai
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M6 hoàn tất cục bộ ngày 24/12/2026
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -24,6 +24,8 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T11 | Thí điểm gửi duyệt, trả lại và công bố nếu được chấp thuận | M4 + quyết định nghiệp vụ | 3–5 | M5 tùy chọn |
 | [x] | T12 | Tối ưu thời gian chờ nếu số đo cho thấy cần thiết | M4 + số đo | 2–4 | M5 tùy chọn |
 
+Xem [bảng M6 và nhật ký T13–T18](#m6) để theo dõi các vấn đề phát hiện sau nghiệm thu M5.
+
 | Điểm dừng | Tổng công từ đầu | Có thể bàn giao | Giới hạn còn lại |
 |---|---:|---|---|
 | M1 | 5–7 ngày | Bản vá lỗi nhập, lưu và kéo thả cho một người điều phối | Bản nháp xếp lịch vẫn dùng chung. Chưa cho nhiều người cùng xếp |
@@ -31,6 +33,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | M3 | 15–23 ngày | Bản thử nhiều tài khoản trên môi trường kiểm thử | Cần kiểm tra DB đích và diễn tập khôi phục |
 | M4 | **17–26 ngày** | Bản ứng viên triển khai có biên bản kiểm thử và hướng dẫn vận hành | Chưa bao gồm quy trình phê duyệt mới |
 | M5 | 22–35 ngày nếu làm cả hai mục | Bàn giao và công bố có kiểm soát | Thử cục bộ T11, đo T12 và giữ xử lý đồng bộ |
+| M6 | Thêm 7,5–12,5 ngày sau M5 | Liên kết tài khoản đúng bộ dữ liệu, chặn lịch thiếu, đồng bộ khi xuất và ghép công bố độc lập | Vẫn dùng một worker. Cần xác nhận lại tài khoản GV cũ khi nâng cấp |
 
 **Dự trù thực tế cho M4** khoảng 21–32 ngày công khi cộng 20% dự phòng và làm tròn lên, tương đương 5–7 tuần nếu có 5 ngày làm việc mỗi tuần. Sau T03 và T08, thay ước lượng bằng số giờ thực tế. Nếu vượt dự toán, thu hẹp phạm vi bàn giao đến mốc trước, giữ nguyên phần kiểm thử phục hồi dữ liệu.
 
@@ -361,6 +364,8 @@ Chạy riêng từng bản bằng `py test/acceptance/m5_latency.py <thư-mục-
 - Frontend trên bản Git tách khỏi sửa đổi có sẵn qua 189/189 test, build thành công, Vite cảnh báo chunk trên 500 kB. Sau sửa, backend qua 222/222 test trên bản sạch. Chạy lại E01–E08 và T11 trên SQLite và MySQL 8 đều qua. Đã dừng máy chủ MySQL thử nghiệm.
 - Phạm vi thí điểm gồm một worker. Công bố cập nhật toàn bộ lịch cho người xem. Trước lần đầu người xem thấy thông báo chưa có lịch. Xem [hướng dẫn triển khai và quay lui](HUONG_DAN_DEPLOY_RENDER.md) trước khi đưa lên môi trường dùng chung.
 
+<a id="m6"></a>
+
 ## M6 — Ổn định nghiệp vụ sau nghiệm thu M1–M5
 
 Bắt đầu ngày 24/12/2026 từ `9037423` trên nhánh `codex/vju-m6-stability`. Ước lượng 7,5–12,5 ngày cho một người. Giữ một worker và quyền duyệt đã chốt ở T11. Chạy bằng DB riêng, giữ nguyên thay đổi cá nhân, chỉ commit cục bộ.
@@ -372,7 +377,7 @@ Bắt đầu ngày 24/12/2026 từ `9037423` trên nhánh `codex/vju-m6-stabilit
 | [x] | T15 · Đồng bộ lịch và file | P2 | 1 | Chuyển về lấy đúng lịch mới nhất, xuất từ đúng phiên bản |
 | [x] | T16 · Kéo thả | P2 | 0,5 | Phải áp dụng hoặc hủy thay đổi trước khi chuyển về |
 | [x] | T17 · Nhiều CTĐT | P2 | 2–4 | Hai phương án độc lập công bố nối tiếp được, xung đột vẫn bị chặn |
-| [ ] | T18 · Nghiệm thu | P1 | 1–2 | Chạy hồi quy, build, trình duyệt, kiểm tra phục hồi và phạm vi commit |
+| [x] | T18 · Nghiệm thu | P1 | 1–2 | Chạy hồi quy, build, trình duyệt, kiểm tra phục hồi và phạm vi commit |
 
 ### Các bước và ca kiểm tra
 
@@ -390,3 +395,7 @@ Bắt đầu ngày 24/12/2026 từ `9037423` trên nhánh `codex/vju-m6-stabilit
 - T15 · Hai test frontend và test xuất từ tab cũ thất bại trước sửa. 7/7 frontend, 7/7 backend liên quan đã qua. Về lịch chính thức chỉ bỏ chọn nháp sau khi tải thành công. File tải qua giao diện gửi phiên bản nền hoặc mã bản công bố, lệch thì trả 409. Hồi quy backend sau T14 qua 226/226.
 - T16 · Nút về lịch vẫn bật khi kéo trên nháp trước sửa. Đã chặn nút và đổi phạm vi trong lúc chờ, 10/10 ca ScheduleMove, ScheduleToolbar và OfficialRefresh qua.
 - T17 · Trước sửa 3/5 ca backend và 1/3 ca giao diện lỗi. Sau sửa 12/12 backend và 3/3 frontend qua. Nhật ký schedule_publications cùng giao dịch lưu mã chương trình và phiên bản. Chỉ cho duyệt hoặc công bố tiếp khi mọi phiên bản xen giữa đều đến từ CTĐT khác. Chạy lại kiểm tra toàn lịch theo phạm vi, chặn trùng GV, cùng CTĐT, ghi tay, thiếu lịch sử và gửi lặp. Không tự ghép nháp cũ.
+T18 · Bổ sung nghiệm thu trình duyệt cho chuyển về lịch, hủy lần kéo thứ hai, tài khoản sau thay học kỳ, chặn lịch dở và hai CTĐT công bố nối tiếp. Lần chạy MySQL đầu qua T15–T16, E05 so với tên GV sau chỉnh sửa thay vì tên ở mốc lưu. Đã sửa kỳ vọng để đối chiếu đầy đủ với mốc lưu trước khi đổi tên. Bổ sung test và thông báo hướng dẫn ghép cơ hữu sau bước thỉnh giảng.
+- T18 · Bản Git tách riêng chạy `py -m pytest test/backend -q --tb=short` qua 231/231. Các ca E01–E08, T11, T13–T17 trên Edge với SQLite và MySQL 8 đều thoát mã 0. E05 mô phỏng lỗi ghi, mở lại trong tiến trình khác và hoàn tác đúng mốc. Đã tắt MySQL thử. FATE vẫn xếp 128/290, còn 162 buổi chờ. Review tĩnh toàn nhánh không ghi nhận lỗi nghiêm trọng bổ sung.
+- T18 · Build sạch và workspace đều qua, còn cảnh báo chunk trên 500 kB. Chạy song song gặp một timeout 5 giây ở ScheduleMove. Lần tách riêng ca này qua nhưng test nút công bố kiểm tra trước lúc tải xong chi tiết. Đã dùng waitFor để chờ nút bật mà không thay điều kiện giao diện hay tăng timeout.
+- T18 · Chạy lại tuần tự `npm --prefix frontend test -- --maxWorkers=3` qua 194/194 trên bản sạch và 198/198 ở workspace. Các file backend và test backend trùng khớp giữa hai bản. Đối chiếu diff còn lại khớp các thay đổi ban đầu. Đã cập nhật hướng dẫn triển khai, chỉ nghiệm thu cục bộ.

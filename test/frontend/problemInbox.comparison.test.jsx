@@ -42,3 +42,9 @@ it("does not imply a clean schedule when a filtered inbox is empty", () => {
   expect(screen.getByText(/1 buổi chờ xếp/)).toBeVisible();
   expect(screen.queryByText(/không có vấn đề/i)).toBeNull();
 });
+
+it("directs an unfinished guest run to the resident step", () => {
+  render(<ScheduleComparison report={{ ...comparison, phase: "guest", missingTeachers: [],
+    changes: [{ sectionId: 0, reason: "NEXT_PHASE" }] }} canManageData />);
+  expect(screen.getByText(/Hãy ghép cơ hữu/)).toBeVisible();
+});

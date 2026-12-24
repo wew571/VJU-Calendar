@@ -22,12 +22,13 @@ function conflictLine(before, after) {
 
 function saveMessage(report, canManageData) {
   if (report.testerMode) return "Chế độ kiểm thử · Kết quả chỉ để xem.";
-  if (!report.canSave) return "Chưa thể lưu. Hủy đề xuất để sửa dữ liệu rồi xếp lại.";
-  if (!canManageData) return "Trợ lý khoa có quyền ghi lịch chính thức.";
-  if (report.phase === "guest") return "Hãy ghép cơ hữu trước khi lưu toàn bộ lịch.";
-  if (report.waiting.length || report.missingTeachers.length || Object.values(report.conflicts).some(Boolean)) {
-    return "Có thể lưu theo quy trình từng bước. Cần rà soát các buổi còn vướng trước khi ghi.";
+  if (report.phase === "guest" && report.changes?.some(c => c.reason === "NEXT_PHASE")) {
+    return "Chưa thể lưu. Hãy ghép cơ hữu trước khi gửi duyệt hoặc lưu toàn bộ lịch.";
   }
+  if (!report.canSave || report.waiting.length || report.missingTeachers.length || Object.values(report.conflicts).some(Boolean)) {
+    return "Chưa thể lưu. Kiểm tra các buổi còn chờ, thiếu giảng viên hoặc xung đột.";
+  }
+  if (!canManageData) return "Có thể gửi phương án cho trợ lý khoa duyệt.";
   return "Có thể lưu thời khóa biểu.";
 }
 
