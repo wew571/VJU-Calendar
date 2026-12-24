@@ -432,6 +432,11 @@ def api_manual_update_section(data, section_id):
             return loi(f"Không thể lưu lớp học phần: {exc}", 409)
         return tra_du_lieu(working, autoSchedule=report)
 
+    group_members = thanh_vien(data, section_id) or [section_id]
+    has_manual_override = any(
+        (STATE["overrides"].get(pid) or {}).get("slot") is not None
+        for pid in group_members
+    )
     if (
         revalidate
         and time_info is not None
@@ -439,6 +444,7 @@ def api_manual_update_section(data, section_id):
         and not current.get("time_assumed")
         and not current.get("chot")
         and not khoa_vi_da_chot(data, section_id)
+        and not has_manual_override
         and sc.khoa_phai_xep(current)
         and not la_don_vi_dieu_phoi(data, {**current, **fields})
     ):
@@ -521,6 +527,7 @@ def api_manual_update_section(data, section_id):
         and fields["teaching_mode"] == (current.get("teaching_mode") or "")
         and fields["location"] == (current.get("location") or "")
     )
+    existing_override = STATE["overrides"].get(section_id)
     data["sections"][section_id].update(fields)
     apply_section_time(data, section_id, teacher, duration, time_info)
     if time_info is None:
@@ -528,7 +535,9 @@ def api_manual_update_section(data, section_id):
     else:
         data["sections"][section_id]["time_source"] = (
             "auto" if body.get("timeSource") == "auto" else "manual")
-    ghim_theo_gio_form(data, section_id, time_info)
+    new_slot = data["sections"][section_id].get("original_slot")
+    if time_info is None or not (existing_override and existing_override.get("slot") == new_slot):
+        ghim_theo_gio_form(data, section_id, time_info)
     # HOC CHUNG la MOT buoi -> cac lop cung nhom phai sang dung gio moi.
     cung_nhom = lan_gio_sang_nhom(data, section_id, time_info)
 

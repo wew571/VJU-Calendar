@@ -346,6 +346,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
         && !timeLocked
         && !section.timeAssumed
         && !section.timePreview
+        && !section.timeFromOverride
         && schedulingFieldsChanged(section, form)
       ) {
         payload.revalidateAutoSchedule = true;

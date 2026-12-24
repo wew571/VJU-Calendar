@@ -324,3 +324,36 @@ def test_patch_revalidate_auto_schedule_keeps_valid_slot_and_moves_conflicting_s
     assert STATE["data"]["sections"][1]["original_slot"] == new_slot
     assert STATE["data"]["sections"][1]["time_source"] == "auto"
     assert STATE["data"]["sections"][1]["time_assumed"] is False
+
+
+def test_patch_revalidate_preserves_manual_override_pin_and_overridden_peers(setup_api):
+    client, _ = setup_api
+    # Auto-schedule section 1 to slot 1, then manually pin it via override
+    assert client.post(
+        "/api/manual/sections/auto-schedule-times",
+        json={"mode": "confirmed", "sectionIds": [1]},
+    ).status_code == 200
+    STATE["overrides"][1] = {"slot": 1, "reason": "Giáo vụ ghim tay", "problem": None}
+
+    # Add conflicting fixed section 2 at slot 1 (same FTH/K68)
+    sec2 = STATE["data"]["sections"][2]
+    sec2.update(
+        teacher_id=2, teacher_ids=[2], program=1, program_ids=[1], program_raw="FTH", cohort="K68",
+        day=0, period_start=2, period_end=3, original_slot=1, time_assumed=False, time_source="fixed",
+    )
+    STATE["data"]["submissions"][2] = [1]
+
+    # Even if a client sends revalidateAutoSchedule=True, the manual override pin must not be moved or dropped
+    res = client.patch(
+        "/api/manual/section/1",
+        json=_section_body(
+            teacherIds=[1], courseId=1, classCode="M1-1", program="FTH", cohort="K68",
+            autoSchedule=False, day=0, periodStart=2, periodEnd=3, timeSource="auto",
+            revalidateAutoSchedule=True, scheduleMode="confirmed",
+        ),
+    )
+    assert res.status_code == 200, res.get_json()
+    assert "autoSchedule" not in res.get_json()
+    assert STATE["data"]["sections"][1]["original_slot"] == 1
+    assert STATE["overrides"][1]["slot"] == 1
+    assert STATE["overrides"][1]["reason"] == "Giáo vụ ghim tay"

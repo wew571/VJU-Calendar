@@ -247,6 +247,18 @@ def test_shared_session_schedules_together_and_aligns_to_fixed_anchor():
     assert conflict["unresolved"][0]["reason"] == "SHARED_SESSION"
 
 
+def test_shared_session_does_not_split_when_peer_is_locked_without_time():
+    data = _base_data()
+    _add_section(data, 1, teacher_ids=[1], course_id=0, time_assumed=True, chot={"by": "TK"})
+    _add_section(data, 2, teacher_ids=[3], course_id=1, time_assumed=True)
+    data["hoc_chung"] = [{"id": 1, "sectionIds": [1, 2]}]
+
+    report = auto_schedule_times(data, {}, mode="confirmed")
+    assert report["scheduledCount"] == 0
+    reasons = {item["sectionId"]: item["reason"] for item in report["unresolved"]}
+    assert reasons == {1: "LOCKED_WITHOUT_TIME", 2: "SHARED_SESSION"}
+
+
 def test_scoping_section_ids_and_locked_or_placeholder_reasons():
     data = _base_data()
     _add_section(data, 1, teacher_ids=[0], course_id=0, time_assumed=True)  # placeholder

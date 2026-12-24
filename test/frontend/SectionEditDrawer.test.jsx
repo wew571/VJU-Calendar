@@ -560,6 +560,23 @@ describe("SectionEditDrawer", () => {
       expect(app.updateManualSection.mock.calls[0][1]).not.toHaveProperty("autoSchedule");
     });
 
+    it("không gửi revalidateAutoSchedule cho lớp đã được ghim tay qua override", async () => {
+      const user = userEvent.setup();
+      app.updateManualSection.mockResolvedValue({});
+      render(
+        <SectionEditDrawer
+          data={data}
+          section={makeSection({ timeSource: "auto", timeAssumed: false, timeFromOverride: true, location: "Hòa Lạc" })}
+          onClose={vi.fn()}
+        />,
+      );
+
+      await user.selectOptions(screen.getByRole("combobox", { name: "Địa điểm giảng dạy" }), "Mỹ Đình");
+      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await waitFor(() => expect(app.updateManualSection).toHaveBeenCalled());
+      expect(app.updateManualSection.mock.calls[0][1]).not.toHaveProperty("revalidateAutoSchedule");
+    });
+
     it("nhân bản thêm buổi khác không tự gửi scheduleNow", async () => {
       const user = userEvent.setup();
       app.addManualSection.mockResolvedValue({ classes: [{ sectionId: 99 }] });

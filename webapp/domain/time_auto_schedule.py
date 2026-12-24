@@ -320,6 +320,16 @@ def auto_schedule_times(
         duration = section0["duration"]
         room = section0["room_type"]
 
+        # Never split a hoc_chung group when any peer is locked without a valid time.
+        if any(
+            x in reasons
+            or (sections[x].get("chot") and not _valid_time(data, sections[x], (visible_slots or {}).get(x)))
+            for x in group
+        ):
+            for x in members:
+                reasons[x] = "SHARED_SESSION"
+            continue
+
         campuses = {sc.khu_vuc(sections[x]) for x in group} - {None, ""}
         if len(campuses) > 1:
             for x in members:
