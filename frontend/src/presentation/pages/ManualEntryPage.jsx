@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Eraser, Eye, EyeOff, GraduationCap, Lock, Plus, RotateCcw, TriangleAlert, Upload, Wand2 } from "lucide-react";
+import { CalendarClock, Download, Eraser, Eye, EyeOff, GraduationCap, Lock, Plus, RotateCcw, TriangleAlert, Upload, Wand2 } from "lucide-react";
 import { useAppData } from "../../context/AppDataContext";
 import SectionEditDrawer from "../manual/SectionEditDrawer";
 import TeacherEditDrawer from "../manual/TeacherEditDrawer";
@@ -42,6 +42,17 @@ const CHOT_OPTIONS = [
   { value: "roi", label: "Đã chốt lịch" },
 ];
 
+const TIME_SCHEDULE_REASONS = {
+  MISSING_TEACHER: "Chưa có giảng viên",
+  NO_CONFIRMED_WINDOW: "Giảng viên chưa khai giờ rảnh đã xác nhận",
+  NO_VALID_WINDOW: "Không có khung giờ rảnh đủ số tiết / đúng khối ca",
+  SHARED_SESSION: "Lớp học chung chưa khớp khung giờ / cơ sở",
+  LOCKED_WITHOUT_TIME: "Lớp đang chốt lịch nhưng chưa có giờ",
+  CONFLICT_OR_TIMEOUT: "Không tìm được khung trống không xung đột",
+};
+
+const isUnscheduledSection = (c) => !c.boQua && !c.donViDieuPhoi && !c.sectionChot && Boolean(c.timeAssumed);
+
 // Thay the "Nhap lieu thu cong" don gian cu (2 form roi rac, khong co khai niem
 // "hoc phan" tach rieng): bang tong quan mirror 29 cot Excel + click 1 dong mo
 // side-panel (SectionEditDrawer) de hoan thien du lieu. Day la NGUON DUY NHAT
@@ -59,7 +70,7 @@ export default function ManualEntryPage({
   onFocusHandled, onReturnToCheck,
 }) {
   const { data, loading, initManual, doClearManualTimes, doBoChotSection,
-          doBoHocChung, doBoQua, assignUnassignedTeachers } = useAppData();
+          doBoHocChung, doBoQua, assignUnassignedTeachers, autoScheduleTimes } = useAppData();
   const canEdit = role !== "viewer";
   const canAssign = Boolean(getRoleDefinition(role).canManageData);
   const testerMode = useTesterMode();
@@ -101,20 +112,30 @@ export default function ManualEntryPage({
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState(null);
   const [assignmentReport, setAssignmentReport] = useState(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduleError, setScheduleError] = useState(null);
+  const [timeScheduleReport, setTimeScheduleReport] = useState(null);
 
   const isManualMode = data?.sourceLabel === "Nhập liệu thủ công";
   const classes = data?.classes || [];
   const placeholderIds = new Set((data?.teachers || []).filter((t) => t.isPlaceholder).map((t) => t.id));
-  const unassignedCount = classes.filter((c) => {
-    const ids = c.teacherIds ?? [c.teacherId];
-    return !c.boQua && !c.donViDieuPhoi && ids.length === 1 && placeholderIds.has(ids[0]);
-  }).length;
+  const unassignedIds = classes
+    .filter((c) => {
+      const ids = c.teacherIds ?? [c.teacherId];
+      return !c.boQua && !c.donViDieuPhoi && ids.length === 1 && placeholderIds.has(ids[0]);
+    })
+    .map((c) => c.sectionId);
+  const unassignedCount = unassignedIds.length;
+  const allUnscheduledIds = classes.filter(isUnscheduledSection).map((c) => c.sectionId);
+  const fullAutoCount = new Set([...unassignedIds, ...allUnscheduledIds]).size;
+
   const handleAssignAll = async () => {
     if (assigning) return;
     setAssigning(true);
     setAssignError(null);
     try {
-      const result = await assignUnassignedTeachers(testerMode ? "test" : "confirmed");
+      const result = await assignUnassignedTeachers("confirmed");
       setAssignmentReport(result.autoAssignment);
       setAssignOpen(false);
     } catch (error) {
@@ -193,6 +214,32 @@ export default function ManualEntryPage({
     () => classes.filter((c) => c.donViDieuPhoi && !c.boQua).length,
     [classes],
   );
+  const visibleUnscheduledIds = useMemo(
+    () => visible.filter(isUnscheduledSection).map((c) => c.sectionId),
+    [visible],
+  );
+  const handleAutoSchedule = async () => {
+    if (scheduling) return;
+    setScheduling(true);
+    setScheduleError(null);
+    try {
+      const payload = testerMode
+        ? { mode: "test", assignTeachers: true }
+        : { mode: "confirmed", sectionIds: visibleUnscheduledIds };
+      const result = await autoScheduleTimes(payload);
+      if (testerMode && result?.autoAssignment?.total > 0) {
+        setAssignmentReport(result.autoAssignment);
+      }
+      if (result?.autoSchedule && (result.autoSchedule.total > 0 || !result.autoAssignment?.total)) {
+        setTimeScheduleReport(result.autoSchedule);
+      }
+      setScheduleOpen(false);
+    } catch (error) {
+      setScheduleError(error.message);
+    } finally {
+      setScheduling(false);
+    }
+  };
   const shown = visible.slice(0, limit);
 
   // Tooltip nhom hoc chung phai goi lop bang MA LOP, khong phai id noi bo (#317)
@@ -365,13 +412,36 @@ export default function ManualEntryPage({
           )}
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {canAssign && (
-              <Button variant="outline" size="sm" disabled={loading || unassignedCount === 0 || !assignUnassignedTeachers}
-                onClick={() => { setAssignError(null); setAssignOpen(true); }}>
+            {canAssign && (testerMode ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loading || fullAutoCount === 0 || !autoScheduleTimes}
+                onClick={() => { setScheduleError(null); setScheduleOpen(true); }}
+                title="Chế độ kiểm thử: phân công giảng viên còn trống và tự động xếp giờ cho toàn bộ dữ liệu trong một lượt"
+              >
                 <Wand2 className="size-4" />
-                Tự động phân công giảng viên ({unassignedCount})
+                Tự động phân công &amp; xếp giờ ({fullAutoCount})
               </Button>
-            )}
+            ) : (
+              <>
+                <Button variant="outline" size="sm" disabled={loading || unassignedCount === 0 || !assignUnassignedTeachers}
+                  onClick={() => { setAssignError(null); setAssignOpen(true); }}>
+                  <Wand2 className="size-4" />
+                  Tự động phân công giảng viên ({unassignedCount})
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={loading || visibleUnscheduledIds.length === 0 || !autoScheduleTimes}
+                  onClick={() => { setScheduleError(null); setScheduleOpen(true); }}
+                  title={`Tự động xếp giờ trống không xung đột cho ${visibleUnscheduledIds.length} lớp chưa có giờ đang hiển thị`}
+                >
+                  <CalendarClock className="size-4" />
+                  Tự động xếp giờ ({visibleUnscheduledIds.length})
+                </Button>
+              </>
+            ))}
             {canEdit && isManualMode && (
               <>
                 <Button variant="outline" size="sm" onClick={() => setDrawer({ type: "teacher", id: "new" })}>
@@ -525,6 +595,30 @@ export default function ManualEntryPage({
           </Notice>
         )}
 
+        {timeScheduleReport && (
+          <Notice tone={timeScheduleReport.unresolved?.length ? "amber" : "emerald"}>
+            <div className="space-y-2">
+              <strong>
+                Đã tự động xếp giờ {timeScheduleReport.scheduledCount}/{timeScheduleReport.total} lớp
+                {timeScheduleReport.mode === "test" ? " (kiểm thử)" : ""}.
+              </strong>
+              <div className="max-h-40 overflow-y-auto text-sm">
+                {(timeScheduleReport.scheduled || []).map((item) => (
+                  <div key={item.sectionId}>
+                    {item.classCode || item.courseName} → {item.timeLabel}
+                  </div>
+                ))}
+                {(timeScheduleReport.unresolved || []).map((item) => (
+                  <div key={item.sectionId}>
+                    {item.classCode || item.courseName} · {TIME_SCHEDULE_REASONS[item.reason] || "Chưa xếp được giờ phù hợp"}
+                  </div>
+                ))}
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setTimeScheduleReport(null)}>Đóng kết quả</Button>
+            </div>
+          </Notice>
+        )}
+
         <SectionTable
           rows={shown}
           canEdit={canEdit}
@@ -557,6 +651,7 @@ export default function ManualEntryPage({
           // Bam "Giờ dạy" canh mot giang vien trong lop -> mo popup cua
           // chinh nguoi do (co muc khai gio co the day) tren popup Sua lop.
           onOpenTeacher={setTeacherPopupId}
+          onAutoScheduleResult={setTimeScheduleReport}
         />
       )}
       {(drawer?.type === "teacher" || (drawer?.type === "section" && teacherPopupId != null)) && (
@@ -580,13 +675,32 @@ export default function ManualEntryPage({
           <DialogHeader>
             <DialogTitle>Tự động phân công giảng viên?</DialogTitle>
             <DialogDescription>
-              Hệ thống tìm giảng viên cho {unassignedCount} lớp còn trống trong toàn bộ dữ liệu, giữ giờ cố định và phân công sẵn người cho lớp sẽ xếp giờ sau. {testerMode ? "Chế độ kiểm thử sử dụng cả giờ sinh tự động, ưu tiên cùng học phần rồi cùng CTĐT. Kết quả cần được rà soát chuyên môn trước khi sử dụng chính thức." : "Chỉ sử dụng giảng viên đã được duyệt cho lớp và có giờ rảnh đã xác nhận."}
+              Hệ thống tìm giảng viên cho {unassignedCount} lớp còn trống trong toàn bộ dữ liệu, giữ giờ cố định và phân công sẵn người cho lớp sẽ xếp giờ sau. Chỉ sử dụng giảng viên đã được duyệt cho lớp và có giờ rảnh đã xác nhận.
             </DialogDescription>
           </DialogHeader>
           {assignError && <Notice tone="red">{assignError}</Notice>}
           <DialogFooter>
             <Button variant="outline" type="button" disabled={assigning} onClick={() => setAssignOpen(false)}>Hủy</Button>
             <Button type="button" disabled={assigning} onClick={handleAssignAll}>{assigning ? "Đang phân công…" : "Xác nhận"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={scheduleOpen} onOpenChange={(open) => !scheduling && setScheduleOpen(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{testerMode ? "Tự động phân công & xếp giờ?" : "Tự động xếp giờ?"}</DialogTitle>
+            <DialogDescription>
+              {testerMode
+                ? `Chế độ kiểm thử sẽ xử lý một lượt trên toàn bộ dữ liệu: tự động phân công giảng viên cho ${unassignedCount} lớp còn trống (ưu tiên cùng học phần rồi cùng CTĐT) và tự động xếp bù giờ cho các lớp chưa có giờ (hiện có ${allUnscheduledIds.length} lớp chờ xếp), sử dụng cả giờ rảnh sinh tự động và giữ nguyên giờ đã cố định / đã chốt. Kết quả cần được rà soát chuyên môn trước khi sử dụng chính thức.`
+                : `Hệ thống sẽ tìm khung giờ trống không xung đột và lưu thẳng vào bảng cho ${visibleUnscheduledIds.length} lớp chưa có giờ đang hiển thị, giữ nguyên toàn bộ giờ đã cố định / đã chốt và chỉ sử dụng giờ rảnh đã xác nhận của giảng viên.`}
+            </DialogDescription>
+          </DialogHeader>
+          {scheduleError && <Notice tone="red">{scheduleError}</Notice>}
+          <DialogFooter>
+            <Button variant="outline" type="button" disabled={scheduling} onClick={() => setScheduleOpen(false)}>Hủy</Button>
+            <Button type="button" disabled={scheduling} onClick={handleAutoSchedule}>
+              {scheduling ? "Đang xếp lịch…" : "Xác nhận"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
