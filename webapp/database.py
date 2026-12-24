@@ -517,9 +517,33 @@ def get_engine(path=None):
 
     metadata.create_all(engine)
     versions.migrate(engine)
+    _migrate_schedule_locks(engine)
     engine.schedule_base = versions.current(engine)
     _ENGINES_BY_URL[url] = engine
     return engine
+
+
+def _migrate_schedule_locks(engine):
+    """v2 repairs the SQL mirror only. The authoritative timetable is unchanged."""
+    with engine.begin() as conn:
+        upgraded = conn.execute(versions.head.update().where(
+            versions.head.c.id == 1, versions.head.c.schemaVersion == 1
+        ).values(schemaVersion=2))
+        if not upgraded.rowcount:
+            return
+        data = conn.scalar(select(metadata_table.c.value).where(metadata_table.c.key == "raw_state"))
+        rows = schedules_table.c
+        for sid, section in ((data or {}).get("sections") or {}).items():
+            if not section.get("chot") or section.get("time_assumed"):
+                continue
+            # Do not infer a match from section number alone after imports.
+            schedule_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"schedule_{sid}"))
+            conn.execute(schedules_table.update().where(
+                rows.id == schedule_id, rows.is_locked.is_(False),
+                rows.day_of_week == section.get("day"),
+                rows.start_period == section.get("period_start"),
+                rows.end_period == section.get("period_end"),
+            ).values(is_locked=True))
 
 
 def get_db_info(path=None):
@@ -723,7 +747,7 @@ def save_data_to_db(data, extra=None, co_huu=None, path=None, *, metadata=None):
                     start_period=int(start),
                     end_period=int(end),
                     scheduling_phase="GUEST" if teachers.get(s.get("teacher_id"), {}).get("type") == "GUEST" else "RESIDENT",
-                    is_locked=bool(s.get("sectionChot", False)),
+                    is_locked=bool(s.get("chot")),
                 ))
 
         conn.execute(insert(metadata_table).values(key="extra", value=_clean_for_json(extra)))

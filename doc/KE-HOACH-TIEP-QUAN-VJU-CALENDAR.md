@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1, M2 và M3 hoàn tất cục bộ · M4 chưa bắt đầu
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1, M2 và M3 hoàn tất cục bộ · M4 đang chạy T10 trên bản sao cục bộ
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -318,3 +318,13 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - Chốt M3 · Nhánh `codex/vju-m3-plans` từ `c0069b1`. Các mốc `fc6b48a`, `e82cf19`, `0cfcd4e`, `5ded9ee`, `3f65ebc`, `d05bf9f`. Không đẩy GitHub.
 - Bản sạch `d05bf9f` qua 213/213 backend, 188/188 frontend và build. Vite còn cảnh báo gói JS 654,73 kB. Sau khi đổi test nâng cấp sang bảng system_metadata thật, nhóm phiên bản và cô lập qua 8/8 trên SQLite, nhóm phiên bản qua 2/2 trên MySQL tạm. Đã dừng MySQL tạm. Không chạy trên DB triển khai.
 - Giới hạn vận hành · Một instance, một worker. Bản cũ khác dataset chỉ để xem. Trong cùng dataset chỉ khôi phục giờ tương thích với GV, thời lượng và chốt hiện tại. Kiểm tra xung đột trên lưới ghép, không chặn vì lỗi chỉ nằm ngoài phạm vi. M4 còn diễn tập nâng cấp và quay lui trên bản sao DB đích.
+
+## Nhật ký M4 · 24/12/2026
+
+- T10 đang chạy trên nhánh `codex/vju-m4-acceptance`, bản Git sạch `01a54a1`. Cấu hình từ file mẫu, DB thử riêng. Backend 213/213 trong 107,90 giây. Build qua, JS 654,73 kB. Vitest mặc định chạy đồng thời với backend đạt 181/188, cả 7 ca lỗi đều quá 5 giây. Đang kiểm tra lại riêng.
+
+- E05/E08 · Hai test hồi quy đỏ trước sửa, 2/2 xanh sau sửa. Khởi tạo bằng tay nay đặt mốc trống trong cùng giao dịch. SQL lấy cờ khóa từ chot. Vitest mặc định chạy riêng vẫn có 11 timeout nên giới hạn bốn worker jsdom, không tăng timeout.
+- E09 · Đã sao lưu DB SQLite hiện có bằng chế độ đọc, thử phục hồi bản sao ở DB riêng. Phát hiện bản cũ có 250 chốt trong raw_state nhưng cột schedules.is_locked toàn 0. Đang kiểm tra nâng cấp trên bản sao, chưa cho phép triển khai thật.
+
+- E01–E08 đã qua với hồ sơ Edge biệt lập trên SQLite và MySQL 8.0.44 tạm. E06 chặn cả kết quả giải và lần áp dụng cũ sau khi B đổi giờ. E05 cố ý gây lỗi ghi, khởi động tiến trình mới kiểm tra mốc. Vitest 188/188 với bốn worker và build qua.
+- E09 · Schema v2 chỉ bổ sung cờ chốt thiếu khi ID và giờ cùng khớp. Test nâng cấp đỏ trước sửa, sau sửa 3/3 ca hồi quy qua. Trên bản sao SQLite chỉ 250 cờ thay đổi, 9 bảng cũ giữ nguyên các trường khác và thêm hai bảng phiên bản. Phục hồi bản v2 19,45 ms, bản cũ 28,31 ms, đối chiếu đủ dữ liệu. Không sửa DB gốc.

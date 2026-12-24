@@ -16,6 +16,7 @@ from flask import Blueprint, request
 from api.common import can_du_lieu, loi, tra_du_lieu
 from domain.chot import khoa_vi_da_chot
 from domain.hoc_chung import thanh_vien
+from domain.hoan_tac import dat_moc
 from domain.luoi import dong_bo_ket_qua
 from domain.pinning import ghim_theo_gio_form
 from domain.sections import empty_manual_data
@@ -36,7 +37,8 @@ def api_manual_init():
     STATE["data"] = data
     STATE["extra"] = extra
     reset_ket_qua()
-    save_snapshot()
+    checkpoint = dat_moc("lúc khởi tạo bộ dữ liệu", persist=False)
+    save_snapshot(metadata={"moc_hoan_tac": checkpoint})
     return tra_du_lieu(data)
 
 

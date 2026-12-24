@@ -89,6 +89,8 @@ export function createViteConfig(configPath = CONFIG_PATH) {
     // rieng) de khong bi lech alias "@" voi Vite luc build/dev.
     test: {
       environment: 'jsdom',
+      // Bound parallel jsdom instances without relaxing the test timeout.
+      maxWorkers: 4,
       setupFiles: ['../test/setup.js'],
       globals: true,
       // File test da gom ve <repo>/test/ (nam ngoai root cua Vite) nen phai
