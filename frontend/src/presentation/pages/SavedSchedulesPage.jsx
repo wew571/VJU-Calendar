@@ -100,7 +100,7 @@ export default function SavedSchedulesPage({ role, onSubmitted }) {
   const mine = plan && plan.ownerId === history.userId;
   const editable = plan && !plan.stale && plan.status === "draft" && !busy;
 
-  const assigned = plan && !mine && plan.sharedWith === history.userId && !plan.stale;
+  const assigned = plan && !mine && plan.sharedWith === history.userId && (!plan.stale || plan.canMerge);
   async function perform(action) {
     if (action === "publish" && !window.confirm("Công bố " + plan.name + "? Người xem sẽ thấy toàn bộ lịch chính thức sau khi áp dụng.")) return;
     if (action === "apply" && !window.confirm("Áp dụng " + plan.name + " vào lịch chính thức?")) return;
@@ -171,7 +171,8 @@ export default function SavedSchedulesPage({ role, onSubmitted }) {
         {assigned && permissions.canPublishPlan && plan.status === "approved" &&
           <button className={button} disabled={busy || !details} onClick={() => perform("publish")}>Công bố</button>}
         {plan.appliedAt && <p>Đã áp dụng bởi tài khoản #{plan.appliedBy} · {new Date(plan.appliedAt).toLocaleString("vi-VN")}</p>}
-        {plan.stale && <p>Nền đã đổi. Không thể áp dụng trực tiếp bản này.</p>}
+        {plan.canMerge && <p>CTĐT khác đã công bố. Hệ thống sẽ kiểm tra lại xung đột trước khi ghép vào lịch hiện tại.</p>}
+        {plan.stale && !plan.canMerge && <p>Nền đã đổi. Không thể áp dụng trực tiếp bản này.</p>}
         <div className="flex flex-wrap items-center gap-2">
           <label>So sánh với <select className={control} value={compare} onChange={e => setCompare(e.target.value)}>
             <option value="">Không so sánh</option>

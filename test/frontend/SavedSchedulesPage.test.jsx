@@ -40,3 +40,13 @@ it("requires a reason for return, separates approval from publication", async ()
   expect(await screen.findByRole("button", { name: "Công bố" })).toBeTruthy();
   expect(changePlan).toHaveBeenCalledWith(pending, "approve", {});
 });
+
+it("offers revalidation only for independently published changes", async () => {
+  listPlans.mockResolvedValueOnce({ userId: 1, assistants: [], plans: [
+    { planId: "Z", ownerId: 2, sharedWith: 1, status: "approved", name: "Z", version: 3,
+      stale: true, canMerge: true },
+  ] });
+  render(<SavedSchedulesPage role="assistant" />);
+  expect(await screen.findByText(/kiểm tra lại xung đột/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Công bố" })).toBeEnabled();
+});

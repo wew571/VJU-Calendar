@@ -169,6 +169,11 @@ def save_selected(data):
         g.apply_ids = sids_thuoc(data, scope)
         if (g.get("review_only") or g.get("publishing")) and not g.apply_ids:
             return loi("Không có buổi riêng của chương trình để công bố.", 409)
+        if g.get("publishing") or g.get("review_only"):
+            from state import OFFICIAL
+            # Draft metadata outside the program can predate another publication.
+            STATE["overrides"] = {sid: ov for sid, ov in OFFICIAL["overrides"].items() if sid not in g.apply_ids} | {
+                sid: ov for sid, ov in STATE["overrides"].items() if sid in g.apply_ids}
         options = g.applying["payload"]["options"]
         if options.get("testerMode") or options.get("importedRepairTestMode"):
             return loi("Phương án kiểm thử chỉ được xem.", 409)

@@ -371,7 +371,7 @@ Bắt đầu ngày 24/12/2026 từ `9037423` trên nhánh `codex/vju-m6-stabilit
 | [x] | T14 · Kiểm tra phương án | P1 | 1–2 | Chặn phương án dở dang khi áp dụng, gửi, duyệt và công bố |
 | [x] | T15 · Đồng bộ lịch và file | P2 | 1 | Chuyển về lấy đúng lịch mới nhất, xuất từ đúng phiên bản |
 | [x] | T16 · Kéo thả | P2 | 0,5 | Phải áp dụng hoặc hủy thay đổi trước khi chuyển về |
-| [ ] | T17 · Nhiều CTĐT | P2 | 2–4 | Hai phương án độc lập công bố nối tiếp được, xung đột vẫn bị chặn |
+| [x] | T17 · Nhiều CTĐT | P2 | 2–4 | Hai phương án độc lập công bố nối tiếp được, xung đột vẫn bị chặn |
 | [ ] | T18 · Nghiệm thu | P1 | 1–2 | Chạy hồi quy, build, trình duyệt, kiểm tra phục hồi và phạm vi commit |
 
 ### Các bước và ca kiểm tra
@@ -389,3 +389,4 @@ Bắt đầu ngày 24/12/2026 từ `9037423` trên nhánh `codex/vju-m6-stabilit
 - T14 · Ca xếp 1/2 buổi từng cho áp dụng HTTP 200, nay chặn 409 và giữ nháp. 18/18 ca kiểm tra phạm vi, so sánh, duyệt và áp dụng qua. Kiểm tra theo buổi thuộc trách nhiệm thực tế, CTĐT chỉ có thỉnh giảng đã xếp đủ vẫn gửi được. Lớp liên CTĐT giữ nguyên theo T11.
 - T15 · Hai test frontend và test xuất từ tab cũ thất bại trước sửa. 7/7 frontend, 7/7 backend liên quan đã qua. Về lịch chính thức chỉ bỏ chọn nháp sau khi tải thành công. File tải qua giao diện gửi phiên bản nền hoặc mã bản công bố, lệch thì trả 409. Hồi quy backend sau T14 qua 226/226.
 - T16 · Nút về lịch vẫn bật khi kéo trên nháp trước sửa. Đã chặn nút và đổi phạm vi trong lúc chờ, 10/10 ca ScheduleMove, ScheduleToolbar và OfficialRefresh qua.
+- T17 · Trước sửa 3/5 ca backend và 1/3 ca giao diện lỗi. Sau sửa 12/12 backend và 3/3 frontend qua. Nhật ký schedule_publications cùng giao dịch lưu mã chương trình và phiên bản. Chỉ cho duyệt hoặc công bố tiếp khi mọi phiên bản xen giữa đều đến từ CTĐT khác. Chạy lại kiểm tra toàn lịch theo phạm vi, chặn trùng GV, cùng CTĐT, ghi tay, thiếu lịch sử và gửi lặp. Không tự ghép nháp cũ.

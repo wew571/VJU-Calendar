@@ -25,6 +25,34 @@ events = Table("schedule_plan_events", schema,
                Column("createdAt", String(40), nullable=False))
 
 
+publications = Table("schedule_publications", schema,
+                     Column("datasetId", String(32), primary_key=True),
+                     Column("revision", Integer, primary_key=True),
+                     Column("planId", String(32), nullable=False),
+                     Column("program", String(255), nullable=False))
+
+
+def record_publication(conn, head_version, plan):
+    program, = plan["scope"]["programs"]
+    conn.execute(publications.insert().values(**head_version, planId=plan["planId"], program=program))
+
+
+def independent_publications(conn, plan, base):
+    """Any gap means a manual edit, a non-publication write or unknown history."""
+    scope = plan["scope"] or {}
+    programs = scope.get("programs", [])
+    if (plan["datasetId"] != base["datasetId"] or not scope.get("programOnly")
+            or len(programs) != 1 or plan["status"] not in ("submitted", "approved")):
+        return False
+    start, end = plan["baseRevision"], base["revision"]
+    if start >= end:
+        return False
+    rows = conn.scalars(select(publications.c.program).where(
+        publications.c.datasetId == base["datasetId"],
+        publications.c.revision > start, publications.c.revision <= end)).all()
+    return len(rows) == end - start and all(p.lower() != programs[0].lower() for p in rows)
+
+
 class Stale(RuntimeError):
     pass
 

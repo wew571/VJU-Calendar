@@ -3,7 +3,7 @@ from flask import Blueprint, g, jsonify, request
 from sqlalchemy import select
 
 from api.common import loi
-from api.plan_context import allowed, plan_operation, summary
+from api.plan_context import allowed, check_review_base, plan_operation, summary
 from api.schedule import save_selected
 from database import get_engine, get_active_user, list_users
 from domain import schedule_versions as versions
@@ -19,7 +19,7 @@ def history():
     query = select(*(c for c in table.c if c.name != "payload")).where(
         (table.c.ownerId == uid) | (table.c.sharedWith == uid)).order_by(table.c.createdAt.desc())
     with get_engine().connect() as conn:
-        rows = [summary(row) for row in conn.execute(query).mappings() if allowed(row)]
+        rows = [summary(row, conn) for row in conn.execute(query).mappings() if allowed(row)]
     assistants = [{"id": u["id"], "username": u["username"]} for u in list_users()
                   if u["role"] == "assistant" and u["is_active"] and u["id"] != uid]
     return jsonify(plans=rows, assistants=assistants, userId=uid, datasetId=g.schedule_base["datasetId"])
@@ -127,8 +127,8 @@ def _review(plan_id, action):
                 return loi("Cần lý do trả lại từ 1 đến 500 ký tự.")
             reason = reason.strip()
     expected = "draft" if action == "submit" else "submitted"
-    if (request.headers.get("X-Plan-Version") != str(plan["version"]) or plan["status"] != expected
-            or summary(plan)["stale"]):
+    check_review_base(plan)
+    if request.headers.get("X-Plan-Version") != str(plan["version"]) or plan["status"] != expected:
         raise versions.Stale()
     if action != "return":
         if not _active_director(plan):

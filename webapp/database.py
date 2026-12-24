@@ -580,6 +580,7 @@ def _advance_schedule(engine, conn):
                            request.get_json().get("mode") == "replace"))
     new = versions.advance(conn, base, replace)
     if active and g.get("publishing"):
+        versions.record_publication(conn, new, g.applying)
         versions.transition(conn, g.applying, "publish", g.current_user["id"], g.applying["sharedWith"])
     elif active and g.get("applying"):
         versions.change(conn, g.applying, status="applied", appliedBy=g.current_user["id"],

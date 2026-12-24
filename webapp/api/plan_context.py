@@ -14,10 +14,26 @@ state_lock = RLock()
 running = 0
 
 
-def summary(plan):
-    return {k: v for k, v in plan.items() if k != "payload"} | {
-        "stale": (plan["datasetId"], plan["baseRevision"]) != (
-            g.schedule_base["datasetId"], g.schedule_base["revision"])}
+def summary(plan, conn=None):
+    base = g.schedule_base
+    stale = (plan["datasetId"], plan["baseRevision"]) != (base["datasetId"], base["revision"])
+    merge = False
+    if stale and plan["status"] in ("submitted", "approved"):
+        if conn is None:
+            with get_engine().connect() as db:
+                merge = versions.independent_publications(db, plan, base)
+        else:
+            merge = versions.independent_publications(conn, plan, base)
+    return {k: v for k, v in plan.items() if k != "payload"} | {"stale": stale, "canMerge": merge}
+
+
+def check_review_base(plan):
+    info = summary(plan)
+    if info["stale"] and not info["canMerge"]:
+        raise versions.Stale()
+    if "review_revision" in g and not (info["canMerge"] and
+            plan["baseRevision"] <= g.review_revision < g.schedule_base["revision"]):
+        raise versions.Stale()
 
 
 def allowed(plan):
@@ -106,11 +122,12 @@ def plan_operation(mode):
                 if mode == "publish":
                     if plan.get("sharedWith") != user["id"] or plan["ownerId"] == user["id"]:
                         return loi("Chỉ trợ lý được chỉ định được công bố.", 403)
+                    check_review_base(plan)
                     g.publishing = True
                 elif user["id"] != plan["ownerId"] and mode != "export":
                     return loi("Chỉ chủ phương án được sửa.", 403)
                 expected = "approved" if mode == "publish" else "draft"
-                if (summary(plan)["stale"] or plan["status"] != expected or
+                if ((mode != "publish" and summary(plan)["stale"]) or plan["status"] != expected or
                         request.headers.get("X-Plan-Version") != str(plan["version"])):
                     raise versions.Stale()
             if mode == "resident" and (not plan or plan["payload"]["options"].get("phase") != "guest"):

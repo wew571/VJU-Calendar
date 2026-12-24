@@ -104,6 +104,13 @@ def bind_version():
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         for header, key in (("X-Dataset-Id", "datasetId"), ("X-Revision", "revision")):
             if header in request.headers and request.headers[header] != str(g.schedule_base[key]):
+                # Only these actions revalidate a versioned plan against intervening publications.
+                if key == "revision" and request.endpoint in {"plans.approve", "plans.publish", "plans.send_back"}:
+                    try:
+                        g.review_revision = int(request.headers[header])
+                    except ValueError:
+                        raise versions.Stale()
+                    continue
                 raise versions.Stale()
 
 
