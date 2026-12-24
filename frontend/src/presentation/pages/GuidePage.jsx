@@ -132,7 +132,7 @@ const SCREENS = [
     desc: '2 tab con, dùng để tra cứu / đối chiếu.',
     items: [
       '"Nhật ký thao tác" — lịch sử hành động trong phiên',
-      '"Bản đã lưu" — các thời khoá biểu đã "Lưu" trước đó',
+      '"Bản đã lưu" đang phát triển. Hiện chỉ có một mốc hoàn tác dùng chung.',
     ],
   },
 ];
@@ -170,7 +170,7 @@ const GLOSSARY = [
   {
     term: 'Nhập 2 bước',
     tone: 'emerald',
-    def: 'Quy trình nhập Excel tách rời bước đọc/xem trước (không ghi gì) và bước xác nhận nạp (xóa dữ liệu cũ, ghi dữ liệu mới, không hoàn tác).',
+    def: 'Quy trình nhập Excel tách rời bước đọc/xem trước (không ghi gì) và bước xác nhận nạp. Gộp thêm giữ dữ liệu hiện có. Thay thế xóa bộ cũ và không thể hoàn tác.',
   },
   {
     term: 'Hiển thị mã lớp',
@@ -218,17 +218,17 @@ const CHECKLIST_GROUPS = [
     items: [
       'Tab "Chưa xếp được" chỉ liệt kê buổi đã có giờ nhưng trùng/hết phòng, không lẫn lớp đang chờ giờ.',
       'Xuất file cho ra đúng khuôn FATE, mở lại được bằng Excel.',
-      '"Lưu thời khoá biểu" ghi đúng kết quả đang xếp vào dữ liệu học phần, xem lại được ở "Bản đã lưu".',
+      '"Lưu thời khoá biểu" ghi đúng kết quả đang xếp vào dữ liệu học phần, cập nhật mốc hoàn tác dùng chung.',
     ],
   },
 ];
 
 const LIMITATIONS = [
-  'Tài khoản đăng nhập lưu trong SQLite; cần tạo và vô hiệu hóa bằng CLI, chưa có giao diện quản trị tài khoản.',
-  'Cơ sở dữ liệu SQLite chỉ lưu tài khoản; dữ liệu lịch vẫn lưu trong snapshot JSON và bộ nhớ Flask.',
+  'Trợ lý khoa quản lý tài khoản ở mục Quản trị và cấu hình.',
+  'Dữ liệu đã lưu dùng SQLite hoặc MySQL. Bản sao JSON là tùy chọn.',
   'Nhiều tài khoản dùng chung dữ liệu lịch; chưa có khóa giao dịch cho các chỉnh sửa đồng thời.',
   'Đồng giảng khi nhập Excel: chỉ tự động lấy người đầu tiên làm giảng viên chính; đồng giảng còn lại phải bổ sung bằng tay.',
-  'Nhập Excel chỉ ghi đè, chưa hỗ trợ gộp thêm vào dữ liệu học phần đang có sẵn.',
+  'Lượt xem trước Excel hết hạn sau 15 phút hoặc khi dữ liệu thay đổi. Khi đó hãy chọn lại file.',
 ];
 
 const FAQ = [
@@ -238,7 +238,7 @@ const FAQ = [
   },
   {
     q: 'Thay đổi kéo-thả đã được lưu chưa?',
-    a: 'Vị trí đang kéo-thả là bản nháp chưa lưu vào dữ liệu chính thức. Sau khi xác nhận vị trí, bấm "Lưu thời khoá biểu" để lưu; mốc hoàn tác được cập nhật theo lần lưu, dùng "Hủy thay đổi" để quay lại mốc đó.',
+    a: 'Vị trí đang kéo-thả là bản nháp chưa lưu vào dữ liệu chính thức. Sau khi áp dụng vị trí vào bản nháp dùng chung, Trợ lý khoa bấm "Lưu thời khoá biểu" để ghi chính thức; mốc hoàn tác được cập nhật theo lần lưu, dùng "Hủy thay đổi" để quay lại mốc đó.',
   },
   {
     q: 'Xuất Excel có phải bản sao lưu để khôi phục máy chủ không?',
@@ -419,7 +419,7 @@ export default function GuidePage() {
                 <Notice tone="amber" icon={AlertTriangle} className="mt-3">
                   Dữ liệu lịch được lưu tự động vào CSDL (SQLite/MySQL) và hỗ trợ snapshot JSON để khôi phục
                   khi khởi động lại backend. Nhập Excel hỗ trợ cả hai chế độ: Gộp thêm vào dữ liệu đang có (Merge) hoặc Xóa dữ liệu cũ nạp mới (Replace).
-                  Kết quả giải mới chưa lưu được dựng lại từ lịch chính thức; hãy bấm "Lưu thời khoá biểu" trước khi dừng.
+                  Khi khởi động lại, hệ thống dựng lưới từ dữ liệu đã lưu. Để giữ kết quả mới, hãy bấm "Lưu thời khoá biểu" trước khi dừng.
                 </Notice>
               </Card>
             </>

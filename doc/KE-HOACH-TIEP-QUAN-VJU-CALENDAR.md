@@ -14,7 +14,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T01 | Tái lập bản đang chạy, sao lưu và phục hồi thử | — | 1 | M1 |
 | [x] | T02 | Lưu lịch, nhập file và hoàn tác an toàn khi DB lỗi | T01 | 2–3 | M1 |
 | [x] | T03 | Tách lượt nhập Excel và danh sách giảng viên | T02 | 1–2 | M1 |
-| [ ] | T04 | Đồng bộ kéo thả, lưu, xuất và thông báo lỗi | T03 | 1 | M1 |
+| [x] | T04 | Đồng bộ kéo thả, lưu, xuất và thông báo lỗi | T03 | 1 | M1 |
 | [ ] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
 | [ ] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
 | [ ] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
@@ -123,10 +123,10 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 **Nơi sửa** `frontend/src/presentation/pages/SchedulePage.jsx`, `frontend/src/presentation/schedule/ScheduleToolbar.jsx`, `SaveMoveDialog.jsx`, `MoveReasonDialog.jsx`, `frontend/src/context/AppDataContext.jsx`, `webapp/api/schedule.py`, `frontend/src/presentation/pages/GuidePage.jsx`.
 
-- [ ] Mở rộng `test/frontend/ScheduleToolbar.test.jsx` và tạo `test/frontend/ScheduleMove.test.jsx`. Kéo một buổi rồi bấm lưu, xuất, hoàn tác, đổi trang trước khi xác nhận.
-- [ ] Truyền `pendingMove` vào thanh thao tác. Chặn lưu/xuất/hoàn tác cho đến khi áp dụng hoặc hủy. Sau khi áp dụng ghi rõ “Đã cập nhật bản nháp” và thao tác cần làm để ghi chính thức.
-- [ ] Phân biệt lỗi 409 cần lý do với lớp đã khóa, bản nháp của người khác hoặc dữ liệu cũ. Chỉ mở hộp nhập lý do khi API trả xung đột có thể giải trình.
-- [ ] Ghi rõ phạm vi đang xem, đang xếp và sẽ lưu. Hiển thị đúng quyền GĐCT. Bỏ lời hứa có lịch sử phiên bản trong hướng dẫn đến khi T09 hoàn tất.
+- [x] Mở rộng `test/frontend/ScheduleToolbar.test.jsx` và tạo `test/frontend/ScheduleMove.test.jsx`. Kéo một buổi rồi bấm lưu, xuất, hoàn tác, đổi trang trước khi xác nhận.
+- [x] Truyền `pendingMove` vào thanh thao tác. Chặn lưu/xuất/hoàn tác cho đến khi áp dụng hoặc hủy. Sau khi áp dụng ghi rõ “Đã cập nhật bản nháp” và thao tác cần làm để ghi chính thức.
+- [x] Phân biệt lỗi 409 cần lý do với lớp đã khóa, bản nháp của người khác hoặc dữ liệu cũ. Chỉ mở hộp nhập lý do khi API trả xung đột có thể giải trình.
+- [x] Ghi rõ phạm vi đang xem, đang xếp và sẽ lưu. Hiển thị đúng quyền GĐCT. Bỏ lời hứa có lịch sử phiên bản trong hướng dẫn đến khi T09 hoàn tất.
 
 **Đạt khi** không xuất nhầm vị trí cũ, không mất thao tác khi request thất bại và không yêu cầu nhập lý do cho một lớp bị khóa. Chạy `npm --prefix frontend test -- ScheduleToolbar ScheduleMove`.
 
@@ -256,3 +256,4 @@ Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa ch�
 | 24/12/2026 | T01 | d6fcf44 | Bản sạch 176 backend, 171/174 frontend rồi 33/33 ở hai file timeout khi chạy lại với 2 worker. Bản cục bộ 176 + 178 qua. Cả hai build được, cảnh báo chunk >500 kB | Chỉ xác minh local. Dockerfile dùng gunicorn 1 worker, 4 luồng. Chưa đối chiếu máy chủ triển khai | T02 |
 | 24/12/2026 | T02 | Sau 6593fc6 | 8 ca mới thất bại trước sửa. Sau sửa 185/185 backend qua, gồm 9 ca ghi lỗi, thử lại, nạp lại mốc, danh sách GV và JSON | Dùng bản sao phục hồi RAM dưới khóa một tiến trình để giữ các tham chiếu hiện có. Dữ liệu và mốc ghi trong cùng giao dịch SQL. Chưa thử MySQL | T03 |
 | 24/12/2026 | T03 | Sau 469ed2c | Thiếu importId tái hiện ở API và UI. Sau sửa 14/14 backend liên quan và 19/19 frontend qua, hai tài khoản, hai lượt cùng chủ, sai loại, hết hạn, thử lại, tải lỗi và gộp | Lưu tối đa 12 lượt trong RAM, hạn 15 phút. Thay đổi dữ liệu hoặc restart yêu cầu xem trước lại. Triển khai UI và API cùng đợt | T04 |
+| 24/12/2026 | T04 | Sau 987a2cd | 4 ca UI mới thất bại trước sửa, 12/12 test tập trung qua sau sửa. Kiểm tra khóa thao tác, rời lịch, bản nháp và hai loại 409 | Kiểm tra React bằng jsdom. Tách riêng các đoạn sửa trước M1 ở SchedulePage.jsx | Rà soát và kiểm thử toàn M1 |

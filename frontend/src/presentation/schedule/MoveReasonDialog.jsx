@@ -41,7 +41,7 @@ export default function MoveReasonDialog({ pending, onConfirm, onCancel }) {
           </DialogTitle>
           <DialogDescription>
             Vẫn có thể đặt vào đây, nhưng cần ghi lý do để giáo vụ khác biết đây
-            là quyết định có chủ ý — không phải lỗi hệ thống.
+            là quyết định có chủ ý. Vị trí sẽ được áp dụng vào bản nháp dùng chung.
           </DialogDescription>
         </DialogHeader>
 

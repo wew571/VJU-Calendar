@@ -24,7 +24,7 @@ export default function SaveMoveDialog({ pending, fromLabel, toLabel, onConfirm,
         <DialogHeader>
           <DialogTitle>Xác nhận cập nhật thời khoá biểu</DialogTitle>
           <DialogDescription>
-            Thay đổi sẽ được ghi vào lịch và hiện với mọi người đang xem.
+            Vị trí mới sẽ hiện trên bản nháp dùng chung. Trợ lý khoa cần bấm “Lưu thời khoá biểu” để ghi chính thức.
           </DialogDescription>
         </DialogHeader>
 

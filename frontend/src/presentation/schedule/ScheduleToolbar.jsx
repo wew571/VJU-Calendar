@@ -169,9 +169,10 @@ export default function ScheduleToolbar({ f, set, view, mode, phamVi, lockedProg
 export function ScheduleActions({
   data, view, canEdit, loading, guestResult, residentResult,
   mode, onModeChange, fullscreen, onFullscreenChange, onSaveSchedule, onHoanTac,
-  onXuatLuoi, canSaveSchedule = canEdit, replacementPending = false, saveBlocked = false,
+  pendingMove, onXuatLuoi, canSaveSchedule = canEdit, replacementPending = false, saveBlocked = false,
 }) {
   const moc = data.hoanTac;
+  const busy = loading || Boolean(pendingMove);
 
   return (
     <div className="glass-panel flex w-full min-w-0 items-center rounded-xl border p-2 lg:ml-auto lg:w-fit lg:max-w-full">
@@ -179,10 +180,12 @@ export function ScheduleActions({
         {canSaveSchedule && (guestResult || residentResult) && (
           <Button
             size="sm"
-            disabled={loading || saveBlocked}
+            disabled={busy || saveBlocked}
             onClick={() => {
               if (window.confirm(
-                replacementPending ? "Lưu giờ học và các thay đổi giảng viên trong đề xuất xử lý xung đột vào Dữ liệu học phần?" : "Ghi đè Thứ, Tiết bắt đầu/kết thúc và Trạng thái của TOÀN BỘ lớp đang xếp vào Dữ liệu học phần?",
+                residentResult?.automaticSchedule?.pending
+                  ? "Ghi giờ học và giảng viên của các lớp được phép thay đổi trong phạm vi đã xếp?"
+                  : replacementPending ? "Ghi lịch cho TOÀN BỘ lớp đang xếp và xác nhận các thay đổi giảng viên?" : "Ghi đè Thứ, Tiết bắt đầu/kết thúc và Trạng thái của TOÀN BỘ lớp đang xếp vào Dữ liệu học phần?",
               )) {
                 onSaveSchedule();
               }
@@ -199,7 +202,7 @@ export function ScheduleActions({
         <Button
           variant="outline"
           size="sm"
-          disabled={loading || replacementPending || view.lessons.length === 0}
+          disabled={busy || replacementPending || view.lessons.length === 0}
           onClick={onXuatLuoi}
           title={view.lessons.length
             ? `Xuất ${view.lessons.length} buổi đang hiện ra .xlsx, đúng bố cục lưới này`
@@ -216,7 +219,7 @@ export function ScheduleActions({
           <Button
             variant="outline"
             size="sm"
-            disabled={loading || !moc}
+            disabled={busy || !moc}
             onClick={() => {
               if (!moc) return;
               if (window.confirm(

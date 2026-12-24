@@ -59,6 +59,14 @@ describe("ScheduleToolbar", () => {
 });
 
 describe("ScheduleActions", () => {
+  it("chặn lưu, xuất và hoàn tác khi vị trí chưa được xác nhận", () => {
+    render(<ScheduleActions data={{ hoanTac: { nhan: "mốc" } }} view={view} canEdit
+      pendingMove={{ sectionId: 1 }} guestResult={{}} mode="grid" />);
+    for (const name of ["Lưu thời khoá biểu", "Xuất lưới", "Huỷ thay đổi"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+  });
+
   it("giữ thao tác xem cho viewer và ẩn thao tác chỉnh sửa", () => {
     render(
       <ScheduleActions

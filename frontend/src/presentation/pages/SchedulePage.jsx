@@ -3,6 +3,7 @@ import { CalendarClock, LayoutGrid, Map as MapIcon, Sheet, TriangleAlert, X } fr
 import { useAppData } from "../../context/AppDataContext";
 import { buildProblemInbox, filterProblemInbox } from "../../adapters/problemInbox";
 import { buildScheduleView, scopeLabel, DEFAULT_FILTER } from "../../adapters/scheduleView";
+import { moTa as describeScope } from "../../adapters/phamVi";
 import { buildSteps } from "../../adapters/buocGiai";
 import { STATUS_COLORS, buildLegend } from "../../adapters/colorGrouping";
 import LessonGridBoard from "../timetable/LessonGridBoard";
@@ -75,7 +76,7 @@ export function phamViGdct({ role, assignedProgram, programExists, xemToanTruong
   return { programCuaGdct, fixedProgram, canEdit };
 }
 
-export default function SchedulePage({ role, assignedProgram, filter, onFilterChange }) {
+export default function SchedulePage({ role, assignedProgram, filter, onFilterChange, onPendingMoveChange }) {
   const {
     data, guestResult, residentResult, loading, error, solveGuest, solveResident, solveAutomatic,
     phamVi, setPhamVi,
@@ -92,6 +93,21 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   // banner roi xac nhan trong SaveMoveDialog thi moi thuc su goi doMoveLesson().
   // { sectionId, lesson, fromSlot, toSlot }
   const [pendingMove, setPendingMove] = useState(null);
+  const [appliedMove, setAppliedMove] = useState(false);
+  useEffect(() => {
+    onPendingMoveChange?.(Boolean(pendingMove));
+    if (!pendingMove) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      onPendingMoveChange?.(false);
+    };
+  }, [pendingMove, onPendingMoveChange]);
+
   const [saveConfirmOpen, setSaveConfirmOpen] = useState(false);
   // Khi tha vao o dang trung GV/het phong, backend tra 409 kem chi tiet xung
   // dot - luu lai de mo hop thoai xin ly do (xem handleConfirmSave/handleConfirmReason).
@@ -126,7 +142,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const { programCuaGdct, fixedProgram, canEdit } = phamViGdct({
     role, assignedProgram, programExists, xemToanTruong,
   });
-  const canAdjust = canEdit && !previewPending;
+  const canAdjust = canEdit && !previewPending && !loading;
   const scheduleScope = fixedProgram
     ? { programs: [fixedProgram], cohorts: [] }
     : phamVi;
@@ -364,8 +380,9 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     try {
       await doMoveLesson(pendingMove.sectionId, pendingMove.toSlot);
       setPendingMove(null);
+      setAppliedMove(true);
     } catch (err) {
-      if (err.status === 409) {
+      if (err.status === 409 && err.body?.conflict && !err.body.locked) {
         setMoveDialog({ sectionId: pendingMove.sectionId, slot: pendingMove.toSlot, conflict: err.body?.conflict });
       }
     }
@@ -378,6 +395,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       await doMoveLesson(moveDialog.sectionId, moveDialog.slot, reason);
       setMoveDialog(null);
       setPendingMove(null);
+      setAppliedMove(true);
     } catch {
       // doMoveLesson da tu ghi Nhat ky + error state - dong hop thoai, banner
       // pendingMove giu nguyen de nguoi dung bam Luu thu lai.
@@ -415,10 +433,10 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // KHONG bi trung GV/het phong (xem unplacedAnalysis.js), nen thuong di
       // thang, 409 (hiem, vd 2 giao vu bam gan nhau) se hien qua thong bao loi
       // ngay trong tab.
-      onPlace={canAdjust ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
+      onPlace={canAdjust && !pendingMove ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
       // "Danh dau hoc chung": chi Tro ly khoa (manage_data) moi duoc tao/xoa
       // nhom hoc chung o backend - khong hien cho GDCT de tranh 403.
-      onHocChung={canManageData && !previewPending ? (sectionIds) => doHocChung(sectionIds) : undefined}
+      onHocChung={canManageData && !previewPending && !pendingMove ? (sectionIds) => doHocChung(sectionIds) : undefined}
     />
   );
 
@@ -443,6 +461,13 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
             <span className="text-muted-foreground text-sm tabular-nums">
               {displayLessons.length}/{view.totalLessons} buổi
             </span>
+            {canEdit && (
+              <span className="text-muted-foreground text-xs">
+                Xếp cho {describeScope(scheduleScope)} · {canManageData
+                  ? automatic?.pending ? "Lưu trong phạm vi đã xếp" : "Lưu toàn bộ lịch đang xếp"
+                  : "Trợ lý khoa lưu lịch chính thức"}
+              </span>
+            )}
             {/* Bam vao badge = bat/tat bo loc "Chi buoi co van de" - duong tat
                 nhanh nhat tu "co 51 buoi can chu y" toi luoi chi con dung 51
                 thanh do, thay vi phai mo "Bo loc them" de tim o tick. */}
@@ -533,6 +558,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           data={data}
           view={view}
           canEdit={canEdit}
+          pendingMove={pendingMove}
           canSaveSchedule={canManageData}
           loading={loading}
           guestResult={guestResult}
@@ -541,8 +567,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           onModeChange={setMode}
           fullscreen={fullscreen}
           onFullscreenChange={setFullscreen}
-          onSaveSchedule={doSaveSchedule}
-          onHoanTac={doHoanTac}
+          onSaveSchedule={() => doSaveSchedule().then(() => setAppliedMove(false)).catch(() => {})}
+          onHoanTac={() => doHoanTac().then(() => setAppliedMove(false)).catch(() => {})}
           onXuatLuoi={handleXuatLuoi}
           replacementPending={previewPending}
           saveBlocked={Boolean(automatic?.pending && !automatic.canSave)}
@@ -663,7 +689,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
             {automatic.splitGroups.length > 0 && <div>{automatic.splitGroups.length} nhóm học chung có giờ đã chốt khác nhau.</div>}
             <div className="flex flex-wrap items-center gap-2">
               <span>{automatic.testerMode ? "Chế độ kiểm thử có dùng giờ rảnh tự khai. Kết quả chỉ để xem."
-                : automatic.canSave ? "Đã xếp đủ lớp trong phạm vi. Có thể lưu thời khóa biểu."
+                : automatic.canSave ? (canManageData ? "Đã xếp đủ lớp trong phạm vi. Có thể lưu thời khóa biểu." : "Đã xếp đủ lớp. Liên hệ Trợ lý khoa để lưu lịch chính thức.")
                   : "Bản xem trước. Hủy đề xuất để bổ sung dữ liệu hoặc xử lý giờ đã chốt đang trùng."}</span>
               {canEdit && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => discardTeacherReplacement().catch(() => {})}>Hủy đề xuất</Button>}
             </div>
@@ -687,7 +713,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                   {teacherRepair.changes.map((item) => <div key={item.sectionId}>{item.courseName}: {item.fromTeacherName} → {item.toTeacherName} · {item.fromSlot == null ? "Chưa xếp → " : item.fromSlot !== item.toSlot ? `${slotRangeLabel(item.fromSlot, item.duration, view.slotsPerDay)} → ` : "Giữ giờ "}{slotRangeLabel(item.toSlot, item.duration, view.slotsPerDay)}{item.importedRepair ? " · sửa lịch nhập Excel" : item.restoredImported ? " · khôi phục giờ đã có" : ""}</div>)}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span>Lưu thời khóa biểu để xác nhận thay đổi. Hủy đề xuất nếu muốn tiếp tục chỉnh sửa.</span>
+                  <span>{canManageData ? "Lưu thời khóa biểu để xác nhận thay đổi." : "Liên hệ Trợ lý khoa để lưu lịch chính thức."} Hủy đề xuất nếu muốn tiếp tục chỉnh sửa.</span>
                   {canEdit && <button type="button" disabled={loading} className="rounded border px-2 py-1" onClick={() => discardTeacherReplacement?.().catch(() => {})}>Hủy đề xuất</button>}
                 </div>
               </>
@@ -702,7 +728,15 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         </Notice>
       )}
 
+      {appliedMove && !pendingMove && !previewPending && (
+        <Notice tone="slate">
+          Đã cập nhật bản nháp dùng chung. {canManageData
+            ? "Bấm “Lưu thời khoá biểu” để ghi chính thức."
+            : "Liên hệ Trợ lý khoa để lưu lịch chính thức."}
+        </Notice>
+      )}
       <PendingMoveBanner
+        loading={loading}
         pending={pendingMove}
         fromLabel={fromLabel}
         toLabel={toLabel}
@@ -779,8 +813,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 // dau. Keo tiep gio se THAY THE pendingMove cu (chua luu gi nen
                 // khong mat du lieu) thay vi bi khoa.
                 onMoveLesson={canAdjust ? handleDropLesson : undefined}
-                onClearOverride={canAdjust ? doClearOverride : undefined}
-                onTachHocChung={canManageData && !previewPending ? doBoHocChung : undefined}
+                onClearOverride={canAdjust && !pendingMove ? doClearOverride : undefined}
+                onTachHocChung={canManageData && !previewPending && !pendingMove ? doBoHocChung : undefined}
               />
               )}
             </>

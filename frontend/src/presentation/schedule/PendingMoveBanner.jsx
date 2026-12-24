@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 //
 // Dung tone ho phach (khong phai do): day la trang thai "dang cho", khong phai
 // loi - do la mau thuong hieu va da danh cho canh bao that.
-export default function PendingMoveBanner({ pending, fromLabel, toLabel, onSave, onCancel }) {
+export default function PendingMoveBanner({ pending, fromLabel, toLabel, onSave, onCancel, loading }) {
   if (!pending) return null;
 
   return (
@@ -22,17 +22,17 @@ export default function PendingMoveBanner({ pending, fromLabel, toLabel, onSave,
           {toLabel}
         </span>
         <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-700">
-          chưa lưu
+          Chưa áp dụng · Áp dụng hoặc hủy để lưu, xuất hay hoàn tác
         </span>
       </span>
 
       <div className="flex shrink-0 items-center gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel}>
+        <Button variant="outline" size="sm" disabled={loading} onClick={onCancel}>
           Hủy
         </Button>
-        <Button size="sm" onClick={onSave}>
+        <Button size="sm" disabled={loading} onClick={onSave}>
           <Save className="size-4" />
-          Lưu
+          Áp dụng
         </Button>
       </div>
     </div>

@@ -47,6 +47,7 @@ function AppShell({ user, onLogout }) {
   const [activePage, setActivePage] = useState(initial.page || "data");
   const [sub, setSub] = useState(initial.sub);
   const [filter, setFilter] = useState(initial.filter);
+  const [hasPendingMove, setHasPendingMove] = useState(false);
   const [manualViewState, setManualViewState] = useState();
   const [manualFocusRequest, setManualFocusRequest] = useState(null);
 
@@ -65,8 +66,11 @@ function AppShell({ user, onLogout }) {
 
   // Sidebar cap 2 truyen ca (page, sub). Bam vao NHOM (sub = null) thi rot ve
   // muc con dau tien - nhom khong co man rieng, no chi la cai vo.
+  const canLeave = () => !hasPendingMove ||
+    window.confirm("Vị trí kéo thả chưa áp dụng sẽ bị bỏ. Bạn có muốn rời lịch?");
   const goto = (pageKey, subKey) => {
     const page = clampPageForRole(pageKey, role);
+    if (page !== safePage && !canLeave()) return;
     setActivePage(page);
     setSub(clampSubForRole(page, subKey ?? firstSubKey(page), role));
   };
@@ -89,12 +93,13 @@ function AppShell({ user, onLogout }) {
       bleed={BLEED_PAGES.has(safePage)}
       fullHeight={FULL_HEIGHT_PAGES.has(safePage)}
       onNavigate={goto}
-      onChangeRole={onLogout}
+      onChangeRole={() => { if (canLeave()) onLogout(); }}
       footer={<Footer />}
     >
       <ActivePageComponent
         role={role}
         currentUser={user}
+        onPendingMoveChange={setHasPendingMove}
         teacherId={user.teacherId}
         sub={safeSub}
         assignedProgram={program}

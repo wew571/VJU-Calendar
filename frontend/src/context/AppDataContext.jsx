@@ -194,13 +194,13 @@ export function AppDataProvider({ children }) {
       setGuestResult(res.guestResult);
       setResidentResult(res.residentResult);
       log(
-        `Đã sửa tay buổi #${sectionId} sang ${res.day != null ? `Ngày ${res.day + 1} tiết ${res.period + 1}` : "giờ khác"}` +
+        `Đã cập nhật bản nháp cho buổi #${sectionId} sang ${res.day != null ? `Ngày ${res.day + 1} tiết ${res.period + 1}` : "giờ khác"}` +
           (reason ? ` — lý do: ${reason}` : ""),
         "success",
       );
       return res;
     } catch (err) {
-      if (err.status !== 409) {
+      if (err.status !== 409 || !err.body?.conflict || err.body?.locked || reason) {
         setError(err.message);
         log(`Sửa tay thất bại: ${err.message}`, "error");
       }
