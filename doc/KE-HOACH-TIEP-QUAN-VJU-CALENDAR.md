@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 đang triển khai kiểm chứng cuối
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1, M2 và M3 hoàn tất cục bộ · M4 chưa bắt đầu
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -314,3 +314,7 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - T09 · Đã thay trang tạm, có danh sách, xem chi tiết, so sánh, tạo bản sao, chia sẻ đích danh và áp dụng kèm người ghi. Qua 40 test backend liên quan và 2 test giao diện mới. Sau T08, bộ đầy đủ qua 208 backend và 191 frontend trong workspace. Đang kiểm tra bản dựng sạch và dữ liệu FATE.
 
 - Kiểm chứng T09 · Bổ sung khôi phục giờ tương thích khi nền đã đổi trong cùng dataset. Không ghép ID qua lần thay file. Sửa phản hồi GET đến muộn chọn nhầm bản sau khi tạo bản sao và giữ phạm vi khi kéo thả lần đầu. Edge trên FATE 290 buổi đã qua F5, mở bản sao, so sánh 0 chênh lệch. Payload SQLite 487.068 byte mỗi bản trong lần đo, chưa đặt ngưỡng tự xóa. MySQL tạm qua giải, khởi động lại, áp dụng, từ chối lần hai, khởi động lại và đọc nhật ký.
+
+- Chốt M3 · Nhánh `codex/vju-m3-plans` từ `c0069b1`. Các mốc `fc6b48a`, `e82cf19`, `0cfcd4e`, `5ded9ee`, `3f65ebc`, `d05bf9f`. Không đẩy GitHub.
+- Bản sạch `d05bf9f` qua 213/213 backend, 188/188 frontend và build. Vite còn cảnh báo gói JS 654,73 kB. Sau khi đổi test nâng cấp sang bảng system_metadata thật, nhóm phiên bản và cô lập qua 8/8 trên SQLite, nhóm phiên bản qua 2/2 trên MySQL tạm. Đã dừng MySQL tạm. Không chạy trên DB triển khai.
+- Giới hạn vận hành · Một instance, một worker. Bản cũ khác dataset chỉ để xem. Trong cùng dataset chỉ khôi phục giờ tương thích với GV, thời lượng và chốt hiện tại. Kiểm tra xung đột trên lưới ghép, không chặn vì lỗi chỉ nằm ngoài phạm vi. M4 còn diễn tập nâng cấp và quay lui trên bản sao DB đích.

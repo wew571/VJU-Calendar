@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""STATE toan cuc + cac hang so dung chung khap backend.
+"""Lịch chính thức và bản sao theo ngữ cảnh của từng thao tác xếp lịch.
 
 Module NEN cua ca goi: khong import gi tu webapp ca, nen moi module khac deu
 import duoc tu day ma khong sinh vong tron.

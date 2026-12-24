@@ -1,8 +1,11 @@
 from contextlib import nullcontext
 from copy import deepcopy
+from pathlib import Path
 import pytest
 
+from database import create_user
 from state import STATE, isolated_state
+from test_automatic_schedule import automatic_api
 
 
 def test_solver_copy_never_leaks():
@@ -16,9 +19,6 @@ def test_solver_copy_never_leaks():
                 if fail:
                     raise ValueError
         assert STATE == before
-
-from test_automatic_schedule import automatic_api
-from database import create_user
 
 
 def second(client, role="assistant", program=None):
@@ -111,6 +111,6 @@ with engine.begin() as conn:
     advance(conn, base)
 """
         subprocess.run([sys.executable, "-c", script, client.application.config["DATABASE_PATH"]],
-                       cwd=str(__import__("pathlib").Path(database.__file__).parent), check=True)
+                       cwd=str(Path(database.__file__).parent), check=True)
         assert engine.schedule_base == cached
     assert client.post("/api/manual/init").json["code"] == "STALE_REVISION"

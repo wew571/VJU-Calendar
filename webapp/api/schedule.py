@@ -37,8 +37,7 @@ def api_move_lesson(data):
     Ngay sau khi luu, PATCH ngay ket qua dang cache (STATE['guestResult'] hoac
     ['residentResult']) de luoi hien vi tri moi TUC THI, khong phai cho giai lai
     moi thay doi tren man hinh.
-    Chi Giao vu/DPV duoc goi (dong 3) - canEdit da chan o frontend; backend demo
-    dung 1 STATE chung cho ca phien, khong co dang nhap nen khong check lai role."""
+    Authz kiểm tra vai trò, plan_operation kiểm tra chủ và phạm vi trước khi sửa."""
     body = request.get_json(force=True)
     try:
         section_id = int(body["sectionId"])
