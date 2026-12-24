@@ -5,10 +5,18 @@ import secrets
 
 from flask import Blueprint, jsonify, request, session
 
-from database import authenticate_user, get_active_user
+from database import authenticate_user, get_active_user, get_engine
+from state import STATE
 from domain.roles import ROLE_LABELS
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
+
+
+def current_teacher_id(teacher_id, dataset):
+    if teacher_id is None or dataset != get_engine().schedule_base["datasetId"]:
+        return None
+    teacher = (STATE.get("data") or {}).get("teachers", {}).get(teacher_id)
+    return teacher_id if teacher and teacher["type"] == "RESIDENT" else None
 
 
 def _user_payload(account):
@@ -19,7 +27,7 @@ def _user_payload(account):
         "role": account["role"],
         "roleLabel": ROLE_LABELS[account["role"]],
         "program": account["program"],
-        "teacherId": account["teacherId"],
+        "teacherId": current_teacher_id(account["teacherId"], account.get("teacherDataset")),
     }
 
 

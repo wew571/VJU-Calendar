@@ -92,7 +92,7 @@ export default function UserManagementPage({ currentUser }) {
         role,
         // ĐPCT: CTĐT tuy chon (rong = quan ly toan bo GV thinh giang dung chung).
         program: role === "gdct" || role === "dpct" ? program.trim() || null : null,
-        teacherId: role === "resident" ? Number(teacherId) : null,
+        teacherId: role === "resident" && teacherId !== "" ? Number(teacherId) : null,
       };
       const res = await createUserAccount(payload);
       setUsers((prev) => [...prev, res.user].sort((a, b) => a.username.localeCompare(b.username)));
@@ -116,7 +116,7 @@ export default function UserManagementPage({ currentUser }) {
       email: u.email || "",
       role: u.role,
       program: u.program || "",
-      teacherId: u.teacherId ? String(u.teacherId) : "",
+      teacherId: u.teacherId != null ? String(u.teacherId) : "",
       password: "",
     });
     setError("");
@@ -134,7 +134,7 @@ export default function UserManagementPage({ currentUser }) {
         role: editDraft.role,
         program:
           editDraft.role === "gdct" || editDraft.role === "dpct" ? editDraft.program.trim() || null : null,
-        teacherId: editDraft.role === "resident" ? Number(editDraft.teacherId) : null,
+        teacherId: editDraft.role === "resident" && editDraft.teacherId !== "" ? Number(editDraft.teacherId) : null,
       };
       if (editDraft.password) {
         payload.password = editDraft.password;
@@ -264,7 +264,6 @@ export default function UserManagementPage({ currentUser }) {
             {role === "resident" && (
               <FormRow label="Mã giảng viên cơ hữu" required>
                 {(id) =>
-                  residentTeachers.length > 0 ? (
                     <NativeSelect
                       id={id}
                       required
@@ -278,17 +277,6 @@ export default function UserManagementPage({ currentUser }) {
                         </option>
                       ))}
                     </NativeSelect>
-                  ) : (
-                    <Input
-                      id={id}
-                      type="number"
-                      min={1}
-                      required
-                      placeholder="Nhập ID giảng viên (> 0)"
-                      value={teacherId}
-                      onChange={(e) => setTeacherId(e.target.value)}
-                    />
-                  )
                 }
               </FormRow>
             )}
@@ -377,16 +365,11 @@ export default function UserManagementPage({ currentUser }) {
                               />
                             )}
                             {editDraft.role === "resident" && (
-                              <Input
-                                className="h-8 text-xs"
-                                type="number"
-                                min={1}
-                                placeholder="ID giảng viên"
-                                value={editDraft.teacherId}
-                                onChange={(e) =>
-                                  setEditDraft((d) => ({ ...d, teacherId: e.target.value }))
-                                }
-                              />
+                              <NativeSelect aria-label="Giảng viên cơ hữu" value={editDraft.teacherId}
+                                onChange={(e) => setEditDraft((d) => ({ ...d, teacherId: e.target.value }))}>
+                                <option value="">Chọn lại giảng viên</option>
+                                {residentTeachers.map(t => <option key={t.id} value={t.id}>#{t.id} · {t.name}</option>)}
+                              </NativeSelect>
                             )}
                             <Input
                               className="h-8 text-xs"
@@ -400,8 +383,10 @@ export default function UserManagementPage({ currentUser }) {
                           </div>
                         ) : u.program ? (
                           `CTĐT: ${u.program}`
-                        ) : u.teacherId ? (
+                        ) : u.teacherId != null ? (
                           `GV #${u.teacherId}`
+                        ) : u.role === "resident" ? (
+                          "Cần liên kết lại"
                         ) : (
                           "—"
                         )}

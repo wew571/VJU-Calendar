@@ -36,7 +36,9 @@ def mark(case, *details):
 
 class Profile:
     def __init__(self, browser, url, login, role, **fields):
-        from database import create_user
+        from database import create_user, get_engine
+        if role == "resident":
+            fields["teacher_dataset"] = get_engine().schedule_base["datasetId"]
         create_user(login, PASSWORD, role, **fields)
         self.url = url
         self.page = browser.new_context().new_page()

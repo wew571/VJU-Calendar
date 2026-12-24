@@ -99,6 +99,7 @@ def _users_table_sql(table_name, roles):
                 role TEXT NOT NULL CHECK (role IN ({roles})),
                 program TEXT,
                 teacher_id INTEGER,
+                teacher_dataset TEXT,
                 is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 CHECK (
@@ -107,18 +108,18 @@ def _users_table_sql(table_name, roles):
                     OR (role NOT IN ('gdct', 'dpct') AND program IS NULL)
                 ),
                 CHECK (
-                    (role = 'resident' AND teacher_id IS NOT NULL AND teacher_id > 0)
+                    (role = 'resident' AND teacher_id IS NOT NULL AND teacher_id >= 0)
                     OR (role != 'resident' AND teacher_id IS NULL)
                 )
             )
         """
 
 
-def _migrate_users_allow_dpct_program(connection, roles):
+def _migrate_user_bindings(connection, roles):
     row = connection.execute(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
     ).fetchone()
-    if row is None or _USERS_DPCT_PROGRAM_MARK in (row["sql"] or ""):
+    if row is None or (_USERS_DPCT_PROGRAM_MARK in row["sql"] and "teacher_dataset" in row["sql"]):
         return
     cols = [r["name"] for r in connection.execute("PRAGMA table_info(users)").fetchall()]
     if "email" not in cols:
@@ -134,7 +135,8 @@ def _migrate_users_allow_dpct_program(connection, roles):
 def initialize_database(path=None):
     roles = ", ".join(f"'{role}'" for role in ROLE_CAPABILITIES)
     with _connection(path) as connection:
-        _migrate_users_allow_dpct_program(connection, roles)
+        connection.execute("BEGIN IMMEDIATE")
+        _migrate_user_bindings(connection, roles)
         connection.execute(_users_table_sql("users", roles))
         existing_cols = {
             row["name"]
@@ -162,7 +164,7 @@ def _validate_role_scope(role, program, teacher_id):
         if teacher_id is not None:
             raise ValueError("Tài khoản ĐPCT không dùng mã giảng viên.")
     elif role == "resident":
-        if isinstance(teacher_id, bool) or not isinstance(teacher_id, int) or teacher_id <= 0:
+        if isinstance(teacher_id, bool) or not isinstance(teacher_id, int) or teacher_id < 0:
             raise ValueError("Tài khoản giảng viên cơ hữu phải được gán mã giảng viên hợp lệ.")
         if program is not None:
             raise ValueError("Tài khoản giảng viên cơ hữu không dùng chương trình đào tạo.")
@@ -179,14 +181,14 @@ def _validate_account(username, password, role, program, teacher_id, email=None)
     _normalize_vju_email(email, username=username)
 
 
-def create_user(username, password, role, program=None, teacher_id=None, path=None, email=None):
+def create_user(username, password, role, program=None, teacher_id=None, path=None, email=None, *, teacher_dataset=None):
     _validate_account(username, password, role, program, teacher_id, email=email)
     normalized_email = _normalize_vju_email(email, username=username)
     with _connection(path) as connection:
         cursor = connection.execute(
             """
-            INSERT INTO users (username, email, password_hash, role, program, teacher_id)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO users (username, email, password_hash, role, program, teacher_id, teacher_dataset)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 username.strip(),
@@ -194,7 +196,7 @@ def create_user(username, password, role, program=None, teacher_id=None, path=No
                 generate_password_hash(password),
                 role,
                 program.strip() if isinstance(program, str) else None,
-                teacher_id,
+                teacher_id, teacher_dataset,
             ),
         )
         return cursor.lastrowid
@@ -211,6 +213,7 @@ def _account_payload(row):
         "role": row["role"],
         "program": row["program"],
         "teacherId": row["teacher_id"],
+        **({"teacherDataset": row["teacher_dataset"]} if row["role"] == "resident" else {}),
         "isActive": bool(row["is_active"]),
     }
 
@@ -222,7 +225,7 @@ def authenticate_user(username, password, path=None):
     with _connection(path) as connection:
         row = connection.execute(
             """
-            SELECT id, username, email, password_hash, role, program, teacher_id, is_active
+            SELECT id, username, email, password_hash, role, program, teacher_id, teacher_dataset, is_active
             FROM users
             WHERE username = ? COLLATE NOCASE
                OR (email IS NOT NULL AND email = ? COLLATE NOCASE)
@@ -240,7 +243,7 @@ def get_active_user(user_id, path=None):
     with _connection(path) as connection:
         row = connection.execute(
             """
-            SELECT id, username, email, role, program, teacher_id, is_active
+            SELECT id, username, email, role, program, teacher_id, teacher_dataset, is_active
             FROM users WHERE id = ? AND is_active = 1
             """,
             (user_id,),
@@ -252,7 +255,7 @@ def get_user_by_id(user_id, path=None):
     with _connection(path) as connection:
         row = connection.execute(
             """
-            SELECT id, username, email, role, program, teacher_id, is_active, created_at
+            SELECT id, username, email, role, program, teacher_id, teacher_dataset, is_active, created_at
             FROM users WHERE id = ?
             """,
             (user_id,),
@@ -264,7 +267,7 @@ def list_users(path=None):
     with _connection(path) as connection:
         rows = connection.execute(
             """
-            SELECT id, username, email, role, program, teacher_id, is_active, created_at
+            SELECT id, username, email, role, program, teacher_id, teacher_dataset, is_active, created_at
             FROM users ORDER BY username COLLATE NOCASE
             """
         ).fetchall()
@@ -286,6 +289,7 @@ def update_user(
     role=_UNSET,
     program=_UNSET,
     teacher_id=_UNSET,
+    teacher_dataset=None,
     email=_UNSET,
     is_active=_UNSET,
     password=None,
@@ -351,6 +355,9 @@ def update_user(
                 """,
                 (next_role, next_program, next_teacher_id, next_email, next_active, user_id),
             )
+        if teacher_id is not _UNSET or next_role != "resident":
+            connection.execute("UPDATE users SET teacher_dataset = ? WHERE id = ?",
+                               (teacher_dataset if next_role == "resident" else None, user_id))
     return get_user_by_id(user_id, path=path)
 
 

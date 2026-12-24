@@ -6,6 +6,7 @@ import sqlite3
 from flask import Blueprint, g, jsonify, request
 
 from database import create_user, get_user_by_id, list_users, update_user
+from api.auth import current_teacher_id
 from domain.roles import ROLE_LABELS
 
 bp = Blueprint("users_api", __name__, url_prefix="/api/users")
@@ -19,7 +20,7 @@ def _serialize_user(row):
         "role": row["role"],
         "roleLabel": ROLE_LABELS.get(row["role"], row["role"]),
         "program": row["program"],
-        "teacherId": row["teacher_id"],
+        "teacherId": current_teacher_id(row["teacher_id"], row["teacher_dataset"]),
         "isActive": bool(row["is_active"]),
         "createdAt": row.get("created_at"),
     }
@@ -28,12 +29,15 @@ def _serialize_user(row):
 def _parse_teacher_id(raw):
     if raw is None or raw == "":
         return None
-    if isinstance(raw, bool):
+    if isinstance(raw, bool) or not isinstance(raw, (int, str)):
         raise ValueError("Mã giảng viên không hợp lệ.")
     try:
-        return int(raw)
+        value = int(raw)
     except (TypeError, ValueError) as exc:
-        raise ValueError("Mã giảng viên phải là số nguyên dương.") from exc
+        raise ValueError("Mã giảng viên phải là số nguyên.") from exc
+    if current_teacher_id(value, g.schedule_base["datasetId"]) is None:
+        raise ValueError("Chọn giảng viên cơ hữu thuộc bộ dữ liệu hiện tại.")
+    return value
 
 
 @bp.get("")
@@ -66,6 +70,7 @@ def api_create_user():
             role,
             program=program,
             teacher_id=teacher_id,
+            teacher_dataset=g.schedule_base["datasetId"] if teacher_id is not None else None,
             email=email,
         )
     except ValueError as exc:
@@ -106,6 +111,7 @@ def api_update_user(user_id):
     try:
         if "teacherId" in body:
             kwargs["teacher_id"] = _parse_teacher_id(body.get("teacherId"))
+            kwargs["teacher_dataset"] = g.schedule_base["datasetId"]
         updated = update_user(user_id, **kwargs)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
