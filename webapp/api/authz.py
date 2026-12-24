@@ -15,6 +15,7 @@ PUBLIC_ENDPOINTS = frozenset({"auth.login", "auth.current_session"})
 _ENDPOINT_CAPABILITIES = {
     "solve.api_solve_guest": "schedule",
     "solve.api_solve_resident": "schedule",
+    "solve.api_solve_automatic": "schedule",
     "solve.api_discard_replacement": "schedule",
     "schedule.api_move_lesson": "schedule",
     "schedule.api_clear_override": "schedule",
@@ -123,7 +124,7 @@ def _program_scope_error(user, endpoint):
     if not program:
         return _error("Tài khoản GĐCT chưa được gán chương trình đào tạo.", 403)
 
-    if endpoint in ("solve.api_solve_guest", "solve.api_solve_resident"):
+    if endpoint in ("solve.api_solve_guest", "solve.api_solve_resident", "solve.api_solve_automatic"):
         from flask import g
 
         body = request.get_json(silent=True)

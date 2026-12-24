@@ -77,7 +77,7 @@ export function phamViGdct({ role, assignedProgram, programExists, xemToanTruong
 
 export default function SchedulePage({ role, assignedProgram, filter, onFilterChange }) {
   const {
-    data, guestResult, residentResult, loading, error, solveGuest, solveResident,
+    data, guestResult, residentResult, loading, error, solveGuest, solveResident, solveAutomatic,
     phamVi, setPhamVi,
     doMoveLesson, doClearOverride, doSaveSchedule, doHocChung, doBoHocChung, doHoanTac,
     gd2HetHieuLuc, discardTeacherReplacement,
@@ -114,6 +114,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const [strictResidentMerge, setStrictResidentMerge] = useState(false);
   const importedRepairTestMode = useTesterMode();
   const teacherRepair = residentResult?.teacherRepair;
+  const automatic = residentResult?.automaticSchedule;
+  const previewPending = Boolean(teacherRepair?.pending || automatic?.pending);
   const safeMerge = residentResult?.strictResidentMerge;
   const boLocXemTruocKhiXep = useRef(null);
   const programExists = (data?.classes ?? []).some((section) =>
@@ -124,7 +126,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const { programCuaGdct, fixedProgram, canEdit } = phamViGdct({
     role, assignedProgram, programExists, xemToanTruong,
   });
-  const canAdjust = canEdit && !teacherRepair?.pending;
+  const canAdjust = canEdit && !previewPending;
   const scheduleScope = fixedProgram
     ? { programs: [fixedProgram], cohorts: [] }
     : phamVi;
@@ -416,7 +418,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       onPlace={canAdjust ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
       // "Danh dau hoc chung": chi Tro ly khoa (manage_data) moi duoc tao/xoa
       // nhom hoc chung o backend - khong hien cho GDCT de tranh 403.
-      onHocChung={canManageData && !teacherRepair?.pending ? (sectionIds) => doHocChung(sectionIds) : undefined}
+      onHocChung={canManageData && !previewPending ? (sectionIds) => doHocChung(sectionIds) : undefined}
     />
   );
 
@@ -542,7 +544,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           onSaveSchedule={doSaveSchedule}
           onHoanTac={doHoanTac}
           onXuatLuoi={handleXuatLuoi}
-          replacementPending={Boolean(teacherRepair?.pending)}
+          replacementPending={previewPending}
+          saveBlocked={Boolean(automatic?.pending && !automatic.canSave)}
         />
       </div>
 
@@ -583,29 +586,28 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       {/* "Xep cho ai" doc TRUOC "bam gi" trong popup; bo loc tren toolbar chi
           quyet dinh lich dang xem, khong thay doi pham vi solver. */}
       {!fullscreen && canEdit && (
-        <section>
+        <section className="flex flex-wrap items-start gap-2">
           <button
             type="button"
-            onClick={openSetup}
-            aria-haspopup="dialog"
+            disabled={loading || Boolean(pendingMove)}
+            onClick={() => solveAutomatic(scheduleScope, importedRepairTestMode).catch(() => {})}
             className={cn(
-              "glass-panel flex w-full items-center gap-3 rounded-xl border border-red-500/60 bg-red-500/10 px-3.5 py-2.5 text-left shadow-[0_0_0_1px_rgba(239,68,68,.15),0_4px_16px_-4px_rgba(239,68,68,.35)] backdrop-blur-md transition-colors hover:border-red-500 hover:bg-red-500/20 dark:bg-red-500/15 dark:hover:bg-red-500/25",
+              "glass-panel flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-red-500/60 bg-red-500/10 px-3.5 py-2.5 text-left transition-colors hover:bg-red-500/20 disabled:opacity-60",
             )}
           >
             <CalendarClock className="size-5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-red-700 dark:text-red-300">Xếp lịch</span>
+              <span className="block text-sm font-semibold text-red-700 dark:text-red-300">Xếp lịch tự động</span>
               <span className="text-muted-foreground block text-xs">
-                {completedSteps}/{steps.length} bước hoàn tất · Mở quy trình xếp lịch
+                Xếp cả thỉnh giảng và cơ hữu · Ưu tiên giờ Excel
               </span>
             </span>
-            {setupWarning && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
-                <TriangleAlert className="size-3.5" aria-hidden="true" />
-                Cần chú ý
-              </span>
-            )}
           </button>
+          <Button type="button" variant="outline" aria-haspopup="dialog" onClick={openSetup} disabled={loading || Boolean(pendingMove) || Boolean(automatic?.pending)}
+            title={`${completedSteps}/${steps.length} bước hoàn tất`}>
+            {setupWarning && <TriangleAlert className="size-3.5 text-amber-700" aria-hidden="true" />}
+            Xếp từng bước
+          </Button>
         </section>
       )}
 
@@ -630,6 +632,44 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         strictResidentMerge={strictResidentMerge}
         onStrictResidentMergeChange={setStrictResidentMerge}
       />
+
+      {automatic && (
+        <Notice tone={automatic.canSave ? "slate" : "amber"}>
+          <div className="space-y-2">
+            <strong>Xếp lịch tự động · {automatic.placed}/{automatic.total} lớp có giờ ({automatic.beforePlaced} trước khi xếp)</strong>
+            <div>Giữ {automatic.excelKept}/{automatic.excelTotal} giờ Excel · {automatic.moved} lớp đổi giờ · {automatic.replaced} lớp đổi giảng viên</div>
+            <div>Xung đột trước → sau: giảng viên {automatic.beforeConflicts.teachers} → {automatic.conflicts.teachers} · sinh viên {automatic.beforeConflicts.students} → {automatic.conflicts.students} · tiết vượt số phòng {automatic.beforeConflicts.rooms} → {automatic.conflicts.rooms} · giảng viên khác cơ sở trong ngày {automatic.beforeConflicts.campuses} → {automatic.conflicts.campuses}</div>
+            {Object.values(automatic.outsideConflicts).some(Boolean) && (
+              <div>Lịch ngoài phạm vi còn {automatic.outsideConflicts.students} cặp trùng sinh viên, {automatic.outsideConflicts.teachers} cặp trùng giảng viên, {automatic.outsideConflicts.rooms} tiết vượt số phòng và {automatic.outsideConflicts.campuses} ngày dạy khác cơ sở.</div>
+            )}
+            {automatic.waiting.length > 0 && (
+              <details>
+                <summary className="cursor-pointer">{automatic.waiting.length} lớp chờ xếp</summary>
+                <ul className="max-h-48 list-disc overflow-auto pl-5">
+                  {automatic.waiting.map((item) => <li key={item.sectionId}>
+                    {item.classCode || item.courseName || `#${item.sectionId}`} · {{
+                      MISSING_TEACHER: "Chưa phân công giảng viên",
+                      NO_CONFIRMED_WINDOW: "Thiếu giờ rảnh đã khai để xếp",
+                      NO_VALID_WINDOW: "Giờ rảnh không đủ cho buổi học",
+                      SHARED_SESSION: "Nhóm học chung cần một giờ phù hợp cho cả nhóm",
+                      INVALID_MANUAL_TIME: "Giờ đã chốt tay bị thiếu hoặc sai",
+                      CONSTRAINTS: "Chưa tìm được chỗ trong lịch khả thi",
+                    }[item.reason]}
+                  </li>)}
+                </ul>
+              </details>
+            )}
+            {automatic.unassigned.length > 0 && <div>{automatic.unassigned.length} lớp đã có giờ nhưng thiếu giảng viên.</div>}
+            {automatic.splitGroups.length > 0 && <div>{automatic.splitGroups.length} nhóm học chung có giờ đã chốt khác nhau.</div>}
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{automatic.testerMode ? "Chế độ kiểm thử có dùng giờ rảnh tự khai. Kết quả chỉ để xem."
+                : automatic.canSave ? "Đã xếp đủ lớp trong phạm vi. Có thể lưu thời khóa biểu."
+                  : "Bản xem trước. Hủy đề xuất để bổ sung dữ liệu hoặc xử lý giờ đã chốt đang trùng."}</span>
+              {canEdit && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => discardTeacherReplacement().catch(() => {})}>Hủy đề xuất</Button>}
+            </div>
+          </div>
+        </Notice>
+      )}
 
       {safeMerge && <Notice tone={safeMerge.waitingCount ? "amber" : "slate"}>
         <strong>Ghép thêm {safeMerge.addedCount} lớp cơ hữu · Giữ {safeMerge.keptResidentCount} lớp có giờ · {safeMerge.waitingCount} lớp chờ xếp</strong>
@@ -740,7 +780,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 // khong mat du lieu) thay vi bi khoa.
                 onMoveLesson={canAdjust ? handleDropLesson : undefined}
                 onClearOverride={canAdjust ? doClearOverride : undefined}
-                onTachHocChung={canManageData && !teacherRepair?.pending ? doBoHocChung : undefined}
+                onTachHocChung={canManageData && !previewPending ? doBoHocChung : undefined}
               />
               )}
             </>

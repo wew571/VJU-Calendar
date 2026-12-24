@@ -231,7 +231,8 @@ def chot_lop_du_gio_tu_file(data, nguon=None):
     now = datetime.datetime.now().isoformat(timespec="seconds")
     dem = 0
     for s in data["sections"].values():
-        if s.get("chot") or s.get("time_assumed") or s.get("original_slot") is None:
+        if (s.get("chot") or s.get("time_assumed") or s.get("original_slot") is None
+                or s.get("time_source") == "auto"):
             continue
         s["chot"] = {
             "at": now, "by": "Nhập từ Excel",
@@ -265,9 +266,12 @@ def attach_override_metadata(data, result, teacher_type):
     dong 1."""
     if not result:
         return result
+    draft = STATE.get("teacher_replacement_draft") or {}
+    flexible = draft["mutable"] if draft.get("kind") == "automatic" else ()
     overrides = {
         sid: ov for sid, ov in STATE["overrides"].items()
         if data["sections"].get(sid, {}).get("teacher_type") == teacher_type
+        and sid not in flexible
     }
     # LUON gan lai (ke ca rong {}) - neu overrides rong ma return som o day, key
     # result["overrides"] cu se con SOT LAI gia tri cua lan goi truoc (vi du sau

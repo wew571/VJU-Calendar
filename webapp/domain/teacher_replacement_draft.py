@@ -17,6 +17,8 @@ def discard_replacement():
     draft = STATE.get("teacher_replacement_draft")
     if draft:
         STATE["guestResult"], STATE["residentResult"] = draft["baseline"]
+        if "scopeBefore" in draft:
+            STATE["pham_vi"] = draft["scopeBefore"]
         STATE["teacher_replacement_draft"] = None
 
 

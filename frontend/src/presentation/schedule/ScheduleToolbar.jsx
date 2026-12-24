@@ -169,7 +169,7 @@ export default function ScheduleToolbar({ f, set, view, mode, phamVi, lockedProg
 export function ScheduleActions({
   data, view, canEdit, loading, guestResult, residentResult,
   mode, onModeChange, fullscreen, onFullscreenChange, onSaveSchedule, onHoanTac,
-  onXuatLuoi, canSaveSchedule = canEdit, replacementPending = false,
+  onXuatLuoi, canSaveSchedule = canEdit, replacementPending = false, saveBlocked = false,
 }) {
   const moc = data.hoanTac;
 
@@ -179,7 +179,7 @@ export function ScheduleActions({
         {canSaveSchedule && (guestResult || residentResult) && (
           <Button
             size="sm"
-            disabled={loading}
+            disabled={loading || saveBlocked}
             onClick={() => {
               if (window.confirm(
                 replacementPending ? "Lưu giờ học và các thay đổi giảng viên trong đề xuất xử lý xung đột vào Dữ liệu học phần?" : "Ghi đè Thứ, Tiết bắt đầu/kết thúc và Trạng thái của TOÀN BỘ lớp đang xếp vào Dữ liệu học phần?",

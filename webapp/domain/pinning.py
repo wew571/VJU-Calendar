@@ -155,6 +155,7 @@ def ghim_gio_da_chot(data):
             else "Giờ đã chốt trong file")}
         for sid, s in data["sections"].items()
         if not s.get("time_assumed") and s.get("original_slot") is not None
+        and (s.get("time_source") != "auto" or s.get("chot"))
     }
 
 

@@ -25,7 +25,9 @@ from flask import Blueprint, current_app, g, jsonify, request
 from api.common import can_du_lieu, loi
 from domain import nhom_sinh_vien as nsv
 from domain import pham_vi as pv
-from domain.luoi import (attach_ca_hai, attach_override_metadata, dong_bo_ket_qua,
+from domain.automatic_schedule import plan_automatic_schedule
+from domain.imported_conflict_repair import is_import_lock
+from domain.luoi import (_goi_ket_qua, attach_ca_hai, attach_override_metadata, buoi_tren_luoi, dong_bo_ket_qua,
                          gan_buoi_don_vi_khac)
 from domain.pinning import (ghim_tay_o_giai_doan_2, solve_guest_with_overrides,
                             tam_bo_ghim)
@@ -238,6 +240,8 @@ def api_solve_resident(data):
     strict = body.get("strictResidentMerge", False) if isinstance(body, dict) else None
     if not all(isinstance(value, bool) for value in (enabled, repair_imported, imported_test_mode, strict)):
         return loi("Các tùy chọn tự động xử lý phải là true hoặc false.")
+    if (STATE.get("teacher_replacement_draft") or {}).get("kind") == "automatic":
+        return loi("Hãy lưu hoặc hủy đề xuất xếp lịch tự động trước khi xếp từng bước.", 409)
     if STATE["guestResult"] is None or STATE["guestResult"].get("initial"):
         return loi("Cần chạy Giai đoạn 1 (thỉnh giảng) trước.")
 
@@ -303,10 +307,62 @@ def api_solve_resident(data):
     return jsonify(result)
 
 
+@bp.post("/api/solve-automatic")
+@can_du_lieu
+def api_solve_automatic(data):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("testerMode", False), bool):
+        return loi("Nội dung yêu cầu không hợp lệ.")
+    scope = _doc_pham_vi()
+    sections = data["sections"]
+    inside = {sid for sid in pv.sids_thuoc(data, scope) if sc.khoa_phai_xep(sections[sid])}
+    if not inside:
+        return loi("Phạm vi này không có lớp cần xếp lịch.")
+    previous = {key: STATE[key] for key in ("guestResult", "residentResult", "teacher_replacement_draft", "pham_vi")}
+    discard_replacement()
+    baseline = pv.gio_truoc_khi_giai(data)
+    # A partial solve must respect the official reservations outside its scope.
+    for sid, section in sections.items():
+        if sid not in inside or (section.get("chot") and not is_import_lock(section)):
+            baseline[sid] = None if section.get("time_assumed") else section.get("original_slot")
+    try:
+        assignments, report = plan_automatic_schedule(data, inside, baseline, body.get("testerMode", False))
+    except Exception:
+        STATE.update(previous)
+        current_app.logger.exception("Lỗi xếp lịch tự động")
+        return loi("Không thể kiểm tra kết quả xếp lịch tự động. Đề xuất trước vẫn được giữ.", 500)
+    if assignments is None:
+        STATE.update(previous)
+        return loi("Chưa tìm được phương án trong thời gian xếp lịch. Hãy thử lại.", 503,
+                   solverStatus=report["solverStatus"])
+
+    lessons = {"GUEST": [], "RESIDENT": []}
+    for sid, (tids, slot) in sorted(assignments.items()):
+        section = {**sections[sid], "teacher_id": tids[0], "teacher_ids": list(tids)}
+        lessons[section["teacher_type"]].append(buoi_tren_luoi(data, section, slot))
+    results = {}
+    for phase, key in (("GUEST", "guestResult"), ("RESIDENT", "residentResult")):
+        result = _goi_ket_qua(data, phase, lessons[phase])
+        result.update(initial=False, status=report["solverStatus"], elapsedSeconds=report["elapsedSeconds"])
+        results[key] = result
+    results["residentResult"]["automaticSchedule"] = {**report, "pending": True}
+    mutable = {sid for sid in inside if not sections[sid].get("chot") or is_import_lock(sections[sid])}
+    STATE["teacher_replacement_draft"] = {
+        "kind": "automatic", "owner": g.current_user["id"],
+        "baseline": (STATE["guestResult"], STATE["residentResult"]), "scopeBefore": STATE.get("pham_vi"),
+        "assignments": {sid: assignments[sid] for sid in mutable & assignments.keys()},
+        "mutable": mutable, "canSave": report["canSave"],
+    }
+    STATE.update(results, pham_vi=scope)
+    attach_ca_hai(data)
+    return jsonify({**results, "phamVi": scope})
+
+
 @bp.post("/api/teacher-replacement/discard")
 def api_discard_replacement():
     discard_replacement()
-    return jsonify({"guestResult": STATE["guestResult"], "residentResult": STATE["residentResult"]})
+    return jsonify({"guestResult": STATE["guestResult"], "residentResult": STATE["residentResult"],
+                    "phamVi": STATE.get("pham_vi")})
 
 
 @bp.get("/api/results")

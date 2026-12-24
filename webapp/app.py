@@ -101,10 +101,12 @@ def protect_replacement_preview():
     user = getattr(g, "current_user", {})
     can_resolve = user.get("role") == "assistant" or user.get("id") == draft["owner"]
     if can_resolve and request.endpoint in {
-        "solve.api_solve_guest", "solve.api_solve_resident", "solve.api_discard_replacement",
+        "solve.api_solve_guest", "solve.api_solve_resident", "solve.api_solve_automatic", "solve.api_discard_replacement",
         "schedule.api_save_schedule", "schedule.api_hoan_tac",
     }:
         return None
+    if draft.get("kind") == "automatic":
+        return jsonify({"error": "Hãy lưu hoặc hủy phương án xếp lịch tự động trước khi sửa dữ liệu hoặc xuất lịch."}), 409
     return jsonify({"error": "Có đề xuất tự xử lý xung đột đang chờ lưu. Hãy lưu hoặc hủy đề xuất trước khi sửa dữ liệu hoặc xuất lịch."}), 409
 
 load_snapshot()  # phuc hoi du lieu nhap tay lan chay truoc (neu co) ngay khi module nap

@@ -9,6 +9,7 @@ export const getData = () => apiGet("/api/data");
 // LUON gui khoa "phamVi" (ke ca khi null): backend phan biet "khong gui" (= giu
 // pham vi cua lan giai truoc) voi "gui null" (= lan nay xep toan khoa).
 export const solveGuest = (phamVi = null) => apiPost("/api/solve-guest", { phamVi });
+export const solveAutomatic = (phamVi, testerMode) => apiPost("/api/solve-automatic", { phamVi, testerMode });
 export const solveResident = (phamVi = null, autoReplaceTeachers = false, autoRepairImportedConflicts = false, importedRepairTestMode = false, strictResidentMerge = false) =>
   apiPost("/api/solve-resident", { phamVi, ...(autoReplaceTeachers ? { autoReplaceTeachers } : {}),
     ...(autoRepairImportedConflicts ? { autoRepairImportedConflicts, importedRepairTestMode } : {}),

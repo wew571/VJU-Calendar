@@ -2,12 +2,14 @@
 """SUA TAY TREN LUOI THOI KHOA BIEU: keo-tha, bo ghim, luu thoi khoa bieu."""
 
 import copy
+import datetime
 
 from flask import Blueprint, g, jsonify, request
 
 from api.common import can_du_lieu, loi, tra_du_lieu
 from domain.chot import khoa_vi_da_chot
 from domain.hoc_chung import thanh_vien
+from domain.imported_conflict_repair import is_import_lock
 from domain.luoi import attach_ca_hai, attach_override_metadata, dong_bo_ket_qua
 from domain.pinning import bo_ghim_ca_nhom, detect_move_conflict
 from domain.time_rules import apply_section_time, overlaps
@@ -163,11 +165,21 @@ def api_save_schedule(data):
     draft = STATE.get("teacher_replacement_draft")
     if not draft:
         return _save_schedule(data)
+    if draft.get("kind") == "automatic" and not draft["canSave"]:
+        return loi("Chỉ lưu được phương án chính thức đã xếp đủ lớp, đủ giảng viên và hết xung đột trong phạm vi xếp.", 409)
     previous = {key: STATE[key] for key in ("data", "guestResult", "residentResult", "teacher_replacement_draft", "overrides", "bo_ghim")}
     working = copy.deepcopy(data)
     try:
         STATE["overrides"] = copy.deepcopy(previous["overrides"])
         STATE["bo_ghim"] = set(previous["bo_ghim"])
+        if draft.get("kind") == "automatic":
+            changed_teachers = _apply_automatic(working, draft["assignments"], g.current_user["username"])
+            STATE.update(data=working, teacher_replacement_draft=None,
+                         guestResult=copy.deepcopy(previous["guestResult"]),
+                         residentResult=copy.deepcopy(previous["residentResult"]))
+            STATE["residentResult"].pop("automaticSchedule", None)
+            return _save_schedule(working, strict=True, replacement_count=changed_teachers,
+                                  section_ids=draft["assignments"].keys())
         apply_replacement(working, g.current_user["username"])
         STATE["data"] = working
         STATE["guestResult"] = copy.deepcopy(STATE["guestResult"])
@@ -182,7 +194,32 @@ def api_save_schedule(data):
         return loi(f"Không thể lưu đề xuất xử lý xung đột: {exc}", 409)
 
 
-def _save_schedule(data, strict=False, replacement_count=0, imported_count=0):
+def _apply_automatic(data, assignments, username):
+    changed_teachers = 0
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    for sid, (team, slot) in assignments.items():
+        section = data["sections"][sid]
+        old_slot, old_teacher = section.get("original_slot"), section["teacher_id"]
+        if is_import_lock(section) and slot != old_slot:
+            section.setdefault("excel_preferred_slot", old_slot)
+            section.pop("chot")
+        if slot != old_slot or section.get("time_assumed"):
+            section["time_source"] = "auto"
+        if team[0] != old_teacher:
+            changed_teachers += 1
+            section.update(teacher_id=team[0], teacher_ids=list(team))
+            section["replacement_teacher_ids"] = list(dict.fromkeys(
+                [tid for tid in section.get("replacement_teacher_ids", []) if tid != team[0]] + [old_teacher]))
+            data.setdefault("teacher_replacement_history", []).append({
+                "sectionId": sid, "fromTeacherId": old_teacher, "toTeacherId": team[0],
+                "fromSlot": old_slot, "toSlot": slot, "savedBy": username, "savedAt": now,
+            })
+        STATE["overrides"].pop(sid, None)
+        STATE["bo_ghim"].discard(sid)
+    return changed_teachers
+
+
+def _save_schedule(data, strict=False, replacement_count=0, imported_count=0, section_ids=None):
     if STATE["guestResult"] is None and STATE["residentResult"] is None:
         return loi("Chưa có kết quả xếp để lưu.")
 
@@ -196,6 +233,8 @@ def _save_schedule(data, strict=False, replacement_count=0, imported_count=0):
 
     saved_count = 0
     for sid, s in data["sections"].items():
+        if section_ids is not None and sid not in section_ids:
+            continue
         ov = STATE["overrides"].get(sid)
         slot = ov["slot"] if ov else None
         if slot is None:
@@ -241,6 +280,8 @@ def _save_schedule(data, strict=False, replacement_count=0, imported_count=0):
 
     problem_count = missing_count = 0
     for s in data["sections"].values():
+        if section_ids is not None and s["id"] not in section_ids:
+            continue
         if s["id"] in problem_ids:
             s["schedule_status"] = "problem"
             problem_count += 1

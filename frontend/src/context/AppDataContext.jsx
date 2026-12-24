@@ -63,6 +63,7 @@ export function AppDataProvider({ children }) {
     if (res.classes) setData(res);
     if ("guestResult" in res) setGuestResult(res.guestResult);
     if ("residentResult" in res) setResidentResult(res.residentResult);
+    if ("phamVi" in res) setPhamVi(chuanHoaPhamVi(res.phamVi));
   }, []);
 
   const refreshData = useCallback(() => runAction(
@@ -163,6 +164,18 @@ export function AppDataProvider({ children }) {
       errorPrefix: "Giải Giai đoạn 2 thất bại",
     },
   ), [runAction]);
+
+  const solveAutomatic = useCallback((pv, testerMode) => runAction(
+    () => scheduler.solveAutomatic(pv, testerMode),
+    {
+      onSuccess: apDungPhanHoi,
+      messageFn: ({ residentResult }) => {
+        const result = residentResult.automaticSchedule;
+        return `Xếp tự động: ${result.placed}/${result.total} lớp có giờ (${result.elapsedSeconds}s).`;
+      },
+      errorPrefix: "Xếp lịch tự động thất bại",
+    },
+  ), [runAction, apDungPhanHoi]);
 
   const discardTeacherReplacement = useCallback(() => runAction(
     () => scheduler.discardTeacherReplacement(),
@@ -482,7 +495,7 @@ export function AppDataProvider({ children }) {
     data, guestResult, residentResult, loading, error, gd2HetHieuLuc,
     phamVi, setPhamVi,
     refreshData,
-    solveGuest, solveResident, discardTeacherReplacement, doMoveLesson, doClearOverride, doSaveSchedule,
+    solveGuest, solveResident, solveAutomatic, discardTeacherReplacement, doMoveLesson, doClearOverride, doSaveSchedule,
     initManual, doImportPreview, doImportCommit,
     doLecturersPreview, doLecturersCommit, doChotSection, doBoChotSection,
     addManualTeacher, updateManualTeacher, generateTeacherAvailability, generateAllTeacherAvailability,
