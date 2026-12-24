@@ -16,10 +16,11 @@ function headersFor(method, body) {
 
 async function request(path, { method = "GET", body, headers } = {}) {
   const active = selection;
+  const selected = active.headers(path);
   const officialWrite = method !== "GET" && !path.startsWith("/api/auth/");
   const res = await fetch(path, {
     method,
-    headers: { ...headersFor(method, body), ...(officialWrite ? base : {}), ...active.headers(path), ...headers },
+    headers: { ...headersFor(method, body), ...(officialWrite ? base : {}), ...selected, ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
@@ -34,7 +35,13 @@ async function request(path, { method = "GET", body, headers } = {}) {
     throw err;
   }
   if (active === selection) {
-    if (json?.plan && !path.startsWith("/api/plans")) active.select(json.plan);
+    // A late /results from the previous selection must not undo opening a clone.
+    if (json?.plan && !path.startsWith("/api/plans")) {
+      const now = active.headers(path);
+      if (now["X-Plan-Id"] === selected["X-Plan-Id"] && now["X-Plan-Version"] === selected["X-Plan-Version"]) {
+        active.select(json.plan);
+      }
+    }
     if (path === "/api/data" || (officialWrite && (json?.classes || path.startsWith("/api/config")))) {
       const dataset = res.headers?.get?.("X-Dataset-Id");
       if (dataset) base = { "X-Dataset-Id": dataset, "X-Revision": res.headers.get("X-Revision") };

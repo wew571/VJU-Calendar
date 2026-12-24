@@ -7,7 +7,7 @@ const button = control + " hover:bg-muted disabled:cursor-not-allowed";
 
 function openSchedule(plan) {
   selection.select(plan);
-  window.location.hash = "p=schedule";
+  window.history.replaceState(null, "", "#p=schedule");
   window.location.reload();
 }
 
@@ -131,7 +131,7 @@ export default function SavedSchedulesPage({ role }) {
         <h2 className="text-lg font-semibold">{plan.name}</h2>
         <p>{describe(plan)}</p>
         {plan.appliedAt && <p>Đã áp dụng bởi tài khoản #{plan.appliedBy} · {new Date(plan.appliedAt).toLocaleString("vi-VN")}</p>}
-        {plan.stale && <p>Nền đã đổi. Chỉ xem và so sánh bản này.</p>}
+        {plan.stale && <p>Nền đã đổi. Không thể áp dụng trực tiếp bản này.</p>}
         <div className="flex flex-wrap items-center gap-2">
           <label>So sánh với <select className={control} value={compare} onChange={e => setCompare(e.target.value)}>
             <option value="">Không so sánh</option>
@@ -142,6 +142,10 @@ export default function SavedSchedulesPage({ role }) {
           {role === "assistant" && <button className={button + " bg-primary text-primary-foreground hover:bg-primary/90"}
             disabled={!editable} onClick={() => perform("apply")}>Áp dụng</button>}
         </div>
+        {mine && plan.stale && plan.datasetId === history.datasetId &&
+          <button className={button} disabled={busy} onClick={() => perform("clone")}>
+            Khôi phục giờ tương thích thành nháp mới
+          </button>}
         {mine && editable && <>
           <div className="flex flex-wrap gap-2">
             <input className={control} placeholder="Tên bản sao" maxLength={150} value={name} onChange={e => setName(e.target.value)} />

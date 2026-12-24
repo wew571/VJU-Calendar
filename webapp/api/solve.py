@@ -22,6 +22,7 @@ goi domain, dong goi response.
 
 from flask import Blueprint, current_app, g, jsonify, request
 
+from api.plan_context import plan_operation
 from api.common import can_du_lieu, loi
 from domain import nhom_sinh_vien as nsv
 from domain import pham_vi as pv
@@ -38,8 +39,6 @@ from domain.teacher_replacement_draft import discard_replacement, prepare_replac
 from state import STATE
 
 import scheduler_core as sc
-
-from api.plan_context import plan_operation
 
 bp = Blueprint("solve", __name__)
 

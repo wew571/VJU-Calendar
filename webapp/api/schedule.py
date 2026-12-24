@@ -11,11 +11,12 @@ from api.common import can_du_lieu, loi, tra_du_lieu
 from domain.chot import khoa_vi_da_chot
 from domain.hoc_chung import thanh_vien
 from domain.imported_conflict_repair import is_import_lock
-from domain.luoi import attach_ca_hai, attach_override_metadata, dong_bo_ket_qua
+from domain.luoi import attach_ca_hai, buoi_tren_luoi, dong_bo_ket_qua, lich_ban_dau
 from domain.pinning import bo_ghim_ca_nhom, detect_move_conflict
 from domain.time_rules import apply_section_time, overlaps
 from domain.hoan_tac import dat_moc, hoan_tac
 from snapshot import PersistenceError, save_snapshot
+from domain.schedule_versions import Stale
 from state import DAY_LABELS_VN, STATE
 from domain.teacher_replacement_draft import apply_replacement, discard_replacement
 
@@ -92,33 +93,21 @@ def api_move_lesson(data):
     for part in (STATE["guestResult"], STATE["residentResult"]):
         if part:
             part.pop("comparison", None)
-    kind = s["teacher_type"]
-    result = STATE["guestResult"] if kind == "GUEST" else STATE["residentResult"]
-    if result is not None:
-        by_id = {l["id"]: l for l in result["lessons"]}
-        for sid_khac in cung_buoi:
-            if sid_khac in by_id and sid_khac != section_id:
-                l = by_id[sid_khac]
-                l["day"], l["period"], l["slot"] = day, period, slot
-        if section_id in by_id:
-            l = by_id[section_id]
-            l["day"], l["period"], l["slot"] = day, period, slot
+    for sid in cung_buoi:
+        section = data["sections"][sid]
+        key = "guestResult" if section["teacher_type"] == "GUEST" else "residentResult"
+        result = STATE[key]
+        if result is None:
+            result = lich_ban_dau(data)[0 if key == "guestResult" else 1]
+            STATE[key] = result
+        lesson = next((row for row in result["lessons"] if row["id"] == sid), None)
+        if lesson is None:
+            result["unplaced"] = [row for row in result.get("unplaced", []) if row["id"] != sid]
+            result["lessons"].append(buoi_tren_luoi(data, section, slot))
+            result["placedCount"] = result.get("placedCount", 0) + 1
         else:
-            # Truoc do khong xep duoc (nam trong 'unplaced') - giao vu tu tay dat
-            # vao 1 cho, chuyen sang lessons de hien tren luoi ngay.
-            unplaced = result.get("unplaced") or []
-            u = next((x for x in unplaced if x["id"] == section_id), None)
-            if u is not None:
-                result["unplaced"] = [x for x in unplaced if x["id"] != section_id]
-                result["lessons"].append({
-                    "id": section_id, "teacherId": s["teacher_id"], "teacherName": u["teacherName"],
-                    "courseName": u.get("courseName"), "program": s["program"],
-                    "programLabel": u.get("programLabel"), "coordinator": u.get("coordinator"),
-                    "roomType": s["room_type"], "day": day, "period": period, "slot": slot,
-                    "duration": s["duration"], "teacherType": kind,
-                })
-                result["placedCount"] = result.get("placedCount", 0) + 1
-        attach_override_metadata(data, result, kind)
+            lesson.update(day=day, period=period, slot=slot, usedWindowLabel=sc.slot_label(slot, p["slotsPerDay"]))
+    attach_ca_hai(data)
 
     return jsonify({
         "sectionId": section_id, "slot": slot, "day": day, "period": period,
@@ -210,7 +199,7 @@ def save_selected(data):
         return _save_schedule(working, strict=True, replacement_count=sum(
             item["fromTeacherId"] != item["toTeacherId"] for item in draft["changes"]),
             imported_count=sum(item.get("importedRepair", False) for item in draft["changes"]))
-    except PersistenceError:
+    except (PersistenceError, Stale):
         raise
     except Exception as exc:
         STATE.update(previous)
@@ -321,7 +310,6 @@ def _save_schedule(data, strict=False, replacement_count=0, imported_count=0, se
     # vi tri dang hien vua duoc sao sang sections).
     if g.get("applying"):
         from domain.plan_validation import validate_application
-        from domain.luoi import lich_ban_dau
         from state import OFFICIAL
         error = validate_application(OFFICIAL["data"], data, g.apply_ids)
         if error:

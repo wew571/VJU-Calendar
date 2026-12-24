@@ -209,7 +209,7 @@ export function AppDataProvider({ children }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await scheduler.moveLesson(sectionId, slot, reason);
+      const res = await scheduler.moveLesson(sectionId, slot, reason, phamVi);
       if (res.plan) setPlan(res.plan);
       setGuestResult(res.guestResult);
       setResidentResult(res.residentResult);
@@ -228,16 +228,16 @@ export function AppDataProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [log]);
+  }, [log, phamVi]);
 
   const doClearOverride = useCallback((sectionId) => runAction(
-    () => scheduler.clearOverride(sectionId),
+    () => scheduler.clearOverride(sectionId, phamVi),
     {
       onSuccess: (res) => { setGuestResult(res.guestResult); setResidentResult(res.residentResult); },
       messageFn: () => `Đã bỏ ghim buổi #${sectionId} — có hiệu lực từ lần "Giải lại" tiếp theo.`,
       errorPrefix: "Bỏ ghim thất bại",
     },
-  ), [runAction]);
+  ), [runAction, phamVi]);
 
   const doSaveSchedule = useCallback(() => runAction(
     () => scheduler.saveSchedule(),

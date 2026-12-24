@@ -54,3 +54,35 @@ def test_preview_only(automatic_api):
     client, _ = automatic_api
     path = make(client, testerMode=True)
     assert client.post(path + "/apply", headers={"X-Plan-Version": "1"}).status_code == 409
+
+
+def test_restore_applied_history_without_overwriting_or_reusing_ids(automatic_api):
+    client, _ = automatic_api
+    path = make(client)
+    assert client.post(path + "/apply", headers={"X-Plan-Version": "1"}).status_code == 200
+    before = deepcopy(STATE)
+    headers = {"X-Plan-Version": "2"}
+    restored = client.post(path + "/clone", headers=headers, json={})
+    assert restored.status_code == 201, restored.json
+    assert not restored.json["plan"]["stale"]
+    assert STATE == before
+    assert client.get(path).json["plan"]["status"] == "applied"
+    assert client.post("/api/manual/init").status_code == 200
+    assert client.post(path + "/clone", headers=headers, json={}).status_code == 409
+
+
+def test_manual_move_is_scoped_and_conflicts_are_checked_on_apply(automatic_api):
+    client, data = automatic_api
+    data["sections"][2]["cohort"] = "OTHER"
+    scope = {"cohorts": ["OTHER"], "programs": []}
+    move = client.post("/api/move-lesson", json={"sectionId": 2, "slot": 8, "phamVi": scope})
+    assert move.json["plan"]["scope"] == scope
+    assert any(row["id"] == 2 and row["slot"] == 8 for row in move.json["residentResult"]["lessons"])
+    assert client.post("/api/clear-override", json={"sectionId": 0}).status_code == 403
+    assert client.post("/api/manual/save-schedule").status_code == 200
+    assert STATE["data"]["sections"][2]["original_slot"] == 8
+    assert STATE["data"]["sections"][0] == data["sections"][0]
+    before = deepcopy(STATE)
+    assert client.post("/api/move-lesson", json={"sectionId": 2, "slot": 5}).status_code == 200
+    assert client.post("/api/manual/save-schedule").status_code == 409
+    assert STATE == before

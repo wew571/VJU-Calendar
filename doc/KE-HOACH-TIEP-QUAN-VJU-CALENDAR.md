@@ -312,3 +312,5 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - T08c · Chỉ lưu ID và phiên bản trong sessionStorage theo tài khoản. Test PlanIsolation qua, kiểm tra hai kho tab và F5. Đổi phạm vi hoặc về lịch chính thức tách khỏi bản đang chọn. Đang chạy lại toàn bộ test.
 
 - T09 · Đã thay trang tạm, có danh sách, xem chi tiết, so sánh, tạo bản sao, chia sẻ đích danh và áp dụng kèm người ghi. Qua 40 test backend liên quan và 2 test giao diện mới. Sau T08, bộ đầy đủ qua 208 backend và 191 frontend trong workspace. Đang kiểm tra bản dựng sạch và dữ liệu FATE.
+
+- Kiểm chứng T09 · Bổ sung khôi phục giờ tương thích khi nền đã đổi trong cùng dataset. Không ghép ID qua lần thay file. Sửa phản hồi GET đến muộn chọn nhầm bản sau khi tạo bản sao và giữ phạm vi khi kéo thả lần đầu. Edge trên FATE 290 buổi đã qua F5, mở bản sao, so sánh 0 chênh lệch. Payload SQLite 487.068 byte mỗi bản trong lần đo, chưa đặt ngưỡng tự xóa. MySQL tạm qua giải, khởi động lại, áp dụng, từ chối lần hai, khởi động lại và đọc nhật ký.

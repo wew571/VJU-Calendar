@@ -41,8 +41,8 @@ def test_two_assistants(automatic_api):
     headers = {"X-Plan-Id": plan["planId"], "X-Plan-Version": "1"}
     assert other.get("/api/results", headers=headers).status_code == 403
     assert other.post("/api/teacher-replacement/discard", headers=headers).status_code == 403
+    assert other.patch("/api/manual/teacher/2", json={"availability": [9, 10]}).status_code == 200
     assert other.get("/api/manual/export").status_code == 200
-    assert other.post("/api/manual/init").status_code == 200
     assert client.get("/api/results", headers=headers).json["plan"]["stale"]
     assert client.post("/api/manual/save-schedule", headers=headers).json["code"] == "STALE_REVISION"
 

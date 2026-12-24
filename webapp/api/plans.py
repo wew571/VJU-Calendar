@@ -22,7 +22,7 @@ def history():
         rows = [summary(row) for row in conn.execute(query).mappings() if allowed(row)]
     assistants = [{"id": u["id"], "username": u["username"]} for u in list_users()
                   if u["role"] == "assistant" and u["is_active"] and u["id"] != uid]
-    return jsonify(plans=rows, assistants=assistants, userId=uid)
+    return jsonify(plans=rows, assistants=assistants, userId=uid, datasetId=g.schedule_base["datasetId"])
 
 
 @bp.get("/api/plans/<plan_id>")
@@ -38,26 +38,33 @@ def detail(plan_id):
                    options=payload["options"], total=len(payload["sections"]))
 
 
-def _owned(plan_id):
+def _owned(plan_id, restore=False):
     plan = versions.get(get_engine(), plan_id)
     if not plan or not allowed(plan) or plan["ownerId"] != g.current_user["id"]:
         return None
-    if request.headers.get("X-Plan-Version") != str(plan["version"]) or summary(plan)["stale"]:
+    if (request.headers.get("X-Plan-Version") != str(plan["version"])
+            or plan["datasetId"] != g.schedule_base["datasetId"]
+            or (not restore and summary(plan)["stale"])):
         raise versions.Stale()
     return plan
 
 
 @bp.post("/api/plans/<plan_id>/clone")
 def clone(plan_id):
-    plan = _owned(plan_id)
+    plan = _owned(plan_id, restore=True)
     if not plan:
         return loi("Chỉ chủ phương án được tạo bản sao.", 403)
     body = request.get_json(silent=True) or {}
     name = body.get("name") if isinstance(body, dict) else None
     if name is not None and (not isinstance(name, str) or not 1 <= len(name.strip()) <= 150):
         return loi("Tên phương án cần từ 1 đến 150 ký tự.")
+    from domain.plan_validation import restore_payload
+    try:
+        payload = restore_payload(plan) if summary(plan)["stale"] else plan["payload"]
+    except ValueError as error:
+        return loi(str(error), 409)
     copy = versions.create(get_engine(), g.schedule_base, plan["ownerId"], g.current_user["username"],
-                           plan["scope"], plan["payload"], name.strip() if name else None, plan_id)
+                           plan["scope"], payload, name.strip() if name else None, plan_id)
     return jsonify(plan=summary(copy)), 201
 
 

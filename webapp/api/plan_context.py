@@ -46,8 +46,11 @@ def _store(engine, plan, work, mode):
     if mode in ("guest", "automatic"):
         options = {"phase": mode, "testerMode": bool(body.get("testerMode"))}
     if mode == "resident":
-        options.update({k: body[k] for k in ("autoReplaceTeachers", "strictResidentMerge",
-            "autoRepairImportedConflicts", "importedRepairTestMode") if k in body})
+        options.update({k: bool(body.get(k)) for k in (
+            "autoReplaceTeachers", "strictResidentMerge", "autoRepairImportedConflicts",
+            "importedRepairTestMode")})
+    if mode == "discard":
+        options = {"phase": "guest" if options.get("phase") == "guest" else "initial"}
     payload = versions.capture(work, options)
     scope = work["pham_vi"]
     if not plan:
@@ -119,6 +122,8 @@ def plan_operation(mode):
                 body = request.get_json(silent=True) or {}
                 if not isinstance(body, dict):
                     return loi("Nội dung yêu cầu không hợp lệ.")
+                if mode == "edit" and not plan and user["role"] == "assistant":
+                    work["pham_vi"] = pv.chuan_hoa(body.get("phamVi"))
                 scope = work["pham_vi"]
                 if mode in ("guest", "automatic", "resident"):
                     scope = g.get("program_scope", pv.chuan_hoa(body.get("phamVi")) if "phamVi" in body else scope)
@@ -137,6 +142,9 @@ def plan_operation(mode):
                 response = make_response(_run_solver(view) if solving else view())
                 if response.status_code != 200:
                     return response
+                if mode == "discard":
+                    work["pham_vi"] = plan["scope"]
+                    response = jsonify({**response.get_json(), "phamVi": plan["scope"]})
                 if mode == "apply":
                     OFFICIAL.update(work)
                     return response

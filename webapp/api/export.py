@@ -16,6 +16,7 @@ hien cai gi. Bat backend doan lai bo loc la mo duong cho hai ben lech nhau.
 
 from flask import Blueprint, jsonify, request, send_file
 
+from api.plan_context import plan_operation
 from api.common import can_du_lieu
 from api.import_excel import XLSX_MIME
 from domain.response import build_classes_list
@@ -78,9 +79,6 @@ def api_manual_export_loc(data):
     buf = fate_export.build_workbook(classes, label)
     return send_file(buf, as_attachment=True,
                      download_name=_ten_file(label), mimetype=XLSX_MIME)
-
-
-from api.plan_context import plan_operation
 
 
 @bp.post("/api/manual/export-luoi")

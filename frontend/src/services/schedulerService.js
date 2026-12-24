@@ -18,9 +18,9 @@ export const solveResident = (phamVi = null, autoReplaceTeachers = false, autoRe
 export const discardTeacherReplacement = () => apiPost("/api/teacher-replacement/discard", {});
 // Keo-tha sua tay (thay cho "Tu choi - luan chuyen" cu). moveLesson khong ghi
 // reason se bi 409 neu o do dang co van de - xem api.js (err.body.conflict).
-export const moveLesson = (sectionId, slot, reason) =>
-  apiPost("/api/move-lesson", { sectionId, slot, reason });
-export const clearOverride = (sectionId) => apiPost("/api/clear-override", { sectionId });
+export const moveLesson = (sectionId, slot, reason, phamVi) =>
+  apiPost("/api/move-lesson", { sectionId, slot, reason, phamVi });
+export const clearOverride = (sectionId, phamVi) => apiPost("/api/clear-override", { sectionId, phamVi });
 // "Luu thoi khoa bieu": ghi ket qua dang xem tren luoi thanh du lieu chinh
 // thuc cua lop hoc phan (Thu/Tiet BD/Tiet KT/Trang thai).
 export const saveSchedule = () => apiPost("/api/manual/save-schedule");
