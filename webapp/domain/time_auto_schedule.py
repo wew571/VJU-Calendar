@@ -1,0 +1,490 @@
+# -*- coding: utf-8 -*-
+"""Gap-filling CP-SAT auto time scheduler for unscheduled sections on Manual Entry.
+
+Places unscheduled sections into conflict-free slots while leaving all fixed,
+locked, and manually overridden sections completely untouched.
+"""
+
+from collections import Counter, defaultdict
+
+from ortools.sat.python import cp_model
+
+import scheduler_core as sc
+from domain.availability import valid_starts_from_slots
+from domain.bo_qua import la_don_vi_dieu_phoi
+from domain.nhom_sinh_vien import cac_cap_can_ne
+from domain.teacher_replacement import teacher_ids
+from domain.time_rules import overlaps
+from state import DAY_LABELS_VN
+
+
+def _valid_time(data, section, slot):
+    params = data["params"]
+    spd = params["slotsPerDay"]
+    return (
+        slot is not None
+        and 0 <= slot < params["numDays"] * spd
+        and slot % spd + section["duration"] <= spd
+    )
+
+
+def _is_unscheduled(data, sid, overrides):
+    section = data["sections"].get(sid)
+    if section is None:
+        return False
+    if not sc.khoa_phai_xep(section) or la_don_vi_dieu_phoi(data, section):
+        return False
+    ov = (overrides or {}).get(sid)
+    if ov and ov.get("slot") is not None:
+        return False
+    return bool(section.get("time_assumed") or section.get("original_slot") is None)
+
+
+def unscheduled_sections(data, overrides=None, section_ids=None):
+    """Return sorted eligible unscheduled section IDs, expanded across hoc_chung peers."""
+    if section_ids is None:
+        candidates = list(data["sections"].keys())
+    else:
+        candidates = [sid for sid in section_ids if sid in data["sections"]]
+
+    targets = {sid for sid in candidates if _is_unscheduled(data, sid, overrides)}
+    if not targets:
+        return []
+
+    for group in sc.cac_nhom_hoc_chung(data):
+        if targets.intersection(group):
+            for peer in group:
+                if _is_unscheduled(data, peer, overrides):
+                    targets.add(peer)
+    return sorted(targets)
+
+
+def _build_fixed_resources(data, visible_slots, excluded_sids):
+    """Collect hard resource reservations from all non-target sections with a visible slot."""
+    sections = data["sections"]
+    teachers = data["teachers"]
+    spd = data["params"]["slotsPerDay"]
+    representative = sc.dai_dien_hoc_chung(data)
+
+    teacher_fixed = Counter()
+    room_fixed = Counter()
+    campus_fixed = defaultdict(set)
+    lesson_fixed = set()
+    session_teachers = set()
+    fixed_times = {}
+
+    for sid, section in sections.items():
+        if sid in excluded_sids:
+            continue
+        slot = (visible_slots or {}).get(sid)
+        if not _valid_time(data, section, slot):
+            continue
+        fixed_times[sid] = (slot, section["duration"])
+        campus = sc.khu_vuc(section)
+        key = (representative.get(sid, sid), slot)
+        periods = range(slot, slot + section["duration"])
+
+        if sc.khoa_phai_xep(section) and key not in lesson_fixed:
+            room_fixed.update((section["room_type"], q) for q in periods)
+            lesson_fixed.add(key)
+
+        day = slot // spd
+        for tid in teacher_ids(section):
+            if teachers.get(tid, {}).get("placeholder"):
+                continue
+            if (key, tid) not in session_teachers:
+                teacher_fixed.update((tid, q) for q in periods)
+                session_teachers.add((key, tid))
+            if campus:
+                campus_fixed[tid, day].add(campus)
+
+    return teacher_fixed, campus_fixed, room_fixed, lesson_fixed, session_teachers, fixed_times
+
+
+def _candidate_slots_for_section(
+    data,
+    section,
+    mode,
+    *,
+    anchor_slot=None,
+    exempt_teachers=(),
+    enforce_blocks_on_anchor=False,
+):
+    """Return (valid_starts_set, failure_reason_or_None) for one section."""
+    teachers = data["teachers"]
+    tids = teacher_ids(section)
+    if any(teachers.get(tid, {}).get("placeholder") for tid in tids):
+        return set(), "MISSING_TEACHER"
+
+    params = data["params"]
+    spd = params["slotsPerDay"]
+    duration = section["duration"]
+    accepted = {"declared", "generated"} if mode == "test" else {"declared"}
+    exempt = set(exempt_teachers)
+
+    if anchor_slot is not None:
+        if not _valid_time(data, section, anchor_slot):
+            return set(), "NO_VALID_WINDOW"
+        if enforce_blocks_on_anchor:
+            blocks = sc.khoi_ca_hoc(section)
+            if blocks and not sc._gon_trong_khoi(anchor_slot, duration, spd, blocks):
+                return set(), "NO_VALID_WINDOW"
+        non_exempt = [tid for tid in tids if tid not in exempt]
+        if not non_exempt:
+            return {anchor_slot}, None
+        if any(teachers[tid].get("availability_source") not in accepted for tid in non_exempt):
+            return set(), "NO_CONFIRMED_WINDOW"
+        windows = set.intersection(
+            *(set(data.get("manual_teacher_windows", {}).get(tid, [])) for tid in non_exempt)
+        )
+        if anchor_slot not in valid_starts_from_slots(windows, duration, spd):
+            return set(), "NO_VALID_WINDOW"
+        if any(
+            teachers[tid].get("availability_source") == "generated"
+            and anchor_slot // spd > sc.max_day_index(teachers[tid]["type"])
+            for tid in non_exempt
+        ):
+            return set(), "NO_VALID_WINDOW"
+        return {anchor_slot}, None
+
+    if any(teachers[tid].get("availability_source") not in accepted for tid in tids):
+        return set(), "NO_CONFIRMED_WINDOW"
+
+    windows = set.intersection(
+        *(set(data.get("manual_teacher_windows", {}).get(tid, [])) for tid in tids)
+    )
+    blocks = sc.khoi_ca_hoc(section)
+    starts = set()
+    for slot in valid_starts_from_slots(windows, duration, spd):
+        if not _valid_time(data, section, slot):
+            continue
+        if any(
+            teachers[tid].get("availability_source") == "generated"
+            and slot // spd > sc.max_day_index(teachers[tid]["type"])
+            for tid in tids
+        ):
+            continue
+        if blocks and not sc._gon_trong_khoi(slot, duration, spd, blocks):
+            continue
+        starts.add(slot)
+    return (starts, None) if starts else (set(), "NO_VALID_WINDOW")
+
+
+def is_section_slot_valid(
+    data,
+    section_id,
+    slot,
+    visible_slots,
+    overrides=None,
+    mode="confirmed",
+    original_teacher_ids=None,
+):
+    """Check whether keeping `section_id` (and its hoc_chung group) at `slot`
+    satisfies all hard scheduling constraints after an edit."""
+    if mode not in ("confirmed", "test"):
+        raise ValueError("Chế độ xếp giờ không hợp lệ.")
+    sections = data["sections"]
+    section = sections.get(section_id)
+    if section is None or not _valid_time(data, section, slot):
+        return False
+
+    params = data["params"]
+    spd = params["slotsPerDay"]
+    capacity = {"LT": params["ltPool"], "LAB": params["labPool"]}
+
+    group = next(
+        (tuple(g) for g in sc.cac_nhom_hoc_chung(data) if section_id in g),
+        (section_id,),
+    )
+    campuses = {sc.khu_vuc(sections[x]) for x in group} - {None, ""}
+    if len(campuses) > 1:
+        return False
+    campus = next(iter(campuses), None)
+
+    for x in group:
+        s = sections[x]
+        if not _valid_time(data, s, slot):
+            return False
+        exempt = original_teacher_ids if (x == section_id and original_teacher_ids is not None) else (
+            teacher_ids(s) if x != section_id else ()
+        )
+        opts, _ = _candidate_slots_for_section(
+            data,
+            s,
+            mode,
+            anchor_slot=slot,
+            exempt_teachers=exempt,
+            enforce_blocks_on_anchor=True,
+        )
+        if slot not in opts:
+            return False
+
+    excluded = set(group)
+    teacher_fixed, campus_fixed, room_fixed, _lesson_fixed, _session_teachers, fixed_times = (
+        _build_fixed_resources(data, visible_slots, excluded)
+    )
+
+    duration = section["duration"]
+    periods = range(slot, slot + duration)
+    day = slot // spd
+    room = section["room_type"]
+    if any(room_fixed[room, q] >= capacity[room] for q in periods):
+        return False
+
+    tids = set().union(*(teacher_ids(sections[x]) for x in group))
+    if any(teacher_fixed[tid, q] > 0 for tid in tids for q in periods):
+        return False
+    if campus and any(campus_fixed[tid, day] - {campus} for tid in tids):
+        return False
+
+    pairs = cac_cap_can_ne(data)
+    for x in group:
+        for (a, b) in pairs:
+            other = b if a == x else (a if b == x else None)
+            if other is None or other in excluded or other not in fixed_times:
+                continue
+            other_slot, other_dur = fixed_times[other]
+            if overlaps(slot, sections[x]["duration"], other_slot, other_dur):
+                return False
+    return True
+
+
+def auto_schedule_times(
+    data,
+    visible_slots,
+    overrides=None,
+    section_ids=None,
+    mode="confirmed",
+    time_limit=10,
+):
+    """Pure gap-filling CP-SAT solver for eligible unscheduled sections.
+
+    Never mutates `data`. Keeps all fixed, locked, and overridden slots intact.
+    """
+    if mode not in ("confirmed", "test"):
+        raise ValueError("Chế độ xếp giờ không hợp lệ.")
+
+    sections = data["sections"]
+    params = data["params"]
+    spd = params["slotsPerDay"]
+    max_slots = params["numDays"] * spd
+    capacity = {"LT": params["ltPool"], "LAB": params["labPool"]}
+
+    targets = unscheduled_sections(data, overrides=overrides, section_ids=section_ids)
+    if not targets:
+        return {
+            "mode": mode,
+            "status": "NO_TARGETS",
+            "total": 0,
+            "scheduledCount": 0,
+            "scheduled": [],
+            "unresolved": [],
+        }
+
+    target_set = set(targets)
+    reasons = {}
+    schedulable_targets = set()
+    for sid in targets:
+        if sections[sid].get("chot"):
+            reasons[sid] = "LOCKED_WITHOUT_TIME"
+        else:
+            schedulable_targets.add(sid)
+
+    representative = sc.dai_dien_hoc_chung(data)
+    teacher_fixed, campus_fixed, room_fixed, lesson_fixed, session_teachers, fixed_times = (
+        _build_fixed_resources(data, visible_slots, schedulable_targets)
+    )
+
+    groups = [tuple(g) for g in sc.cac_nhom_hoc_chung(data)]
+    grouped = {sid for group in groups for sid in group}
+    groups.extend((sid,) for sid in sorted(schedulable_targets - grouped))
+
+    model = cp_model.CpModel()
+    teacher_use = defaultdict(list)
+    room_use = defaultdict(list)
+    campus_use = defaultdict(list)
+    variables = {}
+    decisions = []
+    objective = []
+
+    w_excel = (len(targets) + 1) * max_slots
+    w_count = (len(targets) + 1) * w_excel
+
+    for group in groups:
+        members = tuple(sid for sid in group if sid in schedulable_targets)
+        if not members:
+            continue
+
+        sid0 = members[0]
+        section0 = sections[sid0]
+        duration = section0["duration"]
+        room = section0["room_type"]
+
+        campuses = {sc.khu_vuc(sections[x]) for x in group} - {None, ""}
+        if len(campuses) > 1:
+            for x in members:
+                reasons[x] = "SHARED_SESSION"
+            continue
+        campus = next(iter(campuses), None)
+
+        fixed_member_slots = {
+            visible_slots[x]
+            for x in group
+            if x not in schedulable_targets and _valid_time(data, sections[x], (visible_slots or {}).get(x))
+        }
+        if len(fixed_member_slots) > 1:
+            for x in members:
+                reasons[x] = "SHARED_SESSION"
+            continue
+
+        anchor_slot = next(iter(fixed_member_slots), None)
+        rep = representative.get(sid0, sid0)
+        anchor_teachers = (
+            {tid for (k, tid) in session_teachers if k == (rep, anchor_slot)}
+            if anchor_slot is not None
+            else set()
+        )
+
+        member_starts = {}
+        member_fail = {}
+        for x in members:
+            starts, fail = _candidate_slots_for_section(
+                data,
+                sections[x],
+                mode,
+                anchor_slot=anchor_slot,
+                exempt_teachers=anchor_teachers,
+                enforce_blocks_on_anchor=False,
+            )
+            member_starts[x] = starts
+            if fail is not None:
+                member_fail[x] = fail
+
+        if member_fail:
+            for x in members:
+                reasons[x] = member_fail.get(x, "SHARED_SESSION")
+            continue
+
+        common_slots = sorted(set.intersection(*member_starts.values()))
+        if not common_slots:
+            for x in members:
+                reasons[x] = "SHARED_SESSION" if len(group) > 1 else "NO_VALID_WINDOW"
+            continue
+
+        tids = set().union(*(teacher_ids(sections[x]) for x in members))
+        flags = []
+        feasible_starts = []
+        for slot in common_slots:
+            key = (rep, slot)
+            periods = range(slot, slot + duration)
+            day = slot // spd
+            if any(
+                teacher_fixed[tid, q] > int((key, tid) in session_teachers)
+                for tid in tids
+                for q in periods
+            ):
+                continue
+            if campus and any(campus_fixed[tid, day] - {campus} for tid in tids):
+                continue
+            new_room = key not in lesson_fixed
+            if new_room and any(room_fixed[room, q] >= capacity[room] for q in periods):
+                continue
+
+            flag = model.NewBoolVar(f"auto_time_{sid0}_{slot}")
+            flags.append(flag)
+            feasible_starts.append(slot)
+            decisions.append((flag, slot, members))
+
+            needed_teachers = {tid for tid in tids if (key, tid) not in session_teachers}
+            for tid in needed_teachers:
+                for q in periods:
+                    teacher_use[tid, q].append(flag)
+                if campus:
+                    campus_use[tid, day, campus].append(flag)
+            if new_room:
+                for q in periods:
+                    room_use[room, q].append(flag)
+
+            keeps_excel = sum(sections[x].get("excel_preferred_slot") == slot for x in members)
+            weight = len(members) * w_count + keeps_excel * w_excel + (max_slots - slot)
+            objective.append(weight * flag)
+
+        if not flags:
+            for x in members:
+                reasons[x] = "CONFLICT_OR_TIMEOUT"
+            continue
+
+        present = model.NewBoolVar(f"auto_placed_{sid0}")
+        start = model.NewIntVarFromDomain(
+            cp_model.Domain.FromValues(feasible_starts), f"auto_start_{sid0}"
+        )
+        model.Add(sum(flags) == present)
+        for flag, slot, _members in decisions[-len(flags):]:
+            model.Add(start == slot).OnlyEnforceIf(flag)
+        for x in members:
+            variables[x] = (start, present, sections[x]["duration"], feasible_starts)
+
+    for flags in teacher_use.values():
+        model.AddAtMostOne(flags)
+    for (room, period), flags in room_use.items():
+        model.Add(sum(flags) <= max(0, capacity[room] - room_fixed[room, period]))
+    campuses_by_day = defaultdict(list)
+    for (tid, day, campus), flags in campus_use.items():
+        used = model.NewBoolVar(f"auto_campus_{tid}_{day}_{campus}")
+        model.AddMaxEquality(used, flags)
+        campuses_by_day[tid, day].append(used)
+    for flags in campuses_by_day.values():
+        model.AddAtMostOne(flags)
+
+    pairs = cac_cap_can_ne(data)
+    for violation in sc._rang_buoc_nhom_sinh_vien(model, pairs, variables, fixed_times):
+        model.Add(violation == 0)
+
+    scheduled = []
+    status_name = "NO_CANDIDATES"
+    if objective:
+        model.Maximize(sum(objective))
+        solver = cp_model.CpSolver()
+        solver.parameters.max_time_in_seconds = time_limit
+        solver.parameters.num_search_workers = 4
+        status = solver.Solve(model)
+        status_name = solver.StatusName(status)
+        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            for flag, slot, members in decisions:
+                if solver.Value(flag):
+                    day, period0 = divmod(slot, spd)
+                    for sid in members:
+                        s = sections[sid]
+                        p_start = period0 + 1
+                        p_end = period0 + s["duration"]
+                        scheduled.append({
+                            "sectionId": sid,
+                            "classCode": s.get("class_code"),
+                            "courseName": s.get("course_name"),
+                            "slot": slot,
+                            "day": day,
+                            "periodStart": p_start,
+                            "periodEnd": p_end,
+                            "timeLabel": f"{DAY_LABELS_VN[day]}, tiết {p_start}-{p_end}",
+                        })
+            scheduled.sort(key=lambda item: item["sectionId"])
+
+    scheduled_ids = {item["sectionId"] for item in scheduled}
+    unresolved = [
+        {
+            "sectionId": sid,
+            "classCode": sections[sid].get("class_code"),
+            "courseName": sections[sid].get("course_name"),
+            "reason": reasons.get(sid, "CONFLICT_OR_TIMEOUT"),
+        }
+        for sid in targets
+        if sid not in scheduled_ids
+    ]
+    return {
+        "mode": mode,
+        "status": status_name,
+        "total": len(targets),
+        "scheduledCount": len(scheduled),
+        "scheduled": scheduled,
+        "unresolved": unresolved,
+    }
