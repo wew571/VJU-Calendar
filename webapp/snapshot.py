@@ -15,6 +15,7 @@ import os
 from database import load_data_from_db, save_data_to_db, load_meta_json, save_meta_json
 from domain.luoi import dat_lich_ban_dau
 from state import STATE
+from domain.schedule_versions import Stale
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,8 @@ def save_snapshot(raise_on_error=True, *, metadata=None):
                                     metadata=metadata)
         if not saved:
             raise PersistenceError("Database không xác nhận lưu dữ liệu.")
+    except Stale:
+        raise
     except Exception as exc:
         logger.error("Không thể lưu dữ liệu (%s)", type(exc).__name__)
         if raise_on_error:

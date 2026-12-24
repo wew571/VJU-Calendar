@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 chưa bắt đầu
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 đang triển khai T08
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -17,7 +17,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T04 | Đồng bộ kéo thả, lưu, xuất và thông báo lỗi | T03 | 1 | M1 |
 | [x] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
 | [x] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
-| [ ] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
+| [x] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
 | [ ] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
 | [ ] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
 | [ ] | T10 | Chạy thử xuyên suốt, diễn tập nâng cấp và quay lui | T09 | 2–3 | M4 |
@@ -156,11 +156,11 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 ### T07 — Lưu phương án có phiên bản
 
-- [ ] Tạo `test/backend/test_schedule_versions.py` kiểm tra DB mới, DB cũ đã có dữ liệu, nâng cấp hai lần, restart, hai người ghi từ cùng phiên bản và thay file làm lặp ID buổi.
-- [ ] Bổ sung schema qua `webapp/database.py` theo cách thêm mới, có phiên bản migration. Tạo `webapp/domain/schedule_versions.py`. Mỗi bộ dữ liệu có `datasetId` và `revision`. Mỗi phương án có `planId, datasetId, baseRevision, ownerId, scope, status, version, payload, createdAt`.
-- [ ] Lưu dữ liệu đủ tái hiện phương án, gồm giờ, GV, ghim, chốt, nguồn giờ, tham số và kết quả kiểm tra. Không sao chép tài khoản hoặc thông tin liên hệ không cần thiết vào phương án.
-- [ ] Mọi thay đổi đầu vào ảnh hưởng đến lịch phải tăng revision trong cùng giao dịch. Ghi có điều kiện theo revision, trả `409 STALE_REVISION` nếu bản nền đã đổi. Thay thế toàn bộ tạo datasetId mới. Gộp dữ liệu tăng revision.
-- [ ] Kiểm tra cùng một bộ test trên SQLite và MySQL tạm. So lại giá trị khóa số sau khi chuyển đổi JSON và dữ liệu cũ sau nâng cấp.
+- [x] Tạo `test/backend/test_schedule_versions.py` kiểm tra DB mới, DB cũ đã có dữ liệu, nâng cấp hai lần, restart, hai người ghi từ cùng phiên bản và thay file làm lặp ID buổi.
+- [x] Bổ sung schema qua `webapp/database.py` theo cách thêm mới, có phiên bản migration. Tạo `webapp/domain/schedule_versions.py`. Mỗi bộ dữ liệu có `datasetId` và `revision`. Mỗi phương án có `planId, datasetId, baseRevision, ownerId, scope, status, version, payload, createdAt`.
+- [x] Lưu dữ liệu đủ tái hiện phương án, gồm giờ, GV, ghim, chốt, nguồn giờ, tham số và kết quả kiểm tra. Không sao chép tài khoản hoặc thông tin liên hệ không cần thiết vào phương án.
+- [x] Mọi thay đổi đầu vào ảnh hưởng đến lịch phải tăng revision trong cùng giao dịch. Ghi có điều kiện theo revision, trả `409 STALE_REVISION` nếu bản nền đã đổi. Thay thế toàn bộ tạo datasetId mới. Gộp dữ liệu tăng revision.
+- [x] Kiểm tra cùng một bộ test trên SQLite và MySQL tạm. So lại giá trị khóa số sau khi chuyển đổi JSON và dữ liệu cũ sau nâng cấp.
 
 **Đạt khi** chạy nâng cấp lại không nhân đôi dữ liệu, hai yêu cầu đồng thời chỉ một yêu cầu được ghi trên cùng phiên bản, phương án cũ vẫn mở xem được sau restart.
 
@@ -300,3 +300,7 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - Kiểm tra trên bản tách từ Git với hai cấu hình mẫu và SQLite biệt lập. Lệnh chạy là `py -m pytest test/backend -q --tb=short`, `npm --prefix frontend test -- --maxWorkers=4`, `npm --prefix frontend run build`. Frontend trong workspace chạy với 3 worker. Build còn cảnh báo chunk trên 500 kB.
 - Edge trên máy cục bộ đã xác nhận mở “Xếp từng bước”, thấy 86 buổi chặn, chuyển sang “Xếp lịch tự động”, thấy 145 buổi cần kiểm tra, mở hồ sơ, quay lại tự kiểm tra với từ khóa CT, chạy thử, mở đủ 79 dòng mất giờ và nút lưu bị khóa. Bản tự động chỉ để xem khi dùng giờ sinh trong chế độ kiểm thử. Quyền và chính sách lưu từng bước giữ nguyên như M1.
 - Giới hạn còn lại là bản nháp dùng chung, chưa tách phiên bản theo tài khoản và chưa xác minh trên MySQL/Azure. M2 không thay schema. Nếu cần quay lui, dùng cả giao diện và backend tại `7917a17` sau khi sao lưu dữ liệu. Không dùng riêng giao diện M2 với API cũ vì thiếu endpoint kiểm tra đầu vào.
+
+## Nhật ký M3 · 24/12/2026
+
+- T07 · Thêm hai bảng và schemaVersion 1. SQLite và MySQL 8.0.44 tạm đều qua 2/2 test nâng cấp lặp lại, mở lại phương án, đổi dataset, giữ khóa số và tranh ghi. Phiên nhập dùng chung phiên bản DB.

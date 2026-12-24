@@ -77,6 +77,9 @@ def update_system_config(payload, persist_file=True):
     except Exception as exc:
         app_config.apply_config_in_place(previous)
         sync_dependent_globals()
+        from domain.schedule_versions import Stale
+        if isinstance(exc, Stale):
+            raise
         raise PersistenceError("Không thể lưu cấu hình.") from exc
 
     is_testing = has_app_context() and bool(current_app.config.get("TESTING"))

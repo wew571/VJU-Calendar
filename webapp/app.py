@@ -45,7 +45,8 @@ from flask import Flask, g, jsonify, request
 from api import register_blueprints
 from api.authz import protect_api_request
 from database import create_user, get_database_path, initialize_database, list_users
-from domain import import_sessions
+from domain import import_sessions, schedule_versions as versions
+from database import get_engine
 from domain.hoan_tac import nap_moc
 from domain.system_config import load_persisted_config_on_startup
 from snapshot import PersistenceError, load_snapshot
@@ -91,6 +92,34 @@ def unlock_api_state(error):
 
 
 app.before_request(protect_api_request)
+
+
+@app.before_request
+def bind_version():
+    if not request.path.startswith("/api/") or request.path.startswith("/api/auth/"):
+        return
+    g.schedule_base = get_engine().schedule_base
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        for header, key in (("X-Dataset-Id", "datasetId"), ("X-Revision", "revision")):
+            if header in request.headers and request.headers[header] != str(g.schedule_base[key]):
+                raise versions.Stale()
+
+
+@app.after_request
+def include_version(response):
+    if "schedule_base" in g:
+        base = get_engine().schedule_base
+        response.headers["X-Dataset-Id"] = base["datasetId"]
+        response.headers["X-Revision"] = str(base["revision"])
+    return response
+
+
+@app.errorhandler(versions.Stale)
+def stale_version(error):
+    if "before_write" in g:
+        STATE.clear()
+        STATE.update(g.before_write)
+    return jsonify(code="STALE_REVISION", error="Dữ liệu hoặc phương án đã đổi. Hãy tải lại."), 409
 
 
 @app.before_request

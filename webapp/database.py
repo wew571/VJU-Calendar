@@ -15,7 +15,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from flask import current_app, has_app_context
+from flask import current_app, has_app_context, has_request_context, g, request
+from domain import schedule_versions as versions
 from sqlalchemy import (
     Boolean,
     Column,
@@ -515,6 +516,8 @@ def get_engine(path=None):
             engine = create_engine(url)
 
     metadata.create_all(engine)
+    versions.migrate(engine)
+    engine.schedule_base = versions.current(engine)
     _ENGINES_BY_URL[url] = engine
     return engine
 
@@ -538,6 +541,19 @@ def _unique_code(base_code, fallback_suffix, used):
     return candidate
 
 
+def _advance_schedule(engine, conn):
+    active = has_request_context()
+    base = getattr(g, "schedule_base", engine.schedule_base) if active else engine.schedule_base
+    replace = active and (request.endpoint == "manual.api_manual_init" or
+                          (request.endpoint == "import_excel.api_manual_import_commit" and
+                           request.get_json().get("mode") == "replace"))
+    new = versions.advance(conn, base, replace)
+    if active and g.get("applying"):
+        versions.change(conn, g.applying, status="applied", appliedBy=g.current_user["id"],
+                        appliedAt=versions.now())
+    return new
+
+
 def save_data_to_db(data, extra=None, co_huu=None, path=None, *, metadata=None):
     """Đồng bộ toàn bộ dữ liệu học phần, giảng viên và lịch học vào 7 bảng ERD + metadata."""
     if not data or not isinstance(data, dict):
@@ -552,6 +568,7 @@ def save_data_to_db(data, extra=None, co_huu=None, path=None, *, metadata=None):
     slots_per_day = (data.get("params") or {}).get("slotsPerDay", 13)
 
     with engine.begin() as conn:
+        new = _advance_schedule(engine, conn)
         conn.execute(delete(schedules_table))
         conn.execute(delete(classes_table))
         conn.execute(delete(lecturer_availabilities_table))
@@ -716,6 +733,7 @@ def save_data_to_db(data, extra=None, co_huu=None, path=None, *, metadata=None):
             conn.execute(delete(metadata_table).where(metadata_table.c.key == key))
             conn.execute(insert(metadata_table).values(key=key, value=_clean_for_json(value)))
 
+    engine.schedule_base = new
     return True
 
 
@@ -741,8 +759,10 @@ def load_data_from_db(path=None):
 def save_meta_json(key, value, path=None):
     engine = get_engine(path=path)
     with engine.begin() as conn:
+        new = _advance_schedule(engine, conn)
         conn.execute(delete(metadata_table).where(metadata_table.c.key == key))
         conn.execute(insert(metadata_table).values(key=key, value=_clean_for_json(value)))
+    engine.schedule_base = new
     return True
 
 
@@ -761,6 +781,7 @@ def load_meta_json(key, path=None):
 def clear_runtime_state_in_db(path=None):
     engine = get_engine(path=path)
     with engine.begin() as conn:
+        new = _advance_schedule(engine, conn)
         conn.execute(delete(schedules_table))
         conn.execute(delete(classes_table))
         conn.execute(delete(lecturer_availabilities_table))
@@ -773,3 +794,4 @@ def clear_runtime_state_in_db(path=None):
                 metadata_table.c.key.in_(["raw_state", "extra", "co_huu", "moc_hoan_tac"])
             )
         )
+    engine.schedule_base = new

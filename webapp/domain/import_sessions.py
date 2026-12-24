@@ -6,13 +6,14 @@ from time import monotonic as now
 TTL_SECONDS = 15 * 60
 MAX_PENDING = 12
 _pending = {}
-_revision = 0
+def _base():
+    from database import get_engine
+    return get_engine().schedule_base
+
 
 
 def invalidate():
     """Any change to the shared input invalidates both kinds of preview."""
-    global _revision
-    _revision += 1
     _pending.clear()
 
 
@@ -29,8 +30,8 @@ def register(owner, kind, payload):
         del _pending[next(iter(_pending))]
     key = token_urlsafe(24)
     _pending[key] = {"owner": owner, "kind": kind, "payload": payload,
-                     "expires": now() + TTL_SECONDS}
-    return {"importId": key, "expiresInSeconds": TTL_SECONDS, "baseRevision": _revision}
+                     "base": _base(), "expires": now() + TTL_SECONDS}
+    return {"importId": key, "expiresInSeconds": TTL_SECONDS, "baseRevision": _base()["revision"], "datasetId": _base()["datasetId"]}
 
 
 def resolve(owner, kind, key):
@@ -38,7 +39,7 @@ def resolve(owner, kind, key):
     if not isinstance(key, str) or not key:
         return None, ("Thiếu mã lượt nhập. Hãy tải file lên để xem trước lại.", 400)
     item = _pending.get(key)
-    if not item or item["kind"] != kind:
+    if not item or item["kind"] != kind or item["base"] != _base():
         return None, ("Lượt nhập đã dùng, hết hạn hoặc dữ liệu đã thay đổi. Hãy xem trước lại.", 409)
     if item["owner"] != owner:
         return None, ("Lượt nhập thuộc tài khoản khác.", 403)
