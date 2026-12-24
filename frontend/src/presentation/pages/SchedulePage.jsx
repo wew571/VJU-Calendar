@@ -187,7 +187,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     ...(fixedProgram ? { programs: [fixedProgram] } : {}),
   });
   const handlePhamViChange = async (next) => {
-    if (programCuaGdct) return;
+    if (programCuaGdct || pendingMove) return;
     if (plan && !(await showOfficial())) return;
     setPhamVi(next);
     set(boLocTheoPhamVi(next));
@@ -466,7 +466,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted px-3 py-2 text-sm">
           <strong>Bản nháp · {plan.name}</strong>
           <span>Nền {plan.baseRevision} · phiên bản {plan.version} · Đã lưu trong Bản đã lưu</span>
-          <button type="button" className="ml-auto underline" disabled={loading}
+          <button type="button" className="ml-auto underline" disabled={loading || Boolean(pendingMove)}
             onClick={async () => { if (await showOfficial()) setAppliedMove(false); }}>
             Về lịch chính thức
           </button>

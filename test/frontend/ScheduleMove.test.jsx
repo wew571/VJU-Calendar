@@ -11,7 +11,7 @@ vi.mock("@/presentation/timetable/LessonGridBoard", () => ({
 
 afterEach(cleanup);
 
-function drop() {
+function drop(extra = {}) {
   const doMoveLesson = vi.fn();
   const onPendingMoveChange = vi.fn();
   useAppData.mockReturnValue({
@@ -19,7 +19,7 @@ function drop() {
       teachers: [], courses: [], params: { numDays: 6, slotsPerDay: 13 } },
     guestResult: { lessons: [{ id: 1, teacherId: 1, teacherType: "GUEST", teacherName: "Test",
       courseName: "Math", slot: 1, duration: 2, day: 0, period: 1 }] },
-    doMoveLesson,
+    doMoveLesson, ...extra,
   });
   render(<SchedulePage role="assistant" filter={DEFAULT_FILTER} onFilterChange={vi.fn()}
     onPendingMoveChange={onPendingMoveChange} />);
@@ -54,4 +54,15 @@ it.each([true, false])("only asks for reasons on overridable conflicts (%s)", as
     expect(screen.queryByText("Ô này đang có vấn đề")).toBeNull();
     expect(screen.getByRole("button", { name: "Áp dụng" })).toBeEnabled();
   }
+});
+
+it("does not leave a selected draft while a move awaits confirmation", async () => {
+  const showOfficial = vi.fn().mockResolvedValue(true);
+  drop({ plan: { name: "A" }, showOfficial });
+  const back = screen.getByRole("button", { name: "Về lịch chính thức" });
+  expect(back).toBeDisabled();
+  fireEvent.click(back);
+  expect(showOfficial).not.toHaveBeenCalled();
+  apply();
+  await waitFor(() => expect(back).toBeEnabled());
 });
