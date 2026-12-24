@@ -186,9 +186,9 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     ...patch,
     ...(fixedProgram ? { programs: [fixedProgram] } : {}),
   });
-  const handlePhamViChange = (next) => {
+  const handlePhamViChange = async (next) => {
     if (programCuaGdct) return;
-    if (plan) showOfficial();
+    if (plan && !(await showOfficial())) return;
     setPhamVi(next);
     set(boLocTheoPhamVi(next));
   };
@@ -467,7 +467,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           <strong>Bản nháp · {plan.name}</strong>
           <span>Nền {plan.baseRevision} · phiên bản {plan.version} · Đã lưu trong Bản đã lưu</span>
           <button type="button" className="ml-auto underline" disabled={loading}
-            onClick={() => { setPendingMove(null); setAppliedMove(false); showOfficial(); }}>
+            onClick={async () => { if (await showOfficial()) setAppliedMove(false); }}>
             Về lịch chính thức
           </button>
         </div>

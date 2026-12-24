@@ -121,6 +121,11 @@ def test_replaces_publication_only_on_next_publish(flow):
     assert post(assistant, next_path + "/publish", 3).status_code == 200
     changed = viewer.get("/api/data").json
     assert changed["publishedPlanId"] == trial["planId"]
+    for url in ("/api/manual/export", "/api/manual/export-luoi"):
+        stale = viewer.post(url, json={}, headers={"X-Published-Plan": first["publishedPlanId"]})
+        assert stale.status_code == 409
+    assert viewer.post("/api/manual/export", json={}, headers={
+        "X-Published-Plan": changed["publishedPlanId"]}).status_code == 200
     assert changed["teachers"][2]["nameRaw"] == "Updated"
 
 

@@ -4,6 +4,7 @@ import { selection, bindAccount } from "./planSelection";
 
 let csrfToken = null;
 let base = {};
+let dataRequest = 0;
 
 function headersFor(method, body) {
   const headers = {};
@@ -16,6 +17,7 @@ function headersFor(method, body) {
 
 async function request(path, { method = "GET", body, headers } = {}) {
   const active = selection;
+  const readId = path === "/api/data" ? ++dataRequest : null;
   const selected = active.headers(path);
   const officialWrite = method !== "GET" && !path.startsWith("/api/auth/");
   const res = await fetch(path, {
@@ -43,8 +45,11 @@ async function request(path, { method = "GET", body, headers } = {}) {
       }
     }
     if (path === "/api/data" || (officialWrite && (json?.classes || path.startsWith("/api/config")))) {
+      if (readId !== null && readId !== dataRequest) return json;
+      if (officialWrite) dataRequest++;
       const dataset = res.headers?.get?.("X-Dataset-Id");
-      if (dataset) base = { "X-Dataset-Id": dataset, "X-Revision": res.headers.get("X-Revision") };
+      if (json?.publishedPlanId) base = { "X-Published-Plan": json.publishedPlanId };
+      else if (dataset) base = { "X-Dataset-Id": dataset, "X-Revision": res.headers.get("X-Revision") };
     }
   }
   return json;
@@ -83,7 +88,7 @@ export async function apiUpload(path, file, field = "file") {
 export async function apiDownload(path, body, tenFileMacDinh = "tai-ve.xlsx") {
   const res = await fetch(path, {
     method: "POST",
-    headers: { ...headersFor("POST", true), ...selection.headers(path) },
+    headers: { ...headersFor("POST", true), ...base, ...selection.headers(path) },
     body: JSON.stringify(body ?? {}),
   });
   if (!res.ok) {

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import * as scheduler from "../services/schedulerService";
 import { chuanHoa as chuanHoaPhamVi } from "../adapters/phamVi";
 import { useEventLog } from "./EventLogContext";
@@ -14,7 +14,7 @@ export function AppDataProvider({ children }) {
   const { log } = useEventLog();
   const [data, setData] = useState(null); // shape cua _build_data_response()
   const [plan, setPlan] = useState(null);
-  const [official, setOfficial] = useState(null);
+  const generation = useRef(0);
   const [guestResult, setGuestResult] = useState(null);
   // PHAM VI XEP dang chon: {programs, cohorts} hoac null (= toan khoa). Song o
   // day chu khong o SchedulePage vi ca hai nut "Xep"/"Ghep" deu phai gui dung
@@ -32,6 +32,7 @@ export function AppDataProvider({ children }) {
   // Bao 1 action bang loading/error + ghi log; messageFn(result) tra ve dong
   // log khi thanh cong (khong bat buoc), errorPrefix ghep vao khi loi.
   const runAction = useCallback(async (fn, { onSuccess, messageFn, errorPrefix } = {}) => {
+    generation.current++;
     setLoading(true);
     setError(null);
     try {
@@ -40,7 +41,6 @@ export function AppDataProvider({ children }) {
       if (result?.classes) {
         selection.select(null);
         setPlan(null);
-        setOfficial(result);
       }
       onSuccess?.(result);
       if (messageFn) log(messageFn(result), "success");
@@ -100,13 +100,13 @@ export function AppDataProvider({ children }) {
   // mot dong do vao Nhat ky va set error ngay man dau tien, bao loi cho thu khong
   // phai loi. Cac loi khac (mat mang, 500) van phai bao binh thuong.
   useEffect(() => {
+    const initial = generation.current;
     let cancelled = false;
 
     scheduler.getData()
       .then((res) => {
-        if (cancelled) return;
+        if (cancelled || initial !== generation.current) return;
         setData(res);
-        setOfficial(res);
         if (res.publishedPlanId) {
           setGuestResult(res.guestResult);
           setResidentResult(res.residentResult);
@@ -115,7 +115,7 @@ export function AppDataProvider({ children }) {
         // Chi hoi ket qua giai KHI da co du lieu - khong co du lieu thi chac chan
         // khong co ket qua, hoi them chi ton mot vong goi.
         return scheduler.getResults().then((r) => {
-          if (cancelled) return;
+          if (cancelled || initial !== generation.current) return;
           if (r.plan?.stale || (r.plan && r.plan.status !== "draft")) {
             selection.select(null);
             setGuestResult(res.guestResult);
@@ -132,7 +132,7 @@ export function AppDataProvider({ children }) {
         });
       })
       .catch((err) => {
-        if (cancelled || err.status === 400) return; // chua co du lieu - binh thuong
+        if (cancelled || initial !== generation.current || err.status === 400) return; // chua co du lieu - binh thuong
         setError(err.message);
         log(`Không lấy được dữ liệu: ${err.message}`, "error");
       });
@@ -211,6 +211,7 @@ export function AppDataProvider({ children }) {
   // ly do" la MOT BUOC BINH THUONG cua luong keo-tha (component se tu mo hop
   // thoai xin ly do), khong phai that bai - log no vao Nhat ky la nhieu.
   const doMoveLesson = useCallback(async (sectionId, slot, reason) => {
+    generation.current++;
     setLoading(true);
     setError(null);
     try {
@@ -517,13 +518,24 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, apDungPhanHoi]);
 
-  function showOfficial() {
-    selection.select(null);
-    setPlan(null);
-    setGuestResult(official?.guestResult ?? null);
-    setResidentResult(official?.residentResult ?? null);
-    setGd2HetHieuLuc(false);
-    setPhamVi(null);
+  async function showOfficial() {
+    const request = ++generation.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const latest = await scheduler.getData();
+      if (request !== generation.current) return false;
+      selection.select(null);
+      setPlan(null);
+      apDungPhanHoi(latest);
+      setPhamVi(null);
+      return true;
+    } catch (err) {
+      if (request === generation.current) setError("Không tải được lịch chính thức. " + err.message);
+      return false;
+    } finally {
+      if (request === generation.current) setLoading(false);
+    }
   }
 
   const value = {

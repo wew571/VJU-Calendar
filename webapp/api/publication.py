@@ -47,4 +47,7 @@ def viewer_schedule():
         return jsonify(published)
     if endpoint == "solve.api_results":
         return jsonify({k: published[k] for k in ("guestResult", "residentResult", "phamVi", "publishedPlanId")})
+    expected = request.headers.get("X-Published-Plan")
+    if expected is not None and expected != published["publishedPlanId"]:
+        return loi("Lịch công bố đã đổi. Hãy tải lại trước khi xuất.", 409)
     g.published_classes = published["classes"]
