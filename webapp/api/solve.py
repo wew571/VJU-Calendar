@@ -27,6 +27,7 @@ from domain import nhom_sinh_vien as nsv
 from domain import pham_vi as pv
 from domain.automatic_schedule import plan_automatic_schedule
 from domain.readiness import check_readiness
+from domain.schedule_comparison import grid_assignments, build_comparison
 from domain.imported_conflict_repair import is_import_lock
 from domain.luoi import (_goi_ket_qua, attach_ca_hai, attach_override_metadata, buoi_tren_luoi, dong_bo_ket_qua,
                          gan_buoi_don_vi_khac)
@@ -108,6 +109,7 @@ def api_solve_guest(data):
         )
 
     discard_replacement()
+    before = grid_assignments(data, STATE["guestResult"], STATE["residentResult"])
     gio_truoc = pv.gio_truoc_khi_giai(data)
     with tam_bo_ghim(data):
         with pv.ghim_ngoai_pham_vi(data, trong, gio_truoc):
@@ -169,6 +171,8 @@ def api_solve_guest(data):
         # Con so tom tat cua LAN GHEP CO HUU truoc do khong con dung (buoc 3 phai
         # chay lai cho pham vi nay) - bo di, tha de trong con hon in mot con so cu.
         STATE["residentResult"].pop("phamVi", None)
+    result["comparison"] = build_comparison(
+        data, before, result, STATE["residentResult"], trong, pham_vi, "guest")
     return jsonify({**result, "residentResult": STATE["residentResult"]})
 
 
@@ -274,6 +278,7 @@ def api_solve_resident(data):
         return loi("Phạm vi xếp đã đổi — cần chạy lại bước Xếp thỉnh giảng cho phạm vi này trước.")
     had_draft = bool(STATE.get("teacher_replacement_draft"))
     discard_replacement()
+    before = grid_assignments(data, STATE["guestResult"], STATE["residentResult"])
     trong, gio_truoc = _bo_du_lieu_cua_pham_vi(data, pham_vi)
     pairs = nsv.cac_cap_can_ne(data)
     external_slots = nsv.gio_lop_khong_xep(data)
@@ -325,8 +330,10 @@ def api_solve_resident(data):
         if strict:
             STATE["residentResult"]["strictResidentMerge"] = strict_merge_summary(
                 data, fixed, STATE["guestResult"], STATE["residentResult"], trong, pairs)
-        return jsonify({**STATE["residentResult"], "guestResult": STATE["guestResult"]})
-    if had_draft:
+    result = STATE["residentResult"]
+    result["comparison"] = build_comparison(
+        data, before, STATE["guestResult"], result, trong, pham_vi, "resident")
+    if enabled or repair_imported or had_draft:
         return jsonify({**result, "guestResult": STATE["guestResult"]})
     return jsonify(result)
 
@@ -344,6 +351,7 @@ def api_solve_automatic(data):
         return loi("Phạm vi này không có lớp cần xếp lịch.")
     previous = {key: STATE[key] for key in ("guestResult", "residentResult", "teacher_replacement_draft", "pham_vi")}
     discard_replacement()
+    before = grid_assignments(data, STATE["guestResult"], STATE["residentResult"])
     baseline = pv.gio_truoc_khi_giai(data)
     # A partial solve must respect the official reservations outside its scope.
     for sid, section in sections.items():
@@ -370,6 +378,8 @@ def api_solve_automatic(data):
         result.update(initial=False, status=report["solverStatus"], elapsedSeconds=report["elapsedSeconds"])
         results[key] = result
     results["residentResult"]["automaticSchedule"] = {**report, "pending": True}
+    results["residentResult"]["comparison"] = build_comparison(
+        data, before, results["guestResult"], results["residentResult"], inside, scope, "automatic")
     mutable = {sid for sid in inside if not sections[sid].get("chot") or is_import_lock(sections[sid])}
     STATE["teacher_replacement_draft"] = {
         "kind": "automatic", "owner": g.current_user["id"],

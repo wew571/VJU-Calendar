@@ -178,6 +178,7 @@ def dong_bo_ket_qua(data, bo_vi_tri_cu=(), chi_pha=None):
                 STATE[khoa] = _goi_ket_qua(data, loai, lessons)
                 attach_override_metadata(data, STATE[khoa], loai)
             continue
+        cu.pop("comparison", None)
         cu["lessons"] = lessons
         cu["placedCount"] = sum(1 for l in lessons if not l.get("boQua"))
         cu["total"] = sum(1 for s in data["sections"].values()

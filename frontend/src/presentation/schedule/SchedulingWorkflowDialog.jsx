@@ -1,12 +1,13 @@
 import { TriangleAlert } from "lucide-react";
 import PhamViXepPanel from "./PhamViXepPanel";
+import ScheduleComparison from "./ScheduleComparison";
 import ScheduleReadiness from "./ScheduleReadiness";
 import WorkflowStrip from "./WorkflowStrip";
 import { Notice } from "@/components/shared/notice";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export default function SchedulingWorkflowDialog({
-  readinessMode, onFix, onRunAutomatic, previewPending,
+  comparison, canManageData, readinessMode, onFix, onRunAutomatic, previewPending,
   open,
   onOpenChange,
   data,
@@ -50,6 +51,7 @@ export default function SchedulingWorkflowDialog({
               ketQuaPhamVi={ketQuaPhamVi}
               lockedProgram={lockedProgram}
             />
+            {!automatic && <ScheduleComparison report={comparison} data={data} canManageData={canManageData} />}
             {!automatic && <>
             <label className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
               <input type="checkbox" checked={autoReplaceTeachers} disabled={loading || !canEdit}

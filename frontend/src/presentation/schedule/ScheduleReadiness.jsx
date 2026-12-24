@@ -42,7 +42,7 @@ export default function ScheduleReadiness({ mode, scope, testerMode = false, dat
         {report && !report.total && <p>Không có buổi cần xếp trong phạm vi này.</p>}
         {report?.total > 0 && <>
           <p role="status">{rows.length}/{report.total} buổi cần kiểm tra · Chưa đánh giá xung đột khi xếp.</p>
-          {!report.canRun && <p className="font-medium">Cần xử lý các buổi chặn bước thỉnh giảng trước.</p>}
+          {!report.canRun && <p className="font-medium">Có {rows.filter((row) => row.issues.some((i) => i.severity === "blocking")).length} buổi chặn bước thỉnh giảng.</p>}
           {previewPending && <p>Hủy hoặc lưu đề xuất hiện tại trước khi chỉnh dữ liệu.</p>}
           {rows.length > 0 && <>
             {!onFix && !previewPending && <p>Liên hệ Trợ lý khoa để cập nhật dữ liệu theo mã lớp.</p>}

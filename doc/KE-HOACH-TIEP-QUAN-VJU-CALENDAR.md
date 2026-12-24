@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 hoàn tất · M2 đã xong T05, đang triển khai T06
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 hoàn tất · M2 đang nghiệm thu
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -16,7 +16,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T03 | Tách lượt nhập Excel và danh sách giảng viên | T02 | 1–2 | M1 |
 | [x] | T04 | Đồng bộ kéo thả, lưu, xuất và thông báo lỗi | T03 | 1 | M1 |
 | [x] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
-| [ ] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
+| [x] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
 | [ ] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
 | [ ] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
 | [ ] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
@@ -144,11 +144,11 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 ### T06 — So sánh kết quả theo cùng một mẫu
 
-- [ ] Tạo `test/backend/test_schedule_comparison.py`. Cố định một mẫu nhỏ có buổi mất giờ, đổi giờ, đổi GV, giữ nguyên và xếp mới. Kiểm tra cả hai cách giải cùng phạm vi.
-- [ ] Tạo `webapp/domain/schedule_comparison.py` với `compare_schedule(before, after, scope) -> dict`. So theo ID buổi trong cùng bộ dữ liệu. Tách riêng xung đột ngoài phạm vi, buổi thiếu GV và buổi mất giờ. Kiểm tra `đã xếp + chờ = tổng trong phạm vi`.
-- [ ] Tích hợp vào `webapp/api/solve.py`, `frontend/src/adapters/scheduleView.js`, `SchedulePage.jsx` và `ProblemInbox.jsx`. Cho phép bấm xem danh sách bị ảnh hưởng. Cảnh báo nổi bật nếu số buổi có lịch giảm.
-- [ ] Mở rộng `test/frontend/problemInbox.test.js`. Kiểm tra cả tình huống 0 xung đột nhưng còn chờ, dữ liệu trống, bộ lọc không có kết quả và chế độ kiểm thử.
-- [ ] Chạy lại file FATE. Đối chiếu từng buổi từng có giờ nay bị bỏ khỏi phương án. Ghi lý do thay đổi so với mốc 79. Giữ nguyên chính sách chốt cho đến khi quyết định nghiệp vụ được xác nhận.
+- [x] Tạo `test/backend/test_schedule_comparison.py`. Cố định một mẫu nhỏ có buổi mất giờ, đổi giờ, đổi GV, giữ nguyên và xếp mới. Kiểm tra cả hai cách giải cùng phạm vi.
+- [x] Tạo `webapp/domain/schedule_comparison.py` với `compare_schedule(before, after, scope) -> dict`. So theo ID buổi trong cùng bộ dữ liệu. Tách riêng xung đột ngoài phạm vi, buổi thiếu GV và buổi mất giờ. Kiểm tra `đã xếp + chờ = tổng trong phạm vi`.
+- [x] Tích hợp vào `webapp/api/solve.py`, `frontend/src/adapters/scheduleView.js`, `SchedulePage.jsx` và `ProblemInbox.jsx`. Cho phép bấm xem danh sách bị ảnh hưởng. Cảnh báo nổi bật nếu số buổi có lịch giảm.
+- [x] Thêm `test/frontend/problemInbox.comparison.test.jsx` riêng để giữ nguyên `problemInbox.test.js` chưa theo dõi của người dùng. Kiểm tra cả tình huống 0 xung đột nhưng còn chờ, dữ liệu trống, bộ lọc không có kết quả và chế độ kiểm thử.
+- [x] Chạy lại file FATE. Đối chiếu từng buổi từng có giờ nay bị bỏ khỏi phương án. Ghi lý do thay đổi so với mốc 79. Giữ nguyên chính sách chốt cho đến khi quyết định nghiệp vụ được xác nhận.
 
 **Đạt khi** người dùng phân biệt được “solver đã chạy xong”, “đã xếp đủ” và “được phép ghi chính thức”. Phương án chưa đạt không tự thay dữ liệu đầu vào.
 
@@ -272,4 +272,22 @@ Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa ch�
 | Ngày | Mã việc | Mốc Git | Bằng chứng và quyết định | Tiếp theo |
 |---|---|---|---|---|
 | 24/12/2026 | T05 bắt đầu | 7917a17 | Nhánh `codex/vju-m2-readiness`. Đã lưu riêng diff 8 file có sẵn và test Problem Inbox chưa theo dõi. Tách quy tắc tự động khỏi điều kiện bắt buộc ở bước xếp thỉnh giảng. | Kiểm tra trước khi xếp |
-| 24/12/2026 | T05 | Base 7917a17 | 3 test API/domain và 20 test UI liên quan qua. Hai cách xếp đều kiểm tra trước. Đếm theo ID buổi, giữ giờ cũ hợp lệ, chặn sai quyền. Đã sửa test kéo thả chờ React hoàn tất hiệu ứng. | T06, sau đó kiểm tra hành trình bằng trình duyệt |
+| 24/12/2026 | T05 | 39ba5e8 | 3 test API/domain và 20 test UI liên quan qua. Hai cách xếp đều kiểm tra trước. Đếm theo ID buổi, giữ giờ cũ hợp lệ, chặn sai quyền. Đã sửa test kéo thả chờ React hoàn tất hiệu ứng. | T06, sau đó kiểm tra hành trình bằng trình duyệt |
+| 24/12/2026 | T06 kiểm chứng FATE | Sau 39ba5e8 | Đã so sánh từng ID và giờ gốc của 79 buổi mất giờ. Tự động báo 145 buổi thiếu đầu vào và 162 buổi chờ sau giải. Không thay dữ liệu học phần. | Kiểm tra bản sạch và trình duyệt |
+| 24/12/2026 | T06 | Sau 39ba5e8 | Test so sánh trước/sau của ba thao tác giải và các test giao diện đã qua. Edge mở đúng lớp, quay lại tự kiểm tra, giữ bộ lọc CT, xem danh sách 79 buổi và chặn lưu. | Nghiệm thu toàn M2 |
+
+### Đối chiếu FATE ở M2
+
+Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi trong cùng lần nhập file, trước và sau mỗi lần chạy. Số liệu trong bảng so sánh áp dụng cho phạm vi solver, độc lập với tìm kiếm trên màn hình. Phép so này chỉ giữ theo kết quả đang xem, chưa phải lịch sử phiên bản.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Trước khi xếp từng bước | 100 buổi cần kiểm tra, gồm 86 buổi chặn bước thỉnh giảng và 14 cảnh báo cơ hữu |
+| Trước khi xếp tự động | 145/290 buổi thiếu đầu vào, gồm 90 thiếu GV và 55 thiếu giờ xác nhận |
+| Sau xếp tự động | 207 → 128 buổi có giờ. 128 giữ nguyên, 0 xếp mới, 79 mất giờ. 128 + 162 chờ = 290 |
+| 79 buổi mất giờ | 62 thiếu GV và 17 vướng ràng buộc. Chênh lệch so với mốc cũ bằng 0. Mỗi ID mất giờ có đúng giờ gốc và giờ mới trống |
+| 83 buổi chưa có giờ từ đầu | 28 thiếu GV và 55 thiếu giờ xác nhận |
+| Xung đột | GV 8 → 0, sinh viên 22 → 0, vượt phòng 0 → 0, dạy khác cơ sở trong ngày 1 → 0. Solver trả OPTIMAL nhưng còn 162 chờ nên chưa thể lưu phương án tự động |
+| Dữ liệu nguồn | So sánh toàn bộ dữ liệu học phần trước/sau bằng nhau. Giữ chính sách lưu và chốt hiện hành. Không tự nới ràng buộc |
+
+17 buổi mang mã `CONSTRAINTS` chỉ xác định được sau khi giải. Đây là lý do tổng quát của solver, chưa xác định ràng buộc cụ thể cho từng trường hợp. Không cộng 17 vào số thiếu thông tin trước khi chạy.

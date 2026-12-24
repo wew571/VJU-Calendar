@@ -87,6 +87,9 @@ def api_move_lesson(data):
         # Ghim tay de len tren moi thu -> khong con la lop "de he thong xep lai".
         STATE["bo_ghim"].discard(sid_khac)
 
+    for part in (STATE["guestResult"], STATE["residentResult"]):
+        if part:
+            part.pop("comparison", None)
     kind = s["teacher_type"]
     result = STATE["guestResult"] if kind == "GUEST" else STATE["residentResult"]
     if result is not None:

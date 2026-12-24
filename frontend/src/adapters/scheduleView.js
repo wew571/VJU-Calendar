@@ -240,6 +240,7 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
     lessons,
     gridLessons,
     searchMatchIds,
+    comparison: residentResult?.comparison ?? guestResult?.comparison ?? null,
     totalLessons: withFlags.length,
     // Dem lop CUA KHOA: buoi cua don vi khac dieu phoi (boQua) co mat tren luoi
     // de khong ai xep de vao, nhung no khong phai phan viec cua khoa nen khong

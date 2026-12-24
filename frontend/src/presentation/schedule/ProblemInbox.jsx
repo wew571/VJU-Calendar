@@ -135,7 +135,7 @@ function TabButton({ active, onClick, count, tone, children }) {
  * @param onPlace(sectionId, slot) - xep (ghim) 1 buoi CHUA xep duoc vao 1 khung
  *   gio con trong (tab "Chua xep duoc"). Khong truyen thi tab do an nut xep.
  */
-export default function ProblemInbox({ inbox, activeId, onPick, onClear, onPlace, onHocChung }) {
+export default function ProblemInbox({ inbox, comparison, activeId, onPick, onClear, onPlace, onHocChung }) {
   const [tab, setTab] = useState(TAB.VAN_DE);
   const [openUnplacedId, setOpenUnplacedId] = useState(null);
   const [placing, setPlacing] = useState(null); // {sectionId, slot} dang xu ly
@@ -152,6 +152,13 @@ export default function ProblemInbox({ inbox, activeId, onPick, onClear, onPlace
     (it) => it.reason !== UNPLACED_REASON.NOT_SUBMITTED,
   );
 
+  const waiting = comparison?.waiting.length ?? 0;
+  const summary = waiting > 0 && (
+    <p className="rounded-md bg-amber-500/10 p-2 text-xs">
+      Lần xếp vừa rồi còn {waiting} buổi chờ xếp trong toàn phạm vi đã chọn.
+      Mở “Chờ xếp” ở bảng so sánh để xem danh sách.
+    </p>
+  );
   if (!inbox || (inbox.total === 0 && unplacedItems.length === 0)) {
     return (
       <Shell>
@@ -164,10 +171,10 @@ export default function ProblemInbox({ inbox, activeId, onPick, onClear, onPlace
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-700">
+        {summary || <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-700">
           <CircleCheck className="size-4 shrink-0" />
           {inbox?.daLoc ? "Phạm vi đang lọc không có vấn đề nào" : "Không có vấn đề nào"}
-        </div>
+        </div>}
         <DaChot items={inbox?.daChotItems} activeId={activeId} onPick={onPick} />
         <ChuaGhiKhoa so={inbox?.chuaGhiKhoaCount} />
       </Shell>
@@ -210,6 +217,7 @@ export default function ProblemInbox({ inbox, activeId, onPick, onClear, onPlace
         )}
       </div>
 
+      {summary}
       <div className="glass-segmented flex items-center gap-1 rounded-lg border p-1">
         <TabButton active={tab === TAB.VAN_DE} onClick={() => setTab(TAB.VAN_DE)} count={vanDeCount} tone="red">
           Vấn đề
@@ -236,7 +244,7 @@ export default function ProblemInbox({ inbox, activeId, onPick, onClear, onPlace
 
       {tab === TAB.VAN_DE && (
         <div className="-mr-1 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-          {groups.length === 0 && (
+          {groups.length === 0 && !waiting && (
             <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-700">
               <CircleCheck className="size-4 shrink-0" />
               Không có vấn đề nào
@@ -415,7 +423,7 @@ export default function ProblemInbox({ inbox, activeId, onPick, onClear, onPlace
 
       {tab === TAB.UNPLACED && (
         <div className="-mr-1 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-          {unplacedItems.length === 0 && (
+          {unplacedItems.length === 0 && !waiting && (
             <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-700">
               <CircleCheck className="size-4 shrink-0" />
               Mọi buổi thỉnh giảng đều đã xếp được.
