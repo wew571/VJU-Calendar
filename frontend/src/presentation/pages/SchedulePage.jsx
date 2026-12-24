@@ -81,7 +81,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   onOpenManualSections, resumeCheck, onCheckResumed }) {
   const {
     data, guestResult, residentResult, loading, error, solveGuest, solveResident, solveAutomatic,
-    phamVi, setPhamVi,
+    phamVi, setPhamVi, plan, showOfficial,
     doMoveLesson, doClearOverride, doSaveSchedule, doHocChung, doBoHocChung, doHoanTac,
     gd2HetHieuLuc, discardTeacherReplacement,
   } = useAppData();
@@ -188,6 +188,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   });
   const handlePhamViChange = (next) => {
     if (programCuaGdct) return;
+    if (plan) showOfficial();
     setPhamVi(next);
     set(boLocTheoPhamVi(next));
   };
@@ -460,6 +461,16 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         "schedule-workspace",
       )}
     >
+      {plan && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted px-3 py-2 text-sm">
+          <strong>Bản nháp · {plan.name}</strong>
+          <span>Nền {plan.baseRevision} · phiên bản {plan.version} · Đã lưu trong Bản đã lưu</span>
+          <button type="button" className="ml-auto underline" disabled={loading}
+            onClick={() => { setPendingMove(null); setAppliedMove(false); showOfficial(); }}>
+            Về lịch chính thức
+          </button>
+        </div>
+      )}
       {/* Toan man hinh la ban lam viec: bo thanh tien trinh de nhuong cho luoi. */}
       <div className="flex min-w-0 flex-col gap-2.5 lg:flex-row lg:items-stretch">
         <div className="glass-panel flex min-w-0 flex-1 flex-col justify-center gap-2 rounded-xl border px-3.5 py-2.5">
@@ -576,10 +587,10 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           fullscreen={fullscreen}
           onFullscreenChange={setFullscreen}
           onSaveSchedule={() => doSaveSchedule().then(() => setAppliedMove(false)).catch(() => {})}
-          onHoanTac={() => doHoanTac().then(() => setAppliedMove(false)).catch(() => {})}
+          onHoanTac={() => plan ? showOfficial() : doHoanTac().then(() => setAppliedMove(false)).catch(() => {})}
           onXuatLuoi={handleXuatLuoi}
           replacementPending={previewPending}
-          saveBlocked={Boolean(automatic?.pending && !automatic.canSave)}
+          saveBlocked={Boolean(plan?.stale || (automatic?.pending && !automatic.canSave))}
         />
       </div>
 

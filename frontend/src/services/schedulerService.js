@@ -25,7 +25,7 @@ export const clearOverride = (sectionId) => apiPost("/api/clear-override", { sec
 // thuc cua lop hoc phan (Thu/Tiet BD/Tiet KT/Trang thai).
 export const saveSchedule = () => apiPost("/api/manual/save-schedule");
 export const getState = () => apiGet("/api/state");
-// Ket qua giai dang cache ben Flask - de tai lai trang khong mat luoi da xep.
+// api.js sends the selected plan ID for this tab, or requests the official grid.
 export const getResults = () => apiGet("/api/results");
 
 export const initManual = () => apiPost("/api/manual/init");

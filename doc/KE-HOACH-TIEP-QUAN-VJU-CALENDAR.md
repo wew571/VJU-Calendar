@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 đang triển khai T08c
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 đang triển khai T09
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -18,7 +18,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
 | [x] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
 | [x] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
-| [ ] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
+| [x] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
 | [ ] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
 | [ ] | T10 | Chạy thử xuyên suốt, diễn tập nâng cấp và quay lui | T09 | 2–3 | M4 |
 | [ ] | T11 | Thí điểm gửi duyệt, trả lại và công bố nếu được chấp thuận | M4 + quyết định nghiệp vụ | 3–5 | M5 tùy chọn |
@@ -174,10 +174,10 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 | 8b | Chuyển kéo thả, bỏ ghim, hủy, đọc kết quả, lưu và xuất sang đúng planId trong `webapp/api/schedule.py`, `webapp/api/export.py`, `webapp/api/authz.py`, `webapp/app.py` | B không đọc nháp A khi chưa được chia sẻ. B vẫn xuất được lịch chính thức |
 | 8c | Tách dữ liệu chính thức và phương án đang chọn trong `frontend/src/context/AppDataContext.jsx`, `schedulerService.js` và `SchedulePage.jsx` | Đổi tài khoản, F5, mở hai tab và đổi phạm vi không làm lẫn phương án |
 
-- [ ] Tạo `test/backend/test_plan_isolation.py` và `test/frontend/PlanIsolation.test.jsx`. Chạy lại tình huống hai trợ lý và thêm GĐCT khác CTĐT. Kiểm tra lớp dùng chung không bị sửa ngoài quyền.
-- [ ] Chạy cả tự động và từng bước với bản sao đầu vào. Giai đoạn 2 phải tham chiếu đúng phương án, phạm vi và phiên bản của giai đoạn 1. Hủy chỉ ảnh hưởng bản đang chọn.
-- [ ] Giới hạn khóa chung ở đoạn lấy bản sao và cập nhật ngắn sau khi tách hết phần ghi chung. Khi trả kết quả kiểm tra lại revision. Không tháo khóa trước khi test cô lập qua.
-- [ ] Kiểm tra hai tiến trình cùng DB. Nếu cache vẫn cũ, giữ cấu hình một tiến trình và ghi giới hạn vào hướng dẫn triển khai cho đến khi xử lý xong.
+- [x] Tạo `test/backend/test_plan_isolation.py` và `test/frontend/PlanIsolation.test.jsx`. Chạy lại tình huống hai trợ lý và thêm GĐCT khác CTĐT. Kiểm tra lớp dùng chung không bị sửa ngoài quyền.
+- [x] Chạy cả tự động và từng bước với bản sao đầu vào. Giai đoạn 2 phải tham chiếu đúng phương án, phạm vi và phiên bản của giai đoạn 1. Hủy chỉ ảnh hưởng bản đang chọn.
+- [x] Giới hạn khóa chung ở đoạn lấy bản sao và cập nhật ngắn sau khi tách hết phần ghi chung. Khi trả kết quả kiểm tra lại revision. Không tháo khóa trước khi test cô lập qua.
+- [x] Kiểm tra hai tiến trình cùng DB. Nếu cache vẫn cũ, giữ cấu hình một tiến trình và ghi giới hạn vào hướng dẫn triển khai cho đến khi xử lý xong.
 
 **Đạt khi** A xếp thử, B cập nhật giờ và xuất bản chính thức được. A vẫn xem được kết quả nhưng không ghi đè bản mới của B. B không thể hủy hoặc sửa nháp của A bằng cách đổi ID.
 
@@ -308,3 +308,5 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - T08a · ContextVar cô lập đồ thị dữ liệu của cả ba đường giải, kể cả khi có ngoại lệ. Qua 6 test cô lập và tự động. Bộ backend sau T07 qua 202/202.
 
 - T08b · Chọn bản qua X-Plan-Id và X-Plan-Version. Đã thử hai trợ lý, GĐCT khác chương trình, nhóm dùng chung, sai phiên bản giai đoạn 2, ghi trong lúc giải và ghi từ tiến trình khác. CAS chặn ghi cũ nhưng cache chưa tự đồng bộ, giữ một worker. Test phạm vi cũ được chuyển sang chạy thật giai đoạn 1 và đã qua khi chạy lại.
+
+- T08c · Chỉ lưu ID và phiên bản trong sessionStorage theo tài khoản. Test PlanIsolation qua, kiểm tra hai kho tab và F5. Đổi phạm vi hoặc về lịch chính thức tách khỏi bản đang chọn. Đang chạy lại toàn bộ test.

@@ -1,6 +1,9 @@
 // fetch wrapper mong - goi cung-origin qua Vite dev proxy (vite.config.js
 // chuyen tiep /api/* sang Flask tren 127.0.0.1:5055), khong can CORS.
+import { selection, bindAccount } from "./planSelection";
+
 let csrfToken = null;
+let base = {};
 
 function headersFor(method, body) {
   const headers = {};
@@ -11,10 +14,12 @@ function headersFor(method, body) {
   return headers;
 }
 
-async function request(path, { method = "GET", body } = {}) {
+async function request(path, { method = "GET", body, headers } = {}) {
+  const active = selection;
+  const officialWrite = method !== "GET" && !path.startsWith("/api/auth/");
   const res = await fetch(path, {
     method,
-    headers: headersFor(method, body),
+    headers: { ...headersFor(method, body), ...(officialWrite ? base : {}), ...active.headers(path), ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
@@ -27,6 +32,13 @@ async function request(path, { method = "GET", body } = {}) {
     err.status = res.status;
     err.body = json;
     throw err;
+  }
+  if (active === selection) {
+    if (json?.plan && !path.startsWith("/api/plans")) active.select(json.plan);
+    if (path === "/api/data" || (officialWrite && (json?.classes || path.startsWith("/api/config")))) {
+      const dataset = res.headers?.get("X-Dataset-Id");
+      if (dataset) base = { "X-Dataset-Id": dataset, "X-Revision": res.headers.get("X-Revision") };
+    }
   }
   return json;
 }
@@ -64,7 +76,7 @@ export async function apiUpload(path, file, field = "file") {
 export async function apiDownload(path, body, tenFileMacDinh = "tai-ve.xlsx") {
   const res = await fetch(path, {
     method: "POST",
-    headers: headersFor("POST", true),
+    headers: { ...headersFor("POST", true), ...selection.headers(path) },
     body: JSON.stringify(body ?? {}),
   });
   if (!res.ok) {
@@ -94,7 +106,7 @@ export async function apiDownload(path, body, tenFileMacDinh = "tai-ve.xlsx") {
 }
 
 export const apiGet = (path) => request(path);
-export const apiPost = (path, body) => request(path, { method: "POST", body });
+export const apiPost = (path, body, headers) => request(path, { method: "POST", body, headers });
 export const apiPut = (path, body) => request(path, { method: "PUT", body });
 export const apiPatch = (path, body) => request(path, { method: "PATCH", body });
 export const apiDelete = (path) => request(path, { method: "DELETE" });
@@ -109,12 +121,16 @@ export const updateUserAccount = (userId, payload) => apiPatch(`/api/users/${use
 
 export async function getAuthSession() {
   const result = await apiGet("/api/auth/session");
+  base = {};
+  bindAccount(result.user?.id);
   csrfToken = result.authenticated ? result.csrfToken : null;
   return result;
 }
 
 export async function login(username, password) {
   const result = await apiPost("/api/auth/login", { username, password });
+  base = {};
+  bindAccount(result.user?.id);
   csrfToken = result.csrfToken;
   return result;
 }
@@ -123,6 +139,9 @@ export async function logout() {
   try {
     return await apiPost("/api/auth/logout", {});
   } finally {
+    selection.select(null);
+    bindAccount(null);
+    base = {};
     csrfToken = null;
   }
 }

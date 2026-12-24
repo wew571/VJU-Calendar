@@ -3,6 +3,8 @@ import * as scheduler from "../services/schedulerService";
 import { chuanHoa as chuanHoaPhamVi } from "../adapters/phamVi";
 import { useEventLog } from "./EventLogContext";
 
+import { selection } from "../services/planSelection";
+
 const AppDataContext = createContext(null);
 
 // Noi giu du lieu dang lam viec cua toan SPA - guong lai STATE ben Flask (1
@@ -11,6 +13,8 @@ const AppDataContext = createContext(null);
 export function AppDataProvider({ children }) {
   const { log } = useEventLog();
   const [data, setData] = useState(null); // shape cua _build_data_response()
+  const [plan, setPlan] = useState(null);
+  const [official, setOfficial] = useState(null);
   const [guestResult, setGuestResult] = useState(null);
   // PHAM VI XEP dang chon: {programs, cohorts} hoac null (= toan khoa). Song o
   // day chu khong o SchedulePage vi ca hai nut "Xep"/"Ghep" deu phai gui dung
@@ -32,6 +36,12 @@ export function AppDataProvider({ children }) {
     setError(null);
     try {
       const result = await fn();
+      if (result?.plan) setPlan(result.plan);
+      if (result?.classes) {
+        selection.select(null);
+        setPlan(null);
+        setOfficial(result);
+      }
       onSuccess?.(result);
       if (messageFn) log(messageFn(result), "success");
       return result;
@@ -96,10 +106,19 @@ export function AppDataProvider({ children }) {
       .then((res) => {
         if (cancelled) return;
         setData(res);
+        setOfficial(res);
         // Chi hoi ket qua giai KHI da co du lieu - khong co du lieu thi chac chan
         // khong co ket qua, hoi them chi ton mot vong goi.
         return scheduler.getResults().then((r) => {
           if (cancelled) return;
+          if (r.plan?.stale || (r.plan && r.plan.status !== "draft")) {
+            selection.select(null);
+            setGuestResult(res.guestResult);
+            setResidentResult(res.residentResult);
+            setError("Phương án đã cũ. Đang xem lịch chính thức. Xem lại ở Bản đã lưu.");
+            return;
+          }
+          setPlan(r.plan ?? null);
           if (r.guestResult) setGuestResult(r.guestResult);
           if (r.residentResult) setResidentResult(r.residentResult);
           // Pham vi cua lan giai gan nhat - F5 xong van biet dang xep cho chuong
@@ -191,6 +210,7 @@ export function AppDataProvider({ children }) {
     setError(null);
     try {
       const res = await scheduler.moveLesson(sectionId, slot, reason);
+      if (res.plan) setPlan(res.plan);
       setGuestResult(res.guestResult);
       setResidentResult(res.residentResult);
       log(
@@ -492,7 +512,17 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, apDungPhanHoi]);
 
+  function showOfficial() {
+    selection.select(null);
+    setPlan(null);
+    setGuestResult(official?.guestResult ?? null);
+    setResidentResult(official?.residentResult ?? null);
+    setGd2HetHieuLuc(false);
+    setPhamVi(null);
+  }
+
   const value = {
+    plan, showOfficial,
     data, guestResult, residentResult, loading, error, gd2HetHieuLuc,
     phamVi, setPhamVi,
     refreshData,
