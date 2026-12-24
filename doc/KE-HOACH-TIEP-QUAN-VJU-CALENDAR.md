@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1, M2 và M3 hoàn tất cục bộ · M4 đang chạy T10 trên bản sao cục bộ
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M4 hoàn tất cục bộ · Chưa triển khai lên môi trường thật
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -20,7 +20,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
 | [x] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
 | [x] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
-| [ ] | T10 | Chạy thử xuyên suốt, diễn tập nâng cấp và quay lui | T09 | 2–3 | M4 |
+| [x] | T10 | Chạy thử xuyên suốt, diễn tập nâng cấp và quay lui | T09 | 2–3 | M4 |
 | [ ] | T11 | Thí điểm gửi duyệt, trả lại và công bố nếu được chấp thuận | M4 + quyết định nghiệp vụ | 3–5 | M5 tùy chọn |
 | [ ] | T12 | Tối ưu thời gian chờ nếu số đo cho thấy cần thiết | M4 + số đo | 2–4 | M5 tùy chọn |
 
@@ -194,7 +194,7 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 ### T10 — Chạy kịch bản đầu cuối
 
-Dùng tài khoản thử và DB biệt lập. Chạy bằng hai hồ sơ trình duyệt khác nhau. Ghi kết quả, thời gian và bằng chứng đã ẩn dữ liệu cá nhân vào `doc/BIEN-BAN-KIEM-THU-VJU.md` khi triển khai.
+Đã chạy bằng tài khoản thử, DB biệt lập và sáu hồ sơ Edge. Xem [biên bản và hướng dẫn vận hành](BIEN-BAN-KIEM-THU-VJU.md).
 
 | ID | Thao tác | Điều kiện đạt |
 |---|---|---|
@@ -208,9 +208,9 @@ Dùng tài khoản thử và DB biệt lập. Chạy bằng hai hồ sơ trình 
 | E08 | Xuất lưới theo bộ lọc và xuất FATE, nhập lại vào DB trống | Phạm vi, số buổi, giờ, GV khớp phần định dạng hỗ trợ. Ghi rõ trường không hỗ trợ |
 | E09 | Nâng cấp bản sao DB cũ, phục hồi thử và so sánh | Đối chiếu đủ các bảng và metadata. Ghi thời gian phục hồi thực tế |
 
-- [ ] Chạy toàn bộ lệnh T01, các ca E01–E09, kiểm tra log lỗi và hai trình duyệt. Chạy trên đúng loại DB dự kiến triển khai.
-- [ ] Ghi phiên bản frontend/backend, migration, cấu hình worker, bản sao lưu và cách trở về phiên bản trước. Thử trên môi trường kiểm thử trước khi cho người dùng thật truy cập.
-- [ ] Dừng triển khai nếu có ghi nhầm, mất dữ liệu, sai quyền, hiển thị nháp như lịch chính thức hoặc chưa phục hồi thử thành công. Chưa có DB đích thì ghi rõ chỉ đạt mức thử cục bộ.
+- [x] Chạy toàn bộ lệnh T01, các ca E01–E09, kiểm tra log lỗi và hai trình duyệt. Chạy trên đúng loại DB dự kiến triển khai.
+- [x] Ghi phiên bản frontend/backend, migration, cấu hình worker, bản sao lưu và cách trở về phiên bản trước. Thử trên môi trường kiểm thử trước khi cho người dùng thật truy cập.
+- [x] Dừng triển khai nếu có ghi nhầm, mất dữ liệu, sai quyền, hiển thị nháp như lịch chính thức hoặc chưa phục hồi thử thành công. Chưa có DB đích thì ghi rõ chỉ đạt mức thử cục bộ.
 
 ### Quay lui khi phát hiện lỗi
 
@@ -328,3 +328,5 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 
 - E01–E08 đã qua với hồ sơ Edge biệt lập trên SQLite và MySQL 8.0.44 tạm. E06 chặn cả kết quả giải và lần áp dụng cũ sau khi B đổi giờ. E05 cố ý gây lỗi ghi, khởi động tiến trình mới kiểm tra mốc. Vitest 188/188 với bốn worker và build qua.
 - E09 · Schema v2 chỉ bổ sung cờ chốt thiếu khi ID và giờ cùng khớp. Test nâng cấp đỏ trước sửa, sau sửa 3/3 ca hồi quy qua. Trên bản sao SQLite chỉ 250 cờ thay đổi, 9 bảng cũ giữ nguyên các trường khác và thêm hai bảng phiên bản. Phục hồi bản v2 19,45 ms, bản cũ 28,31 ms, đối chiếu đủ dữ liệu. Không sửa DB gốc.
+
+- T10 · Chốt thử cục bộ bản `89622df`. Backend 216/216, frontend 188/188, build thành công. Chạy lại E01–E08 trên hai DB gồm kéo thả thật trong Edge. MySQL phục hồi bản cũ 511,89 ms, bản có 5 phương án 866,17 ms, DB tài khoản đi kèm 6,34 ms. Đã đối chiếu toàn bộ bảng và mở lại 5 payload. [Biên bản](BIEN-BAN-KIEM-THU-VJU.md) ghi đầy đủ giới hạn, sao lưu và quay lui. Chỉ đạt môi trường thử cục bộ, chưa mở cho người dùng thật.
