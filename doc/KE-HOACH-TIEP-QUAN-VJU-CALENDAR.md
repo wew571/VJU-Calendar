@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M4 hoàn tất cục bộ · Chưa triển khai lên môi trường thật
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M4 hoàn tất cục bộ · M5 đã đo T12 và đang triển khai T11
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -22,7 +22,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
 | [x] | T10 | Chạy thử xuyên suốt, diễn tập nâng cấp và quay lui | T09 | 2–3 | M4 |
 | [ ] | T11 | Thí điểm gửi duyệt, trả lại và công bố nếu được chấp thuận | M4 + quyết định nghiệp vụ | 3–5 | M5 tùy chọn |
-| [ ] | T12 | Tối ưu thời gian chờ nếu số đo cho thấy cần thiết | M4 + số đo | 2–4 | M5 tùy chọn |
+| [x] | T12 | Tối ưu thời gian chờ nếu số đo cho thấy cần thiết | M4 + số đo | 2–4 | M5 tùy chọn |
 
 | Điểm dừng | Tổng công từ đầu | Có thể bàn giao | Giới hạn còn lại |
 |---|---:|---|---|
@@ -225,15 +225,15 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 ### T11 — Bàn giao giữa GĐCT và trợ lý khoa
 
-- [ ] Xác nhận ai duyệt, ai công bố, có được tự duyệt không và cách xử lý lớp liên CTĐT. Giả định để làm mẫu là GĐCT gửi, trợ lý khoa duyệt hoặc trả lại kèm lý do.
+- [x] Người dùng xác nhận ngày 24/12/2026. GĐCT gửi, chỉ trợ lý được chỉ định duyệt hoặc trả lại kèm lý do và có thể công bố sau duyệt. Cấm tự duyệt. Lớp liên CTĐT giữ nguyên cho trợ lý xử lý riêng.
 - [ ] Mở rộng `webapp/api/plans.py`, `webapp/domain/roles.py`, `webapp/api/authz.py`, `frontend/src/constants/roles.js` và `SavedSchedulesPage.jsx`. Luồng đề xuất là Nháp → Gửi duyệt → Đã duyệt → Công bố. Trả lại tạo vòng sửa có lịch sử.
 - [ ] Tạo `test/backend/test_plan_workflow.py`. Kiểm tra sai vai trò, dữ liệu đổi sau duyệt và hai người công bố cùng lúc. Người xem luôn thấy bản công bố gần nhất cho đến khi bản mới được xác nhận.
 
 ### T12 — Giảm thời gian chờ
 
-- [ ] Đo thời gian giải và thời gian phản hồi của người B khi A đang giải trên cùng dữ liệu trước và sau T08. Chạy lặp lại, ghi số mẫu, trung vị và p95.
-- [ ] Nếu người dùng vẫn bị chặn lâu, thử tách tác vụ trong `webapp/api/solve.py` và `webapp/domain/solve_jobs.py`. Trả jobId, kiểm tra quyền khi xem tiến độ, hỗ trợ hủy và bỏ kết quả quá hạn. Kết nối `frontend/src/presentation/SolverProgress.jsx`.
-- [ ] Tạo `test/backend/test_solve_jobs.py`. Kiểm tra hủy, timeout, restart và dữ liệu thay đổi giữa lúc chạy. Chỉ giữ giải pháp mới khi giảm thời gian chờ mà không làm sai kết quả hoặc tăng lỗi ghi.
+- [x] Đo thời gian giải và thời gian phản hồi của người B khi A đang giải trên cùng dữ liệu trước và sau T08. Chạy lặp lại, ghi số mẫu, trung vị và p95.
+- [–] Không kích hoạt theo số đo bên dưới. Nếu người dùng vẫn bị chặn lâu, thử tách tác vụ trong `webapp/api/solve.py` và `webapp/domain/solve_jobs.py`. Trả jobId, kiểm tra quyền khi xem tiến độ, hỗ trợ hủy và bỏ kết quả quá hạn. Kết nối `frontend/src/presentation/SolverProgress.jsx`.
+- [x] Tạo `test/backend/test_solve_jobs.py` để kiểm tra B đọc khi A đang giải. Nếu triển khai hàng đợi, kiểm tra hủy, timeout, restart và dữ liệu thay đổi giữa lúc chạy. Chỉ giữ giải pháp mới khi giảm thời gian chờ mà không làm sai kết quả hoặc tăng lỗi ghi.
 
 ## 9. Các quyết định cần chốt đúng lúc
 
@@ -243,7 +243,7 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 | T06 | Lỗi nào cho phép ghi đè bằng lý do? | Giữ quy tắc hiện tại của từng chế độ, ghi rõ khác biệt. Chưa nới điều kiện áp dụng |
 | T07 | Cần lưu bao lâu và bao nhiêu phương án? | Không tự xóa lịch sử. Đo dung lượng trên bộ FATE trước khi đề xuất giới hạn |
 | T09 | Ai được mở phương án của người khác? | Riêng tư mặc định, chủ sở hữu chủ động chia sẻ cho trợ lý được chỉ định trong phạm vi cho phép |
-| T11 | Có cần duyệt và công bố riêng không? | Dừng ở M4 nếu chưa có quy định. Không tự thay đổi cơ cấu quyền của khoa |
+| T11 | Có cần duyệt và công bố riêng không? | Đã xác nhận quy trình thí điểm tại T11. Giữ nguyên 5 vai trò |
 
 ## 10. Nhật ký thực hiện
 
@@ -332,3 +332,20 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - T10 · Chốt thử cục bộ bản `89622df`. Backend 216/216, frontend 188/188, build thành công. Chạy lại E01–E08 trên hai DB gồm kéo thả thật trong Edge. MySQL phục hồi bản cũ 511,89 ms, bản có 5 phương án 866,17 ms, DB tài khoản đi kèm 6,34 ms. Đã đối chiếu toàn bộ bảng và mở lại 5 payload. [Biên bản](BIEN-BAN-KIEM-THU-VJU.md) ghi đầy đủ giới hạn, sao lưu và quay lui. Chỉ đạt môi trường thử cục bộ, chưa mở cho người dùng thật.
 
 - Đối chiếu T10 sau rà soát · Chạy bổ sung trình duyệt thứ hai Cốc Cốc 156 trên SQLite, E01–E08 qua. Hai trình duyệt cùng dùng Chromium. MySQL tạm đã dừng, không thay đổi DB thật.
+
+## Nhật ký M5 · 24/12/2026
+
+- T12 · Nhánh `codex/vju-m5-workflow` từ `0e14072`. So `fc6b48a` (trước T08) và M4 trên cùng FATE 290 buổi, SQLite mới, hai tài khoản Flask, một lượt làm nóng rồi 20 lượt đo mỗi bản. B đọc /api/data khi A vào solver tự động. Trước T08 B trả xong trước A 0/20, sau T08 20/20. 128 buổi được xếp, mã kiểm tra ID, giờ và GV giống nhau. Đo lại khi máy rảnh trước khi chốt.
+- T11 · Tài liệu nghiệp vụ chưa nêu quy tắc duyệt. Đang xác nhận quyền, chưa bật quy trình mới cho người dùng.
+
+### T12 · Thời gian xử lý trên máy thử
+
+Chạy riêng từng bản bằng `py test/acceptance/m5_latency.py <thư-mục-bản-Git-sạch> <file-FATE>` sau khi chép cấu hình mẫu. Dùng perf_counter, bỏ lượt làm nóng. p95 là mẫu thứ 19 sau sắp tăng dần, đơn vị ms. Đo trọn yêu cầu Flask trong tiến trình, chưa tính mạng hay render giao diện.
+
+| Phiên bản | A giải trung vị / p95 | B đọc khi rảnh | B đọc khi A giải | B xong trước A |
+|---|---:|---:|---:|---:|
+| fc6b48a | 159,03 / 187,81 | 38,88 / 50,34 | 173,16 / 238,46 | 0/20 |
+| 0e14072 | 348,35 / 405,62 | 45,45 / 99,08 | 154,35 / 216,61 | 20/20 |
+
+- Cả 40 lượt đều thành công, khớp 128 buổi, giờ và GV. A chậm hơn sau khi thêm lưu nháp và cô lập dữ liệu. B vẫn chịu chi phí khi A đang giải nhưng không phải chờ giải xong. Chưa có bằng chứng cần hàng đợi cho mẫu này. Giữ đường đồng bộ, chưa thêm jobId, hủy hay timeout tác vụ nền. Đo lại với tải thực tế nếu có phản hồi chậm.
+- Test giữ solver tại điểm vào và yêu cầu B đọc lịch chính thức thất bại do TimeoutError trước T08, qua trên M4. Test cô lập hiện có kiểm tra B ghi khiến kết quả A hết hiệu lực.
