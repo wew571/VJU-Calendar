@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 đang triển khai T09
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 đang triển khai kiểm chứng cuối
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -19,7 +19,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
 | [x] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
 | [x] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
-| [ ] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
+| [x] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
 | [ ] | T10 | Chạy thử xuyên suốt, diễn tập nâng cấp và quay lui | T09 | 2–3 | M4 |
 | [ ] | T11 | Thí điểm gửi duyệt, trả lại và công bố nếu được chấp thuận | M4 + quyết định nghiệp vụ | 3–5 | M5 tùy chọn |
 | [ ] | T12 | Tối ưu thời gian chờ nếu số đo cho thấy cần thiết | M4 + số đo | 2–4 | M5 tùy chọn |
@@ -183,10 +183,10 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 ### T09 — Lịch sử, khôi phục và áp dụng
 
-- [ ] Tạo `webapp/api/plans.py`, đăng ký trong `webapp/api/__init__.py` và khai báo quyền trong `webapp/api/authz.py`. Đề xuất `GET /api/plans`, `GET /api/plans/<id>`, `POST /api/plans/<id>/clone`, `POST /api/plans/<id>/apply`.
-- [ ] Thay `SavedSchedulesStubPage.jsx` bằng `frontend/src/presentation/pages/SavedSchedulesPage.jsx`. Cập nhật `HistoryPage.jsx`, `GuidePage.jsx` và dịch vụ API. Hiển thị tên, phạm vi, người tạo, thời gian và phiên bản nền.
-- [ ] Cho phép khôi phục thành bản nháp mới, giữ nguyên lịch sử. Trước khi áp dụng, kiểm tra lại quyền, revision và xung đột trên toàn bộ dữ liệu. Chỉ ghi các buổi thuộc phạm vi được phép. Bản thử dùng giờ giả không được áp dụng.
-- [ ] Tạo `test/backend/test_plan_apply.py` và `test/frontend/SavedSchedulesPage.test.jsx`. Thử nhấn hai lần, DB lỗi, bản cũ, lớp dùng chung và lịch chốt thủ công. GĐCT được lưu nháp riêng, quyền ghi lịch chính thức vẫn thuộc trợ lý khoa.
+- [x] Tạo `webapp/api/plans.py`, đăng ký trong `webapp/api/__init__.py` và khai báo quyền trong `webapp/api/authz.py`. Đề xuất `GET /api/plans`, `GET /api/plans/<id>`, `POST /api/plans/<id>/clone`, `POST /api/plans/<id>/apply`.
+- [x] Thay `SavedSchedulesStubPage.jsx` bằng `frontend/src/presentation/pages/SavedSchedulesPage.jsx`. Cập nhật `HistoryPage.jsx`, `GuidePage.jsx` và dịch vụ API. Hiển thị tên, phạm vi, người tạo, thời gian và phiên bản nền.
+- [x] Cho phép khôi phục thành bản nháp mới, giữ nguyên lịch sử. Trước khi áp dụng, kiểm tra lại quyền, revision và xung đột trên toàn bộ dữ liệu. Chỉ ghi các buổi thuộc phạm vi được phép. Bản thử dùng giờ giả không được áp dụng.
+- [x] Tạo `test/backend/test_plan_apply.py` và `test/frontend/SavedSchedulesPage.test.jsx`. Thử nhấn hai lần, DB lỗi, bản cũ, lớp dùng chung và lịch chốt thủ công. GĐCT được lưu nháp riêng, quyền ghi lịch chính thức vẫn thuộc trợ lý khoa.
 
 **Đạt khi** sau khởi động lại có thể mở hai phương án, xem chênh lệch, tạo bản sao và áp dụng đúng một lần. Khi chưa có T11, dùng cơ chế chia sẻ chỉ đọc có chỉ định cho trợ lý khoa, kiểm tra quyền phía server và ghi nhật ký người áp dụng.
 
@@ -310,3 +310,5 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - T08b · Chọn bản qua X-Plan-Id và X-Plan-Version. Đã thử hai trợ lý, GĐCT khác chương trình, nhóm dùng chung, sai phiên bản giai đoạn 2, ghi trong lúc giải và ghi từ tiến trình khác. CAS chặn ghi cũ nhưng cache chưa tự đồng bộ, giữ một worker. Test phạm vi cũ được chuyển sang chạy thật giai đoạn 1 và đã qua khi chạy lại.
 
 - T08c · Chỉ lưu ID và phiên bản trong sessionStorage theo tài khoản. Test PlanIsolation qua, kiểm tra hai kho tab và F5. Đổi phạm vi hoặc về lịch chính thức tách khỏi bản đang chọn. Đang chạy lại toàn bộ test.
+
+- T09 · Đã thay trang tạm, có danh sách, xem chi tiết, so sánh, tạo bản sao, chia sẻ đích danh và áp dụng kèm người ghi. Qua 40 test backend liên quan và 2 test giao diện mới. Sau T08, bộ đầy đủ qua 208 backend và 191 frontend trong workspace. Đang kiểm tra bản dựng sạch và dữ liệu FATE.

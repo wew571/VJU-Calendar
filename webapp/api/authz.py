@@ -13,6 +13,11 @@ from state import STATE
 PUBLIC_ENDPOINTS = frozenset({"auth.login", "auth.current_session"})
 
 _ENDPOINT_CAPABILITIES = {
+    "plans.history": "schedule",
+    "plans.detail": "schedule",
+    "plans.clone": "schedule",
+    "plans.share": "schedule",
+    "plans.apply": "manage_data",
     "solve.api_schedule_readiness": "schedule",
     "solve.api_solve_guest": "schedule",
     "solve.api_solve_resident": "schedule",

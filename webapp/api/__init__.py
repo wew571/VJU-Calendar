@@ -20,11 +20,13 @@ from api.manual import bp as bp_manual
 from api.manual_course import bp as bp_manual_course
 from api.manual_section import bp as bp_manual_section
 from api.manual_teacher import bp as bp_manual_teacher
+from api.plans import bp as bp_plans
 from api.schedule import bp as bp_schedule
 from api.solve import bp as bp_solve
 from api.users import bp as bp_users
 
 _TAT_CA = (
+    bp_plans,
     bp_auth,       # /api/auth/{login,session,logout}
     bp_frontend,   # /, /assets, /favicon.svg, /icons.svg
     bp_data,       # /api/data, /api/state

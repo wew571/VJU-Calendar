@@ -162,6 +162,10 @@ def api_clear_override(data):
 @plan_operation("apply")
 @can_du_lieu
 def api_save_schedule(data):
+    return save_selected(data)
+
+
+def save_selected(data):
     """'Lưu thời khoá biểu': đóng băng kết quả đang xem trên lưới (ghim tay >
     Giai đoạn 2 > Giai đoạn 1, đúng thứ tự ưu tiên detect_move_conflict/
     attach_override_metadata dùng) THÀNH dữ liệu chính thức của lớp học phần -
@@ -169,7 +173,17 @@ def api_save_schedule(data):
     viết lại), để cột Thứ/Tiết BĐ/Tiết KT ở màn 'Dữ liệu học phần' khớp với
     lưới. Không xoá guestResult/residentResult/overrides - chỉ sao chép giá trị
     sang sections, màn Thời khoá biểu hiển thị như cũ sau khi lưu."""
+    if g.get("applying"):
+        from domain.pham_vi import sids_thuoc
+        g.apply_ids = sids_thuoc(data, g.applying["scope"])
+        options = g.applying["payload"]["options"]
+        if options.get("testerMode") or options.get("importedRepairTestMode"):
+            return loi("Phương án kiểm thử chỉ được xem.", 409)
     draft = STATE.get("teacher_replacement_draft")
+    if draft and g.get("applying"):
+        changes = set(draft.get("assignments", {})) | {item["sectionId"] for item in draft.get("changes", [])}
+        if changes - g.apply_ids:
+            return loi("Có thay đổi ngoài phạm vi được phép.", 403)
     if not draft:
         return _save_schedule(data)
     if draft.get("kind") == "automatic" and not draft["canSave"]:
@@ -232,6 +246,8 @@ def _save_schedule(data, strict=False, replacement_count=0, imported_count=0, se
     if STATE["guestResult"] is None and STATE["residentResult"] is None:
         return loi("Chưa có kết quả xếp để lưu.")
 
+    if section_ids is None:
+        section_ids = g.get("apply_ids")
     slots_per_day = data["params"]["slotsPerDay"]
 
     lessons_by_id = {}
@@ -303,7 +319,19 @@ def _save_schedule(data, strict=False, replacement_count=0, imported_count=0, se
     # Gio vua duoc ghi thanh gio CHINH THUC cua lop - dong bo lai luoi de nhan/
     # ten/giai doan cua tung buoi khop voi ban vua luu (vi tri khong doi: chinh
     # vi tri dang hien vua duoc sao sang sections).
-    dong_bo_ket_qua(data)
+    if g.get("applying"):
+        from domain.plan_validation import validate_application
+        from domain.luoi import lich_ban_dau
+        from state import OFFICIAL
+        error = validate_application(OFFICIAL["data"], data, g.apply_ids)
+        if error:
+            return loi(error, 409)
+        STATE["guestResult"], STATE["residentResult"] = lich_ban_dau(data)
+        STATE["pham_vi"] = None
+        STATE["bo_ghim"] = set()
+        attach_ca_hai(data)
+    else:
+        dong_bo_ket_qua(data)
     checkpoint = dat_moc("lần lưu thời khoá biểu", persist=False)
     saved = save_snapshot(metadata={"moc_hoan_tac": checkpoint})
     if strict and not saved:

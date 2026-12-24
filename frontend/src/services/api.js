@@ -36,7 +36,7 @@ async function request(path, { method = "GET", body, headers } = {}) {
   if (active === selection) {
     if (json?.plan && !path.startsWith("/api/plans")) active.select(json.plan);
     if (path === "/api/data" || (officialWrite && (json?.classes || path.startsWith("/api/config")))) {
-      const dataset = res.headers?.get("X-Dataset-Id");
+      const dataset = res.headers?.get?.("X-Dataset-Id");
       if (dataset) base = { "X-Dataset-Id": dataset, "X-Revision": res.headers.get("X-Revision") };
     }
   }

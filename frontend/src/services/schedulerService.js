@@ -101,3 +101,8 @@ export const exportLuoi = (duLieuLuoi) =>
 export const xemBoQua = () => apiGet("/api/manual/bo-qua");
 export const datBoQua = (sectionIds = null, boQua = true) =>
   apiPost("/api/manual/bo-qua", { sectionIds, boQua });
+
+export const listPlans = () => apiGet("/api/plans");
+export const getPlan = (id) => apiGet("/api/plans/" + id);
+export const changePlan = (plan, action, body = {}) =>
+  apiPost("/api/plans/" + plan.planId + "/" + action, body, { "X-Plan-Version": String(plan.version) });

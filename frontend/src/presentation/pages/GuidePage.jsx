@@ -132,7 +132,7 @@ const SCREENS = [
     desc: '2 tab con, dùng để tra cứu / đối chiếu.',
     items: [
       '"Nhật ký thao tác" — lịch sử hành động trong phiên',
-      '"Bản đã lưu" đang phát triển. Hiện chỉ có một mốc hoàn tác dùng chung.',
+      '"Bản đã lưu" giữ nháp theo tài khoản. Tạo bản sao trước khi thử cách xếp khác. So sánh hai bản cùng bộ dữ liệu, chia sẻ cho một trợ lý khoa để xem và áp dụng. Khi nền đã đổi, hãy xếp lại trên lịch chính thức.',
     ],
   },
 ];
