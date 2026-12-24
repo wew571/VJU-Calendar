@@ -150,7 +150,9 @@ def ghim_gio_da_chot(data):
     ngay lop nao la gio chot tu file, lop nao do he thong xep.
     """
     STATE["overrides"] = {
-        sid: {"slot": s["original_slot"], "reason": "Giờ đã chốt trong file"}
+        sid: {"slot": s["original_slot"], "reason": (
+            "Đã chốt lịch lớp học phần" if s.get("chot") and not s["chot"].get("tuFile")
+            else "Giờ đã chốt trong file")}
         for sid, s in data["sections"].items()
         if not s.get("time_assumed") and s.get("original_slot") is not None
     }

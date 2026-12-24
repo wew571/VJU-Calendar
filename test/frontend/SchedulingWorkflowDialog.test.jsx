@@ -128,4 +128,21 @@ describe("SchedulingWorkflowDialog", () => {
     rerender(<SchedulingWorkflowDialog {...props} loading />);
     expect(toggle).toBeDisabled();
   });
+
+  it("sua xung dot Excel la tuy chon rieng mac dinh tat va hien che do kiem thu", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const props = { open: true, data: {}, steps, canEdit: true, onAutoRepairImportedConflictsChange: onChange };
+    const { rerender } = render(<SchedulingWorkflowDialog {...props} />);
+    const toggle = screen.getByRole("checkbox", { name: /Tự động sửa xung đột lịch nhập từ Excel/ });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+    rerender(<SchedulingWorkflowDialog {...props} autoRepairImportedConflicts importedRepairTestMode />);
+    expect(toggle).toBeChecked();
+    expect(screen.getByText(/giờ rảnh sinh tự động/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Tự động thay giảng viên/ })).not.toBeChecked();
+    rerender(<SchedulingWorkflowDialog {...props} loading />);
+    expect(toggle).toBeDisabled();
+  });
 });

@@ -23,6 +23,7 @@ import { Notice } from "@/components/shared/notice";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getRoleDefinition } from "../../constants/roles";
+import { useTesterMode } from "@/lib/tester-mode";
 
 // MAN TRUNG TAM sau refactor - gop Giai doan 1, Giai doan 2, Tra cuu theo giang
 // vien va Check trung lien chuong trinh.
@@ -109,6 +110,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const [navOpen, setNavOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [autoReplaceTeachers, setAutoReplaceTeachers] = useState(false);
+  const [autoRepairImportedConflicts, setAutoRepairImportedConflicts] = useState(false);
+  const importedRepairTestMode = useTesterMode();
   const teacherRepair = residentResult?.teacherRepair;
   const boLocXemTruocKhiXep = useRef(null);
   const programExists = (data?.classes ?? []).some((section) =>
@@ -261,9 +264,13 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // vu "Luu" mot nuoc di tinh tren vi tri CU, trong khi luoi da la ket qua
       // moi - bam Luu la ghi de len ket qua vua xep.
       solveGuest: () => { setPendingMove(null); return solveGuest(scheduleScope); },
-      solveResident: () => { setPendingMove(null); return autoReplaceTeachers ? solveResident(scheduleScope, true) : solveResident(scheduleScope); },
+      solveResident: () => {
+        setPendingMove(null);
+        if (autoRepairImportedConflicts) return solveResident(scheduleScope, autoReplaceTeachers, true, importedRepairTestMode);
+        return autoReplaceTeachers ? solveResident(scheduleScope, true) : solveResident(scheduleScope);
+      },
     }),
-    [data, guestResult, residentResult, gd2HetHieuLuc, scheduleScope, solveGuest, solveResident, autoReplaceTeachers],
+    [data, guestResult, residentResult, gd2HetHieuLuc, scheduleScope, solveGuest, solveResident, autoReplaceTeachers, autoRepairImportedConflicts, importedRepairTestMode],
   );
   const completedSteps = steps.filter((step) => step.state === "done").length;
   const setupWarning = steps.some((step) => step.hint || ["blocked", "partial", "error"].includes(step.state));
@@ -614,20 +621,24 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         problemInbox={inboxBlock}
         autoReplaceTeachers={autoReplaceTeachers}
         onAutoReplaceTeachersChange={setAutoReplaceTeachers}
+        autoRepairImportedConflicts={autoRepairImportedConflicts}
+        onAutoRepairImportedConflictsChange={setAutoRepairImportedConflicts}
+        importedRepairTestMode={importedRepairTestMode}
       />
 
       {teacherRepair && (
         <Notice tone={teacherRepair.pending ? "amber" : "slate"}>
           <div className="space-y-2">
-            <strong>Tự động thay giảng viên: {teacherRepair.beforePlaced} → {teacherRepair.afterPlaced} lớp có lịch</strong>
+            <strong>{teacherRepair.importedRepairEnabled ? "Tự động xử lý xung đột" : "Tự động thay giảng viên"}: {teacherRepair.beforePlaced} → {teacherRepair.afterPlaced} lớp có lịch</strong>
             <div>{teacherRepair.replacementCount} lớp đổi giảng viên · {teacherRepair.movedCount} lớp đổi giờ{teacherRepair.beforeTeacherConflicts != null && ` · ${teacherRepair.beforeTeacherConflicts} → ${teacherRepair.afterTeacherConflicts} xung đột giảng viên`}</div>
+            {teacherRepair.importedRepairEnabled && <div>{teacherRepair.importedMovedCount ?? 0} lớp nhập từ Excel đổi giờ · {teacherRepair.importedResolvedConflicts ?? 0} xung đột lịch nhập được xử lý{teacherRepair.importedRepairTestMode ? " (kiểm thử)" : ""}</div>}
             {teacherRepair.pending ? (
               <>
                 <div className="max-h-32 overflow-y-auto text-sm">
-                  {teacherRepair.changes.map((item) => <div key={item.sectionId}>{item.courseName}: {item.fromTeacherName} → {item.toTeacherName} · {item.fromSlot == null ? "Chưa xếp → " : item.fromSlot !== item.toSlot ? `${slotRangeLabel(item.fromSlot, item.duration, view.slotsPerDay)} → ` : "Giữ giờ "}{slotRangeLabel(item.toSlot, item.duration, view.slotsPerDay)}</div>)}
+                  {teacherRepair.changes.map((item) => <div key={item.sectionId}>{item.courseName}: {item.fromTeacherName} → {item.toTeacherName} · {item.fromSlot == null ? "Chưa xếp → " : item.fromSlot !== item.toSlot ? `${slotRangeLabel(item.fromSlot, item.duration, view.slotsPerDay)} → ` : "Giữ giờ "}{slotRangeLabel(item.toSlot, item.duration, view.slotsPerDay)}{item.importedRepair ? " · sửa lịch nhập Excel" : item.restoredImported ? " · khôi phục giờ đã có" : ""}</div>)}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span>Lưu thời khóa biểu để xác nhận phân công. Hủy đề xuất nếu muốn tiếp tục chỉnh sửa.</span>
+                  <span>Lưu thời khóa biểu để xác nhận thay đổi. Hủy đề xuất nếu muốn tiếp tục chỉnh sửa.</span>
                   {canEdit && <button type="button" disabled={loading} className="rounded border px-2 py-1" onClick={() => discardTeacherReplacement?.().catch(() => {})}>Hủy đề xuất</button>}
                 </div>
               </>

@@ -232,8 +232,10 @@ def api_solve_resident(data):
     # (xem pinning.lich_ban_dau) - van phai chay buoc 2 truoc.
     body = request.get_json(silent=True) or {}
     enabled = body.get("autoReplaceTeachers", False) if isinstance(body, dict) else None
-    if not isinstance(enabled, bool):
-        return loi("Tùy chọn tự động thay giảng viên phải là true hoặc false.")
+    repair_imported = body.get("autoRepairImportedConflicts", False) if isinstance(body, dict) else None
+    imported_test_mode = body.get("importedRepairTestMode", False) if isinstance(body, dict) else None
+    if not all(isinstance(value, bool) for value in (enabled, repair_imported, imported_test_mode)):
+        return loi("Các tùy chọn tự động xử lý phải là true hoặc false.")
     if STATE["guestResult"] is None or STATE["guestResult"].get("initial"):
         return loi("Cần chạy Giai đoạn 1 (thỉnh giảng) trước.")
 
@@ -260,14 +262,16 @@ def api_solve_resident(data):
     attach_override_metadata(data, result, "RESIDENT")
     STATE["residentResult"] = result
     STATE["pham_vi"] = pham_vi
-    if enabled:
+    if enabled or repair_imported:
         try:
-            prepare_replacement(data, trong, g.current_user["id"], gio_truoc)
+            prepare_replacement(data, trong, g.current_user["id"], gio_truoc, replace_teachers=enabled,
+                                repair_imported=repair_imported, imported_test_mode=imported_test_mode)
         except Exception:
             current_app.logger.exception("Không thể tối ưu thay thế giảng viên")
             discard_replacement()
             placed = sum(STATE[key]["placedCount"] for key in ("guestResult", "residentResult"))
             STATE["residentResult"]["teacherRepair"] = {"status": "ERROR", "beforePlaced": placed,
+                "importedRepairEnabled": repair_imported,
                 "afterPlaced": placed, "replacementCount": 0, "movedCount": 0}
         for phase, key in (("GUEST", "guestResult"), ("RESIDENT", "residentResult")):
             current = STATE[key]

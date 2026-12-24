@@ -277,10 +277,11 @@ def attach_override_metadata(data, result, teacher_type):
         return result
 
     placed_ids = {l["id"] for l in result["lessons"]}
+    repaired_ids = {l["id"] for l in result["lessons"] if (l.get("teacherRepair") or {}).get("importedRepair")}
     out = {}
     for sid, ov in overrides.items():
         out[sid] = {
-            "reason": ov.get("reason"),
+            "reason": "Đề xuất sửa xung đột lịch nhập từ Excel" if sid in repaired_ids else ov.get("reason"),
             "problem": ov.get("problem"),
             "pinFailed": sid not in placed_ids,
         }

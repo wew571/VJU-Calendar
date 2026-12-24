@@ -163,9 +163,11 @@ def api_save_schedule(data):
     draft = STATE.get("teacher_replacement_draft")
     if not draft:
         return _save_schedule(data)
-    previous = {key: STATE[key] for key in ("data", "guestResult", "residentResult", "teacher_replacement_draft")}
+    previous = {key: STATE[key] for key in ("data", "guestResult", "residentResult", "teacher_replacement_draft", "overrides", "bo_ghim")}
     working = copy.deepcopy(data)
     try:
+        STATE["overrides"] = copy.deepcopy(previous["overrides"])
+        STATE["bo_ghim"] = set(previous["bo_ghim"])
         apply_replacement(working, g.current_user["username"])
         STATE["data"] = working
         STATE["guestResult"] = copy.deepcopy(STATE["guestResult"])
@@ -173,13 +175,14 @@ def api_save_schedule(data):
         STATE["teacher_replacement_draft"] = None
         STATE["residentResult"].pop("teacherRepair", None)
         return _save_schedule(working, strict=True, replacement_count=sum(
-            item["fromTeacherId"] != item["toTeacherId"] for item in draft["changes"]))
+            item["fromTeacherId"] != item["toTeacherId"] for item in draft["changes"]),
+            imported_count=sum(item.get("importedRepair", False) for item in draft["changes"]))
     except Exception as exc:
         STATE.update(previous)
-        return loi(f"Không thể lưu đề xuất thay giảng viên: {exc}", 409)
+        return loi(f"Không thể lưu đề xuất xử lý xung đột: {exc}", 409)
 
 
-def _save_schedule(data, strict=False, replacement_count=0):
+def _save_schedule(data, strict=False, replacement_count=0, imported_count=0):
     if STATE["guestResult"] is None and STATE["residentResult"] is None:
         return loi("Chưa có kết quả xếp để lưu.")
 
@@ -260,7 +263,8 @@ def _save_schedule(data, strict=False, replacement_count=0):
     # duoc dung day (xem domain/hoan_tac.py: dat_moc).
     dat_moc("lần lưu thời khoá biểu")
     return tra_du_lieu(data, savedCount=saved_count, problemCount=problem_count,
-                       missingCount=missing_count, replacementSavedCount=replacement_count)
+                       missingCount=missing_count, replacementSavedCount=replacement_count,
+                       importedRepairSavedCount=imported_count)
 
 
 @bp.post("/api/manual/hoan-tac")

@@ -149,8 +149,8 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, residentResult]);
 
-  const solveResident = useCallback((pv = null, autoReplaceTeachers = false) => runAction(
-    () => scheduler.solveResident(pv, autoReplaceTeachers),
+  const solveResident = useCallback((pv = null, autoReplaceTeachers = false, autoRepairImportedConflicts = false, importedRepairTestMode = false) => runAction(
+    () => scheduler.solveResident(pv, autoReplaceTeachers, autoRepairImportedConflicts, importedRepairTestMode),
     {
       onSuccess: (res) => {
         const { guestResult: repairedGuest, ...resident } = res;
@@ -166,7 +166,7 @@ export function AppDataProvider({ children }) {
 
   const discardTeacherReplacement = useCallback(() => runAction(
     () => scheduler.discardTeacherReplacement(),
-    { onSuccess: apDungPhanHoi, messageFn: () => "Đã hủy đề xuất thay giảng viên." },
+    { onSuccess: apDungPhanHoi, messageFn: () => "Đã hủy đề xuất xử lý xung đột." },
   ), [runAction, apDungPhanHoi]);
 
   // Keo-tha sua tay (thay "Tu choi - luan chuyen" cu). KHONG di qua runAction:
@@ -212,6 +212,7 @@ export function AppDataProvider({ children }) {
       onSuccess: apDungPhanHoi,
       messageFn: (res) => `Đã lưu ${res.savedCount} buổi vào Dữ liệu học phần` +
         (res.replacementSavedCount ? ` — ${res.replacementSavedCount} lớp đã đổi giảng viên` : "") +
+        (res.importedRepairSavedCount ? ` — ${res.importedRepairSavedCount} lớp nhập từ Excel đã được xác nhận sửa xung đột` : "") +
         (res.problemCount ? ` — ${res.problemCount} buổi có vấn đề` : "") +
         (res.missingCount ? `, ${res.missingCount} buổi vẫn chưa có giờ` : "") + ".",
       errorPrefix: "Lưu thời khoá biểu thất bại",

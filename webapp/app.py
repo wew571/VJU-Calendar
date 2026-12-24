@@ -105,7 +105,7 @@ def protect_replacement_preview():
         "schedule.api_save_schedule", "schedule.api_hoan_tac",
     }:
         return None
-    return jsonify({"error": "Có kết quả tự thay giảng viên đang chờ lưu. Hãy lưu hoặc hủy đề xuất trước khi sửa dữ liệu hoặc xuất lịch."}), 409
+    return jsonify({"error": "Có đề xuất tự xử lý xung đột đang chờ lưu. Hãy lưu hoặc hủy đề xuất trước khi sửa dữ liệu hoặc xuất lịch."}), 409
 
 load_snapshot()  # phuc hoi du lieu nhap tay lan chay truoc (neu co) ngay khi module nap
 nap_moc()        # va diem quay ve cua nut "Huy thay doi" - xem domain/hoan_tac.py

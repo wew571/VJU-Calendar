@@ -182,7 +182,7 @@ export function ScheduleActions({
             disabled={loading}
             onClick={() => {
               if (window.confirm(
-                replacementPending ? "Lưu giờ học và các phân công giảng viên thay thế vào Dữ liệu học phần?" : "Ghi đè Thứ, Tiết bắt đầu/kết thúc và Trạng thái của TOÀN BỘ lớp đang xếp vào Dữ liệu học phần?",
+                replacementPending ? "Lưu giờ học và các thay đổi giảng viên trong đề xuất xử lý xung đột vào Dữ liệu học phần?" : "Ghi đè Thứ, Tiết bắt đầu/kết thúc và Trạng thái của TOÀN BỘ lớp đang xếp vào Dữ liệu học phần?",
               )) {
                 onSaveSchedule();
               }
