@@ -13,6 +13,7 @@
 $file = "FATE.TKB.HK1 2026-2027-2.xlsx"
 py test/acceptance/m4.py $file
 py test/acceptance/m4.py $file --mysql-port 39418
+py test/acceptance/m4.py $file --chromium-path "C:\Program Files\CocCoc\Browser\Application\browser.exe"
 ```
 
 ## T01 và các lỗi đã sửa
@@ -27,7 +28,7 @@ py test/acceptance/m4.py $file --mysql-port 39418
 
 ## E01–E08 · Kết quả đạt trên cả hai DB
 
-Thời gian từng đoạn theo đồng hồ thực, tính bằng giây. E02 gồm tạo và đăng nhập thêm bốn hồ sơ. E06 có điểm dừng chủ động trong solver để kiểm tra thứ tự hai lượt ghi. Đây là số đo một lần chạy, chưa phải đánh giá tải.
+Bảng dưới ghi hai lượt Edge. Thời gian từng đoạn theo đồng hồ thực, tính bằng giây. E02 gồm tạo và đăng nhập thêm bốn hồ sơ. E06 có điểm dừng chủ động trong solver để kiểm tra thứ tự hai lượt ghi. Đây là số đo một lần chạy, chưa phải đánh giá tải.
 
 | Ca | SQLite | MySQL | Bằng chứng |
 |---|---:|---:|---|
@@ -40,6 +41,8 @@ Thời gian từng đoạn theo đồng hồ thực, tính bằng giây. E02 g�
 | E06 | 0,29 | 0,33 | B đổi giờ GV trong lúc A giải. Kết quả đang chạy và lần lưu nháp cũ đều trả 409 STALE_REVISION. Giờ của B được giữ |
 | E07 | 0,10 | 0,13 | Người xem tải được FATE chính thức. API đọc nháp, khởi tạo lại và chạy tự động cùng trả 403 |
 | E08 | 1,48 | 1,23 | Edge tải lưới lọc một CTĐT, đúng 2 mã lớp, GV, thứ, tiết và độ dài. Không có mã lớp thứ ba. Khởi tạo trống, hoàn tác vẫn trống, nhập FATE chính thức khớp 3/3 buổi theo mã, GV, thứ và tiết đầu/cuối |
+
+**Trình duyệt thứ hai.** Cốc Cốc 156.0.8078.102 trên SQLite qua E01–E08 với sáu hồ sơ mới. Lần lượt E01 5,84 giây, E02 8,40 giây, E03 0,17 giây, E04 0,84 giây cho FATE và 0,10 giây cho mẫu đủ, E05 4,20 giây, E06 0,26 giây, E07 0,10 giây và E08 1,00 giây. Kết quả 128 buổi có giờ, 162 chờ và 3/3 buổi nhập lại khớp Edge. Cả hai trình duyệt cùng dùng Chromium. Chưa kiểm tra Firefox.
 
 **Giới hạn E08.** Lưới là file trình bày để đọc. Chỉ dùng workbook FATE để nhập lại. FATE không lưu tài khoản, quyền, ID nội bộ, lịch sử phương án, ghim, mốc hoàn tác, chi tiết chốt hay các khung giờ rảnh. Mẫu đối chiếu dùng một GV mỗi buổi. Chưa xác nhận mọi biến thể ô ghép hoặc nhiều GV của các học kỳ khác.
 

@@ -194,7 +194,7 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 ### T10 — Chạy kịch bản đầu cuối
 
-Đã chạy bằng tài khoản thử, DB biệt lập và sáu hồ sơ Edge. Xem [biên bản và hướng dẫn vận hành](BIEN-BAN-KIEM-THU-VJU.md).
+Đã chạy bằng tài khoản thử, DB biệt lập, sáu hồ sơ Edge và sáu hồ sơ Cốc Cốc. Xem [biên bản và hướng dẫn vận hành](BIEN-BAN-KIEM-THU-VJU.md).
 
 | ID | Thao tác | Điều kiện đạt |
 |---|---|---|
@@ -330,3 +330,5 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - E09 · Schema v2 chỉ bổ sung cờ chốt thiếu khi ID và giờ cùng khớp. Test nâng cấp đỏ trước sửa, sau sửa 3/3 ca hồi quy qua. Trên bản sao SQLite chỉ 250 cờ thay đổi, 9 bảng cũ giữ nguyên các trường khác và thêm hai bảng phiên bản. Phục hồi bản v2 19,45 ms, bản cũ 28,31 ms, đối chiếu đủ dữ liệu. Không sửa DB gốc.
 
 - T10 · Chốt thử cục bộ bản `89622df`. Backend 216/216, frontend 188/188, build thành công. Chạy lại E01–E08 trên hai DB gồm kéo thả thật trong Edge. MySQL phục hồi bản cũ 511,89 ms, bản có 5 phương án 866,17 ms, DB tài khoản đi kèm 6,34 ms. Đã đối chiếu toàn bộ bảng và mở lại 5 payload. [Biên bản](BIEN-BAN-KIEM-THU-VJU.md) ghi đầy đủ giới hạn, sao lưu và quay lui. Chỉ đạt môi trường thử cục bộ, chưa mở cho người dùng thật.
+
+- Đối chiếu T10 sau rà soát · Chạy bổ sung trình duyệt thứ hai Cốc Cốc 156 trên SQLite, E01–E08 qua. Hai trình duyệt cùng dùng Chromium. MySQL tạm đã dừng, không thay đổi DB thật.

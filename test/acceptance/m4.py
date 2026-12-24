@@ -1,4 +1,4 @@
-"""Local M4 smoke test. Run after building frontend. Requires Playwright, Edge and FATE.
+"""Local M4 smoke test. Run after building frontend. Requires Playwright, a Chromium browser and FATE.
 Optional --mysql-port must point at an isolated local MySQL with empty-password root.
 Creates a fresh schema, retained for recovery checks. Never uses deployment settings.
 """
@@ -240,6 +240,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("fate", type=Path)
     parser.add_argument("--mysql-port", type=int)
+    parser.add_argument("--chromium-path", type=Path, help="Alternate local Chromium browser executable")
     args = parser.parse_args()
     if not __debug__:
         raise RuntimeError("Requires Python assertions")
@@ -260,8 +261,9 @@ def main():
     Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="msedge", headless=True)
-            print("Edge", browser.version, flush=True)
+            launch = {"executable_path": args.chromium_path} if args.chromium_path else {"channel": "msedge"}
+            browser = pw.chromium.launch(headless=True, **launch)
+            print("Chromium", browser.version, flush=True)
             exercise(browser, f"http://127.0.0.1:{server.server_port}", args.fate.read_bytes(), engine)
             browser.close()
     finally:
