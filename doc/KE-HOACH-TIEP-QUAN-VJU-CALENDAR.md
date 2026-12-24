@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** Đang thực hiện M1
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 hoàn tất trên máy cục bộ · M2 chưa bắt đầu
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -62,7 +62,7 @@ Các con số này là kết quả quan sát với `FATE.TKB.HK1 2026-2027-2.xls
 
 - [x] Ghi `git rev-parse HEAD`, `git status --short`, `git diff --stat` và danh sách file chưa được theo dõi. Đặc biệt giữ các thay đổi ở Problem Inbox, SchedulePage, lưới lịch và test liên quan. Không reset hoặc đưa tài liệu cá nhân vào commit.
 - [x] Đối chiếu phiên bản chạy thực tế với Git, ghi loại DB, số worker, cấu hình và cách khởi động. Không sao chép mật khẩu vào nhật ký.
-- [x] Tạo nhánh riêng cho từng mốc, ví dụ `codex/vju-m1-data-safety`. Nếu cần so sánh HEAD sạch, dùng worktree riêng và ghi rõ thay đổi cục bộ nào chưa có trong đó.
+- [x] Tạo nhánh riêng cho từng mốc, ví dụ `codex/vju-m1-data-safety`. So sánh HEAD sạch bằng bản xuất git archive riêng để không động đến thay đổi cục bộ.
 - [x] Sao lưu nhất quán bằng công cụ của DB đang dùng. Phục hồi vào DB riêng, so số buổi, GV, nhóm học chung, giờ chốt, metadata và mốc hoàn tác. Chỉ dùng dữ liệu đã ẩn thông tin cá nhân cho test chia sẻ.
 - [x] Chạy bộ test dưới đây. Lưu kết quả và thời gian vào biên bản cục bộ. Kiểm tra đường dẫn DB thực tế trước khi chạy tình huống ghi lỗi.
 
@@ -100,8 +100,8 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 **Nơi sửa** `webapp/database.py`, `webapp/snapshot.py`, `webapp/domain/hoan_tac.py`, `webapp/api/schedule.py`, `webapp/api/import_excel.py`, `webapp/api/lecturers.py`. Rà toàn bộ nơi gọi bằng `rg -n "save_snapshot|dat_moc" webapp`.
 
 - [x] Tạo `test/backend/test_atomic_writes.py`. Giả lập hàm ghi trả False, ném ngoại lệ và lỗi khi ghi metadata sau khi ghi dữ liệu. Kiểm tra cả lưu thường lẫn lưu tự động.
-- [x] Tách hàm ghi nhận cùng kết nối DB cho dữ liệu và mốc. Đề xuất `persist_change(candidate, checkpoint=None) -> None` trong `webapp/domain/persistence.py`. Khi lỗi, rollback và trả mã `PERSIST_FAILED` kèm HTTP 500, giữ bản nháp để thử lại.
-- [x] Chuẩn bị dữ liệu trên bản sao, chỉ cập nhật STATE sau commit. Không xóa lượt nhập khi DB thất bại. Phân biệt lỗi lưu DB với cảnh báo bản sao JSON phụ.
+- [x] Tách hàm ghi nhận cùng kết nối DB cho dữ liệu và mốc. Đã mở rộng `save_snapshot(metadata=...)` và `save_data_to_db` hiện có để dùng chung giao dịch, không thêm một lớp ghi nữa. Khi lỗi, rollback và trả mã `PERSIST_FAILED` kèm HTTP 500, giữ bản nháp để thử lại.
+- [x] Giữ bản sao trạng thái trước thao tác dưới khóa API. Khi ghi DB lỗi, phục hồi STATE trước khi trả lỗi và nhả khóa. Các API khác chỉ đọc được thay đổi sau khi nhả khóa. Không xóa lượt nhập khi DB thất bại. Phân biệt lỗi lưu DB với cảnh báo bản sao JSON phụ.
 - [x] Áp dụng lần lượt cho lưu lịch, nhập gộp/thay thế, hoàn tác, cập nhật GV, học phần, ghim/chốt và nhóm học chung có ghi DB. Kiểm tra riêng nhập danh sách cơ hữu khi chưa có học phần.
 - [x] Kiểm tra mốc khôi phục chứa đủ dữ liệu liên quan, gồm danh sách cơ hữu và phạm vi nếu thao tác thay đổi chúng. Xác nhận sau restart bằng cách đọc từ DB mới mở.
 
@@ -253,7 +253,16 @@ Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa ch�
 |---|---|---|---|---|---|
 | 24/12/2026 | Lập kế hoạch | — | Kết quả khảo sát ở mục 2 | Chưa kiểm tra môi trường triển khai | T01 — ghi hiện trạng và phục hồi thử |
 | 24/12/2026 | T01 đang chạy | d6fcf44 | Đã phục hồi SQLite sang DB trống, integrity_check OK, dump trùng toàn bộ. 293 buổi, 171 GV, 250 lịch, 4 mục metadata | Bản git archive cần tạo hai JSON từ file mẫu như README | Đối chiếu test sạch và test cục bộ |
-| 24/12/2026 | T01 | d6fcf44 | Bản sạch 176 backend, 171/174 frontend rồi 33/33 ở hai file timeout khi chạy lại với 2 worker. Bản cục bộ 176 + 178 qua. Cả hai build được, cảnh báo chunk >500 kB | Chỉ xác minh local. Dockerfile dùng gunicorn 1 worker, 4 luồng. Chưa đối chiếu máy chủ triển khai | T02 |
-| 24/12/2026 | T02 | Sau 6593fc6 | 8 ca mới thất bại trước sửa. Sau sửa 185/185 backend qua, gồm 9 ca ghi lỗi, thử lại, nạp lại mốc, danh sách GV và JSON | Dùng bản sao phục hồi RAM dưới khóa một tiến trình để giữ các tham chiếu hiện có. Dữ liệu và mốc ghi trong cùng giao dịch SQL. Chưa thử MySQL | T03 |
-| 24/12/2026 | T03 | Sau 469ed2c | Thiếu importId tái hiện ở API và UI. Sau sửa 14/14 backend liên quan và 19/19 frontend qua, hai tài khoản, hai lượt cùng chủ, sai loại, hết hạn, thử lại, tải lỗi và gộp | Lưu tối đa 12 lượt trong RAM, hạn 15 phút. Thay đổi dữ liệu hoặc restart yêu cầu xem trước lại. Triển khai UI và API cùng đợt | T04 |
-| 24/12/2026 | T04 | Sau 987a2cd | 4 ca UI mới thất bại trước sửa, 12/12 test tập trung qua sau sửa. Kiểm tra khóa thao tác, rời lịch, bản nháp và hai loại 409 | Kiểm tra React bằng jsdom. Tách riêng các đoạn sửa trước M1 ở SchedulePage.jsx | Rà soát và kiểm thử toàn M1 |
+| 24/12/2026 | T01 | 6593fc6 | Bản sạch 176 backend, 171/174 frontend rồi 33/33 ở hai file timeout khi chạy lại với 2 worker. Bản cục bộ 176 + 178 qua. Cả hai build được, cảnh báo chunk >500 kB | Chỉ xác minh local. Dockerfile dùng gunicorn 1 worker, 4 luồng. Chưa đối chiếu máy chủ triển khai | T02 |
+| 24/12/2026 | T02 | 469ed2c | 8 ca mới thất bại trước sửa. Sau sửa 185/185 backend qua, gồm 9 ca ghi lỗi, thử lại, nạp lại mốc, danh sách GV và JSON | Dùng bản sao phục hồi RAM dưới khóa một tiến trình để giữ các tham chiếu hiện có. Dữ liệu và mốc ghi trong cùng giao dịch SQL. Chưa thử MySQL | T03 |
+| 24/12/2026 | T03 | 987a2cd | Thiếu importId tái hiện ở API và UI. Sau sửa 14/14 backend liên quan và 19/19 frontend qua, hai tài khoản, hai lượt cùng chủ, sai loại, hết hạn, thử lại, tải lỗi và gộp | Lưu tối đa 12 lượt trong RAM, hạn 15 phút. Thay đổi dữ liệu hoặc restart yêu cầu xem trước lại. Triển khai UI và API cùng đợt | T04 |
+| 24/12/2026 | T04 | aa6b2de | 4 ca UI mới thất bại trước sửa, 12/12 test tập trung qua sau sửa. Kiểm tra khóa thao tác, rời lịch, bản nháp và hai loại 409 | Kiểm tra React bằng jsdom. Tách riêng các đoạn sửa trước M1 ở SchedulePage.jsx | Rà soát và kiểm thử toàn M1 |
+| 24/12/2026 | Nghiệm thu M1 | aa6b2de | Bản commit sạch qua 190 backend và 179 frontend. Bản có thay đổi cục bộ qua 190 backend và 183 frontend. Build cả hai thành công | Vite cảnh báo chunk lớn hơn 500 kB. Chưa thử máy chủ thật hoặc MySQL | Dừng tại M1 |
+
+### Biên bản bàn giao M1
+
+- Nhánh cục bộ `codex/vju-m1-data-safety`, gốc `d6fcf44`. Không push. Giữ ngoài commit 8 file đang sửa trước M1 (124 dòng thêm, 33 dòng xóa) và test Problem Inbox chưa theo dõi. Đã kiểm tra riêng mã commit để tránh phụ thuộc vào chúng.
+- Kiểm thử bản sạch dùng hai file cấu hình mẫu của repo, SQLite biệt lập, Flask chạy cục bộ và frontend đã build. Hai phiên Edge đăng nhập bằng hai tài khoản trợ lý thử, cùng xem trước file FATE 290 buổi dưới hai tên khác nhau. Phiên A thay thế thành công (200). Phiên B bị chặn (409) và thấy yêu cầu xem trước lại. Tiến trình Python mới đọc đúng nguồn A và đủ 290 buổi ở cả dữ liệu lẫn mốc hoàn tác. Test API riêng dùng hai file có nội dung khác nhau.
+- Lần chạy cuối dùng `py -m pytest test/backend -q --tb=short`, `npm --prefix frontend test -- --maxWorkers=4` và `npm --prefix frontend run build`. Thời gian bản đang làm lần lượt 37,64 giây, 33,96 giây và 0,57 giây. Rà soát độc lập diff M1 không phát hiện thêm lỗi nghiêm trọng.
+- Bản sao SQLite trước M1 đặt tại `%LOCALAPPDATA%/VJU-M1-d6fcf44/backup.db`, bản phục hồi thử là `restore.db` cùng thư mục. Có dữ liệu nội bộ, không đưa vào Git. Muốn khôi phục, dừng ghi, sao lưu bản hiện tại, phục hồi bản sao sang đường dẫn mới rồi đối chiếu trước khi chuyển kết nối.
+- Khi cập nhật cần thay frontend và backend cùng đợt. Các lượt nhập cũ phải xem trước lại. Chạy một worker và phân công một người điều phối xếp lịch. M1 cô lập lượt nhập, bản nháp xếp lịch vẫn dùng chung đến M3. Nếu quay lui, dùng cặp frontend/backend tại `d6fcf44` trên bản sao DB đã kiểm tra. M1 không đổi schema.
