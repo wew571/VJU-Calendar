@@ -14,6 +14,14 @@ def _grid(data):
 
 def validate_application(before, after, inside):
     previous, applied = _grid(before), _grid(after)
+    waiting = inside - applied.keys()
+    if waiting:
+        return f"Còn {len(waiting)} buổi chưa có giờ trong phạm vi. Hãy hoàn tất xếp lịch."
+    for sid in inside:
+        team, _ = applied[sid]
+        if not team or any(tid not in after["teachers"] or after["teachers"][tid].get("placeholder")
+                           for tid in team):
+            return "Còn buổi chưa được phân công giảng viên trong phạm vi."
     for sid, section in before["sections"].items():
         if previous.get(sid) == applied.get(sid):
             continue

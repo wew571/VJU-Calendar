@@ -368,7 +368,7 @@ Bắt đầu ngày 24/12/2026 từ `9037423` trên nhánh `codex/vju-m6-stabilit
 | Xong | Mục | Ưu tiên | Ngày | Điều kiện nghiệm thu |
 |---|---|---|---|---|
 | [x] | T13 · Tài khoản giảng viên | P1 | 2–3 | ID 0 dùng được. Thay bộ dữ liệu không trao quyền cho tài khoản cũ |
-| [ ] | T14 · Kiểm tra phương án | P1 | 1–2 | Chặn phương án dở dang khi áp dụng, gửi, duyệt và công bố |
+| [x] | T14 · Kiểm tra phương án | P1 | 1–2 | Chặn phương án dở dang khi áp dụng, gửi, duyệt và công bố |
 | [ ] | T15 · Đồng bộ lịch và file | P2 | 1 | Chuyển về lấy đúng lịch mới nhất, xuất từ đúng phiên bản |
 | [ ] | T16 · Kéo thả | P2 | 0,5 | Phải áp dụng hoặc hủy thay đổi trước khi chuyển về |
 | [ ] | T17 · Nhiều CTĐT | P2 | 2–4 | Hai phương án độc lập công bố nối tiếp được, xung đột vẫn bị chặn |
@@ -386,3 +386,4 @@ Bắt đầu ngày 24/12/2026 từ `9037423` trên nhánh `codex/vju-m6-stabilit
 ### Nhật ký M6
 
 - T13 · Hai ca mới ban đầu lỗi vì chấp nhận GV thỉnh giảng và thiếu cột liên kết. Sau nâng cấp giao dịch SQLite, 11/11 ca tài khoản, DB và liên kết qua. Dùng khóa ghép datasetId + teacherId, cho phép 0, không suy đoán danh tính giữa học kỳ. Trợ lý mở Quản lý tài khoản, chọn lại GV cơ hữu khi thấy Cần liên kết lại.
+- T14 · Ca xếp 1/2 buổi từng cho áp dụng HTTP 200, nay chặn 409 và giữ nháp. 18/18 ca kiểm tra phạm vi, so sánh, duyệt và áp dụng qua. Kiểm tra theo buổi thuộc trách nhiệm thực tế, CTĐT chỉ có thỉnh giảng đã xếp đủ vẫn gửi được. Lớp liên CTĐT giữ nguyên theo T11.

@@ -74,5 +74,6 @@ def build_comparison(data, before, guest, resident, inside, scope, phase):
     result.update(phase=phase, scope=scope, missingTeachers=missing, changes=changes,
                   solverStatus=(guest if phase == "guest" else resident).get("status"),
                   testerMode=bool(auto.get("testerMode")),
-                  canSave=auto.get("canSave", True))
+                  canSave=bool(auto.get("canSave", True) and not result["waiting"]
+                               and not missing and not any(result["conflicts"].values())))
     return result
