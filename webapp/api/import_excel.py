@@ -132,9 +132,9 @@ def api_manual_import_commit():
     # ghim san de hai buoc giai khong lam xe dich (xem pinning.dat_lich_ban_dau).
     dat_lich_ban_dau(STATE["data"], nguon)
 
-    save_snapshot()
     # Moc dau tien: "luc vua nap file". Chua luu lan nao thi day la diem quay ve.
-    dat_moc(f"lúc vừa nạp {pending['fileName']}")
+    checkpoint = dat_moc(f"lúc vừa nạp {pending['fileName']}", persist=False)
+    save_snapshot(metadata={'moc_hoan_tac': checkpoint})
     resp = build_data_response(STATE["data"], STATE["extra"])
     if nhom_cu:
         # Noi ro da ghep lai duoc bao nhieu nhom va mat nhung nhom nao - khong thi

@@ -14,7 +14,7 @@ from domain.luoi import attach_ca_hai, attach_override_metadata, dong_bo_ket_qua
 from domain.pinning import bo_ghim_ca_nhom, detect_move_conflict
 from domain.time_rules import apply_section_time, overlaps
 from domain.hoan_tac import dat_moc, hoan_tac
-from snapshot import save_snapshot
+from snapshot import PersistenceError, save_snapshot
 from state import DAY_LABELS_VN, STATE
 from domain.teacher_replacement_draft import apply_replacement, discard_replacement
 
@@ -189,6 +189,8 @@ def api_save_schedule(data):
         return _save_schedule(working, strict=True, replacement_count=sum(
             item["fromTeacherId"] != item["toTeacherId"] for item in draft["changes"]),
             imported_count=sum(item.get("importedRepair", False) for item in draft["changes"]))
+    except PersistenceError:
+        raise
     except Exception as exc:
         STATE.update(previous)
         return loi(f"Không thể lưu đề xuất xử lý xung đột: {exc}", 409)
@@ -295,14 +297,10 @@ def _save_schedule(data, strict=False, replacement_count=0, imported_count=0, se
     # ten/giai doan cua tung buoi khop voi ban vua luu (vi tri khong doi: chinh
     # vi tri dang hien vua duoc sao sang sections).
     dong_bo_ket_qua(data)
-    if strict:
-        if not save_snapshot(raise_on_error=True):
-            raise RuntimeError("Database không xác nhận lưu dữ liệu.")
-    else:
-        save_snapshot()
-    # Moi lan luu la mot "ban da chot" - ghi moc de nut "Huy thay doi" quay ve
-    # duoc dung day (xem domain/hoan_tac.py: dat_moc).
-    dat_moc("lần lưu thời khoá biểu")
+    checkpoint = dat_moc("lần lưu thời khoá biểu", persist=False)
+    saved = save_snapshot(metadata={"moc_hoan_tac": checkpoint})
+    if strict and not saved:
+        raise RuntimeError("Database không xác nhận lưu dữ liệu.")
     return tra_du_lieu(data, savedCount=saved_count, problemCount=problem_count,
                        missingCount=missing_count, replacementSavedCount=replacement_count,
                        importedRepairSavedCount=imported_count)
@@ -321,4 +319,4 @@ def api_hoan_tac(data):
     tt, err = hoan_tac()
     if err:
         return loi(err)
-    return tra_du_lieu(STATE["data"], hoanTacVe=tt)
+    return tra_du_lieu(STATE["data"], hoanTacVe=tt, phamVi=STATE.get("pham_vi"))

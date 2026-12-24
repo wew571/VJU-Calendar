@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** Đang thực hiện M1  
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** Đang thực hiện M1
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -12,7 +12,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | Xong | Mã | Công việc và đầu ra | Phụ thuộc | Ngày công | Mốc |
 |---|---|---|---|---:|---|
 | [x] | T01 | Tái lập bản đang chạy, sao lưu và phục hồi thử | — | 1 | M1 |
-| [ ] | T02 | Lưu lịch, nhập file và hoàn tác an toàn khi DB lỗi | T01 | 2–3 | M1 |
+| [x] | T02 | Lưu lịch, nhập file và hoàn tác an toàn khi DB lỗi | T01 | 2–3 | M1 |
 | [ ] | T03 | Tách lượt nhập Excel và danh sách giảng viên | T02 | 1–2 | M1 |
 | [ ] | T04 | Đồng bộ kéo thả, lưu, xuất và thông báo lỗi | T03 | 1 | M1 |
 | [ ] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
@@ -99,11 +99,11 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 **Nơi sửa** `webapp/database.py`, `webapp/snapshot.py`, `webapp/domain/hoan_tac.py`, `webapp/api/schedule.py`, `webapp/api/import_excel.py`, `webapp/api/lecturers.py`. Rà toàn bộ nơi gọi bằng `rg -n "save_snapshot|dat_moc" webapp`.
 
-- [ ] Tạo `test/backend/test_atomic_writes.py`. Giả lập hàm ghi trả False, ném ngoại lệ và lỗi khi ghi metadata sau khi ghi dữ liệu. Kiểm tra cả lưu thường lẫn lưu tự động.
-- [ ] Tách hàm ghi nhận cùng kết nối DB cho dữ liệu và mốc. Đề xuất `persist_change(candidate, checkpoint=None) -> None` trong `webapp/domain/persistence.py`. Khi lỗi, rollback và trả mã `PERSIST_FAILED` kèm HTTP 500, giữ bản nháp để thử lại.
-- [ ] Chuẩn bị dữ liệu trên bản sao, chỉ cập nhật STATE sau commit. Không xóa lượt nhập khi DB thất bại. Phân biệt lỗi lưu DB với cảnh báo bản sao JSON phụ.
-- [ ] Áp dụng lần lượt cho lưu lịch, nhập gộp/thay thế, hoàn tác, cập nhật GV, học phần, ghim/chốt và nhóm học chung có ghi DB. Kiểm tra riêng nhập danh sách cơ hữu khi chưa có học phần.
-- [ ] Kiểm tra mốc khôi phục chứa đủ dữ liệu liên quan, gồm danh sách cơ hữu và phạm vi nếu thao tác thay đổi chúng. Xác nhận sau restart bằng cách đọc từ DB mới mở.
+- [x] Tạo `test/backend/test_atomic_writes.py`. Giả lập hàm ghi trả False, ném ngoại lệ và lỗi khi ghi metadata sau khi ghi dữ liệu. Kiểm tra cả lưu thường lẫn lưu tự động.
+- [x] Tách hàm ghi nhận cùng kết nối DB cho dữ liệu và mốc. Đề xuất `persist_change(candidate, checkpoint=None) -> None` trong `webapp/domain/persistence.py`. Khi lỗi, rollback và trả mã `PERSIST_FAILED` kèm HTTP 500, giữ bản nháp để thử lại.
+- [x] Chuẩn bị dữ liệu trên bản sao, chỉ cập nhật STATE sau commit. Không xóa lượt nhập khi DB thất bại. Phân biệt lỗi lưu DB với cảnh báo bản sao JSON phụ.
+- [x] Áp dụng lần lượt cho lưu lịch, nhập gộp/thay thế, hoàn tác, cập nhật GV, học phần, ghim/chốt và nhóm học chung có ghi DB. Kiểm tra riêng nhập danh sách cơ hữu khi chưa có học phần.
+- [x] Kiểm tra mốc khôi phục chứa đủ dữ liệu liên quan, gồm danh sách cơ hữu và phạm vi nếu thao tác thay đổi chúng. Xác nhận sau restart bằng cách đọc từ DB mới mở.
 
 **Đạt khi** mọi ca lỗi giữ nguyên dữ liệu và mốc cũ ở cả RAM và DB, giao diện không báo thành công, thử lại chỉ ghi một lần. Chạy `py -m pytest test/backend/test_atomic_writes.py test/backend/test_database.py -q`.
 
@@ -254,3 +254,4 @@ Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa ch�
 | 24/12/2026 | Lập kế hoạch | — | Kết quả khảo sát ở mục 2 | Chưa kiểm tra môi trường triển khai | T01 — ghi hiện trạng và phục hồi thử |
 | 24/12/2026 | T01 đang chạy | d6fcf44 | Đã phục hồi SQLite sang DB trống, integrity_check OK, dump trùng toàn bộ. 293 buổi, 171 GV, 250 lịch, 4 mục metadata | Bản git archive cần tạo hai JSON từ file mẫu như README | Đối chiếu test sạch và test cục bộ |
 | 24/12/2026 | T01 | d6fcf44 | Bản sạch 176 backend, 171/174 frontend rồi 33/33 ở hai file timeout khi chạy lại với 2 worker. Bản cục bộ 176 + 178 qua. Cả hai build được, cảnh báo chunk >500 kB | Chỉ xác minh local. Dockerfile dùng gunicorn 1 worker, 4 luồng. Chưa đối chiếu máy chủ triển khai | T02 |
+| 24/12/2026 | T02 | Sau 6593fc6 | 8 ca mới thất bại trước sửa. Sau sửa 185/185 backend qua, gồm 9 ca ghi lỗi, thử lại, nạp lại mốc, danh sách GV và JSON | Dùng bản sao phục hồi RAM dưới khóa một tiến trình để giữ các tham chiếu hiện có. Dữ liệu và mốc ghi trong cùng giao dịch SQL. Chưa thử MySQL | T03 |

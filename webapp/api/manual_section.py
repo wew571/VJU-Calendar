@@ -14,7 +14,7 @@ from domain.pinning import ghim_theo_gio_form, lan_gio_sang_nhom
 from domain.sections import don_ma_lop_sau_xoa, id_moi, kiem_tra_gioi_han_nhap_tay, validate_section_body
 from domain.time_rules import apply_section_time
 from domain.teacher_assignment import assign_unassigned
-from snapshot import save_snapshot
+from snapshot import PersistenceError, save_snapshot
 from state import STATE
 
 bp = Blueprint("manual_section", __name__)
@@ -75,6 +75,8 @@ def api_assign_unassigned(data):
                 STATE[key].pop("teacherRepair", None)
         if not save_snapshot(raise_on_error=True):
             raise RuntimeError("Database không xác nhận lưu dữ liệu.")
+    except PersistenceError:
+        raise
     except Exception as exc:
         STATE.update(previous)
         return loi(f"Không thể lưu phân công tự động: {exc}", 409)

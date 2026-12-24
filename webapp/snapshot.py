@@ -12,7 +12,7 @@ import json
 import logging
 import os
 
-from database import load_data_from_db, save_data_to_db
+from database import load_data_from_db, save_data_to_db, load_meta_json, save_meta_json
 from domain.luoi import dat_lich_ban_dau
 from state import STATE
 
@@ -29,43 +29,56 @@ KHOA_INT = ("teachers", "sections", "submissions", "courses", "program_faculty",
              "coordinator_names", "program_names_reverse", "manual_teacher_windows")
 
 
-def save_snapshot(raise_on_error=False):
-    """Ghi STATE['data']/['extra']/['co_huu'] vao Database (va JSON neu bat VJU_JSON_BACKUP=true)."""
-    if STATE["data"] is None:
+class PersistenceError(RuntimeError):
+    """The database did not confirm the write."""
+
+
+def save_snapshot(raise_on_error=True, *, metadata=None):
+    """DB is authoritative. A JSON backup failure cannot undo a committed write."""
+    try:
+        if STATE["data"] is None:
+            # The faculty roster may be imported before the first timetable.
+            saved = save_meta_json("co_huu", STATE.get("co_huu"))
+        else:
+            saved = save_data_to_db(STATE["data"], STATE.get("extra"), STATE.get("co_huu"),
+                                    metadata=metadata)
+        if not saved:
+            raise PersistenceError("Database không xác nhận lưu dữ liệu.")
+    except Exception as exc:
+        logger.error("Không thể lưu dữ liệu (%s)", type(exc).__name__)
+        if raise_on_error:
+            raise PersistenceError("Không thể lưu dữ liệu.") from exc
         return False
 
-    saved = False
-    try:
-        saved = save_data_to_db(STATE["data"], STATE.get("extra"), STATE.get("co_huu"))
-    except Exception as exc:
-        logger.warning("Lỗi khi lưu dữ liệu vào Database: %s", exc)
-        if raise_on_error:
-            raise
-
+    if STATE["data"] is None:
+        return True
     if os.environ.get("VJU_JSON_BACKUP", "").lower() == "true":
-        snapshot = {
-            **STATE["data"],
-            "forced_conflict_teacher_ids": sorted(STATE["data"].get("forced_conflict_teacher_ids") or []),
-        }
-        temp_path = f"{SNAPSHOT_PATH}.tmp"
-        try:
-            with open(temp_path, "w", encoding="utf-8") as f:
-                json.dump(
-                    {"data": snapshot, "extra": STATE.get("extra"), "coHuu": STATE.get("co_huu")},
-                    f,
-                    ensure_ascii=False,
-                )
-            os.replace(temp_path, SNAPSHOT_PATH)
-        except OSError as exc:
-            try:
-                os.remove(temp_path)
-            except OSError:
-                pass
-            logger.warning("Không thể ghi bản sao JSON: %s", exc)
-            if raise_on_error and not saved:
-                raise
+        _backup_json(SNAPSHOT_PATH, {"data": STATE["data"], "extra": STATE.get("extra"),
+                                     "coHuu": STATE.get("co_huu")})
+        if metadata and "moc_hoan_tac" in metadata:
+            from domain.hoan_tac import MOC_PATH
+            _backup_json(MOC_PATH, metadata["moc_hoan_tac"])
+    return True
 
-    return saved
+
+def _backup_json(path, value):
+    temp_path = f"{path}.tmp"
+    try:
+        with open(temp_path, "w", encoding="utf-8") as f:
+            json.dump(value, f, ensure_ascii=False, default=_json_default)
+        os.replace(temp_path, path)
+    except (OSError, TypeError, ValueError) as exc:
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+        logger.warning("Không thể ghi bản sao JSON: %s", exc)
+
+
+def _json_default(value):
+    if isinstance(value, set):
+        return sorted(value)
+    raise TypeError(type(value).__name__)
 
 
 def _khoi_phuc_data(data, extra, co_huu):
@@ -91,6 +104,7 @@ def load_snapshot():
     except Exception as exc:
         logger.warning("Không thể nạp dữ liệu từ Database: %s", exc)
 
+    STATE["co_huu"] = load_meta_json("co_huu")
     if not os.path.exists(SNAPSHOT_PATH):
         return
     try:

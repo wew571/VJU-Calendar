@@ -34,6 +34,7 @@ BAN DO MA NGUON - tim loi o dau:
                          that (py kiem_tra_pham_vi.py --bo-chan FTH VJU2026 ...)
 """
 
+from copy import deepcopy
 import logging
 import os
 import secrets
@@ -46,7 +47,7 @@ from api.authz import protect_api_request
 from database import create_user, get_database_path, initialize_database, list_users
 from domain.hoan_tac import nap_moc
 from domain.system_config import load_persisted_config_on_startup
-from snapshot import load_snapshot
+from snapshot import PersistenceError, load_snapshot
 from state import STATE
 
 app = Flask(__name__)
@@ -108,6 +109,23 @@ def protect_replacement_preview():
     if draft.get("kind") == "automatic":
         return jsonify({"error": "Hãy lưu hoặc hủy phương án xếp lịch tự động trước khi sửa dữ liệu hoặc xuất lịch."}), 409
     return jsonify({"error": "Có đề xuất tự xử lý xung đột đang chờ lưu. Hãy lưu hoặc hủy đề xuất trước khi sửa dữ liệu hoặc xuất lịch."}), 409
+
+@app.before_request
+def prepare_manual_write():
+    # All manual mutations run under _state_lock. Preserve the full graph,
+    # including draft references, until the database confirms the write.
+    if (request.path.startswith("/api/manual/") and request.method in {"POST", "PATCH", "DELETE", "PUT"}
+            and not request.path.startswith("/api/manual/export") and not request.path.endswith("/preview")):
+        g.before_write = deepcopy(STATE)
+
+
+@app.errorhandler(PersistenceError)
+def persistence_failed(error):
+    if "before_write" in g:
+        STATE.clear()
+        STATE.update(g.before_write)
+    return jsonify(code="PERSIST_FAILED", error="Không thể ghi vào cơ sở dữ liệu. Hãy thử lại."), 500
+
 
 load_snapshot()  # phuc hoi du lieu nhap tay lan chay truoc (neu co) ngay khi module nap
 nap_moc()        # va diem quay ve cua nut "Huy thay doi" - xem domain/hoan_tac.py

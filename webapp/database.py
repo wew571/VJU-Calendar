@@ -538,7 +538,7 @@ def _unique_code(base_code, fallback_suffix, used):
     return candidate
 
 
-def save_data_to_db(data, extra=None, co_huu=None, path=None):
+def save_data_to_db(data, extra=None, co_huu=None, path=None, *, metadata=None):
     """Đồng bộ toàn bộ dữ liệu học phần, giảng viên và lịch học vào 7 bảng ERD + metadata."""
     if not data or not isinstance(data, dict):
         return False
@@ -712,6 +712,9 @@ def save_data_to_db(data, extra=None, co_huu=None, path=None):
         conn.execute(insert(metadata_table).values(key="extra", value=_clean_for_json(extra)))
         conn.execute(insert(metadata_table).values(key="co_huu", value=_clean_for_json(co_huu)))
         conn.execute(insert(metadata_table).values(key="raw_state", value=_clean_for_json(data)))
+        for key, value in (metadata or {}).items():
+            conn.execute(delete(metadata_table).where(metadata_table.c.key == key))
+            conn.execute(insert(metadata_table).values(key=key, value=_clean_for_json(value)))
 
     return True
 

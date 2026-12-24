@@ -14,7 +14,7 @@ import fate_import
 import scheduler_core
 import state
 from database import load_meta_json, save_meta_json
-from snapshot import save_snapshot
+from snapshot import PersistenceError, save_snapshot
 from state import STATE
 
 logger = logging.getLogger(__name__)
@@ -62,16 +62,22 @@ def _write_config_file(cfg):
 
 
 def update_system_config(payload, persist_file=True):
+    previous = get_current_config()
     try:
         applied = app_config.apply_config_in_place(payload)
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Thiếu hoặc sai cấu trúc cấu hình: {exc}") from exc
 
     sync_dependent_globals()
-    save_meta_json("app_config", applied)
-
-    if STATE.get("data") is not None:
-        save_snapshot()
+    try:
+        if STATE.get("data") is not None:
+            save_snapshot(metadata={"app_config": applied})
+        elif not save_meta_json("app_config", applied):
+            raise PersistenceError("Không thể lưu cấu hình.")
+    except Exception as exc:
+        app_config.apply_config_in_place(previous)
+        sync_dependent_globals()
+        raise PersistenceError("Không thể lưu cấu hình.") from exc
 
     is_testing = has_app_context() and bool(current_app.config.get("TESTING"))
     should_write_file = (

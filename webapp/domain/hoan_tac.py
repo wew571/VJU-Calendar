@@ -5,10 +5,7 @@
 vua nap file, neu chua luu lan nao). Day la undo MOT CAP, khong phai ngan xep
 lich su - dung nhu da chot voi giao vu.
 
-Khac snapshot.py: file do ben-vung-hoa du lieu dang lam viec sau MOI thao tac
-sua; o day chi chup o HAI thoi diem (nap file / luu thoi khoa bieu). Vi vay moc
-duoc ghi ra FILE RIENG - gop vao snapshot chinh la bat moi cu bam phai tra them
-~500KB ghi dia vo ich.
+Mốc và dữ liệu luôn được lưu cùng giao dịch. File JSON riêng chỉ để dự phòng.
 """
 
 import copy
@@ -16,7 +13,7 @@ import datetime
 import json
 import os
 
-from database import load_meta_json, save_meta_json
+from database import load_meta_json
 from snapshot import KHOA_INT, save_snapshot
 from state import STATE
 
@@ -38,6 +35,8 @@ def _chup():
     return {
         "data": copy.deepcopy(STATE["data"]),
         "extra": copy.deepcopy(STATE.get("extra")),
+        "co_huu": copy.deepcopy(STATE.get("co_huu")),
+        "pham_vi": copy.deepcopy(STATE.get("pham_vi")),
         "overrides": copy.deepcopy(STATE["overrides"]),
         "bo_ghim": set(STATE["bo_ghim"]),
         "guestResult": copy.deepcopy(STATE["guestResult"]),
@@ -45,7 +44,7 @@ def _chup():
     }
 
 
-def dat_moc(nhan):
+def dat_moc(nhan, *, persist=True):
     """Ghi lai MOT MOC de "Huy thay doi" quay ve. Goi sau khi nap file va sau moi
     lan luu thoi khoa bieu - do la hai thoi diem giao vu coi la "ban da chot"."""
     if STATE["data"] is None:
@@ -55,7 +54,9 @@ def dat_moc(nhan):
         "nhan": nhan,
         "at": datetime.datetime.now().isoformat(timespec="seconds"),
     }
-    _ghi_moc()
+    if persist:
+        save_snapshot(metadata={"moc_hoan_tac": STATE["moc_hoan_tac"]})
+    return STATE["moc_hoan_tac"]
 
 
 def thong_tin_moc():
@@ -80,39 +81,14 @@ def hoan_tac():
     # lan hai ra trang thai da bi sua, tuc moc tu huy hoai.
     STATE["data"] = copy.deepcopy(m["data"])
     STATE["extra"] = copy.deepcopy(m["extra"])
+    STATE["co_huu"] = copy.deepcopy(m.get("co_huu", STATE.get("co_huu")))
+    STATE["pham_vi"] = copy.deepcopy(m.get("pham_vi"))
     STATE["overrides"] = copy.deepcopy(m["overrides"])
     STATE["bo_ghim"] = set(m["bo_ghim"])
     STATE["guestResult"] = copy.deepcopy(m["guestResult"])
     STATE["residentResult"] = copy.deepcopy(m["residentResult"])
     save_snapshot()
     return thong_tin_moc(), None
-
-
-def _ghi_moc():
-    m = STATE.get("moc_hoan_tac")
-    if not m:
-        return
-    payload = {
-        "data": {**m["data"],
-                 "forced_conflict_teacher_ids":
-                     sorted(m["data"].get("forced_conflict_teacher_ids") or [])},
-        "extra": m["extra"],
-        # Key cua overrides la INT -> JSON bien thanh chuoi, nap lai phai doi.
-        "overrides": {str(k): v for k, v in m["overrides"].items()},
-        "bo_ghim": sorted(m["bo_ghim"]),
-        "guestResult": m["guestResult"], "residentResult": m["residentResult"],
-        "nhan": m["nhan"], "at": m["at"],
-    }
-    try:
-        save_meta_json("moc_hoan_tac", payload)
-    except Exception:
-        pass
-    if os.environ.get("VJU_JSON_BACKUP", "").lower() == "true":
-        try:
-            with open(MOC_PATH, "w", encoding="utf-8") as f:
-                json.dump(payload, f, ensure_ascii=False)
-        except OSError:
-            pass
 
 
 def nap_moc():
@@ -139,6 +115,7 @@ def nap_moc():
     data["forced_conflict_teacher_ids"] = set(data.get("forced_conflict_teacher_ids") or [])
     STATE["moc_hoan_tac"] = {
         "data": data, "extra": m.get("extra"),
+        "co_huu": m.get("co_huu", STATE.get("co_huu")), "pham_vi": m.get("pham_vi"),
         "overrides": {int(k): v for k, v in (m.get("overrides") or {}).items()},
         "bo_ghim": set(m.get("bo_ghim") or []),
         "guestResult": m.get("guestResult"), "residentResult": m.get("residentResult"),
