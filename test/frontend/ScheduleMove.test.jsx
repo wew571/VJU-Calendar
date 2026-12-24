@@ -39,7 +39,7 @@ it("protects a pending move and releases navigation only after applying", async 
   apply();
   await screen.findByText(/Đã cập nhật bản nháp/);
   expect(doMoveLesson).toHaveBeenCalledWith(1, 4);
-  expect(onPendingMoveChange).toHaveBeenLastCalledWith(false);
+  await waitFor(() => expect(onPendingMoveChange).toHaveBeenLastCalledWith(false));
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
 });
 

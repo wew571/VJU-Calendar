@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 hoàn tất trên máy cục bộ · M2 chưa bắt đầu
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 hoàn tất · M2 đã xong T05, đang triển khai T06
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -15,7 +15,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T02 | Lưu lịch, nhập file và hoàn tác an toàn khi DB lỗi | T01 | 2–3 | M1 |
 | [x] | T03 | Tách lượt nhập Excel và danh sách giảng viên | T02 | 1–2 | M1 |
 | [x] | T04 | Đồng bộ kéo thả, lưu, xuất và thông báo lỗi | T03 | 1 | M1 |
-| [ ] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
+| [x] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
 | [ ] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
 | [ ] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
 | [ ] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
@@ -134,11 +134,11 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 
 ### T05 — Kiểm tra đầu vào theo CTĐT và khóa học
 
-- [ ] Tạo `test/backend/test_schedule_readiness.py` với các ca thiếu GV, giờ rảnh chưa xác nhận, giờ sinh tự động, đã có giờ Excel, lớp chốt, lớp bỏ qua, lớp thuộc nhiều CTĐT và nhóm học chung.
-- [ ] Tạo `webapp/domain/readiness.py` với `check_readiness(data, scope, mode) -> dict`. Dùng lại quy tắc của `webapp/domain/automatic_schedule.py`, `webapp/scheduler_core.py` và `webapp/domain/pham_vi.py`. Không gắn nhãn thiếu giờ cho buổi được phép giữ giờ cũ.
-- [ ] Trong `webapp/api/solve.py` thêm `POST /api/schedule/readiness` chỉ đọc. Khai báo quyền và giới hạn CTĐT trong `webapp/api/authz.py`. Trả số buổi, danh sách `sectionId`, mã lý do, mức độ và hành động phù hợp. Không đưa xung đột chỉ biết sau giải vào số liệu kiểm tra trước.
-- [ ] Kết nối `schedulerService.js`, `SchedulingWorkflowDialog.jsx`, `frontend/src/adapters/problemInbox.js` và `SchedulePage.jsx`. Bấm vào lỗi mở đúng hồ sơ hoặc hướng dẫn liên hệ người có quyền. Khi quay lại giữ nguyên bộ lọc và chạy lại kiểm tra.
-- [ ] Thêm `test/frontend/ScheduleReadiness.test.jsx`. Xác nhận không sửa được dữ liệu ngoài quyền và không đếm hai lần một buổi có nhiều lỗi.
+- [x] Tạo `test/backend/test_schedule_readiness.py` với các ca thiếu GV, giờ rảnh chưa xác nhận, giờ sinh tự động, đã có giờ Excel, lớp chốt, lớp bỏ qua, lớp thuộc nhiều CTĐT và nhóm học chung.
+- [x] Tạo `webapp/domain/readiness.py` với `check_readiness(data, scope, mode) -> dict`. Dùng lại quy tắc của `webapp/domain/automatic_schedule.py`, `webapp/scheduler_core.py` và `webapp/domain/pham_vi.py`. Không gắn nhãn thiếu giờ cho buổi được phép giữ giờ cũ.
+- [x] Trong `webapp/api/solve.py` thêm `POST /api/schedule/readiness` chỉ đọc. Khai báo quyền và giới hạn CTĐT trong `webapp/api/authz.py`. Trả số buổi, danh sách `sectionId`, mã lý do, mức độ và hành động phù hợp. Không đưa xung đột chỉ biết sau giải vào số liệu kiểm tra trước.
+- [x] Kết nối `schedulerService.js`, `SchedulingWorkflowDialog.jsx`, `frontend/src/adapters/problemInbox.js` và `SchedulePage.jsx`. Bấm vào lỗi mở đúng hồ sơ hoặc hướng dẫn liên hệ người có quyền. Khi quay lại giữ nguyên bộ lọc và chạy lại kiểm tra.
+- [x] Thêm `test/frontend/ScheduleReadiness.test.jsx`. Xác nhận không sửa được dữ liệu ngoài quyền và không đếm hai lần một buổi có nhiều lỗi.
 
 **Đạt khi** trước khi xếp, người dùng thấy đúng phạm vi, số buổi thiếu thông tin, cách xử lý và lựa chọn xếp thử nếu thuật toán hỗ trợ. Không tự sinh giờ để làm đẹp tỷ lệ.
 
@@ -266,3 +266,10 @@ Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa ch�
 - Lần chạy cuối dùng `py -m pytest test/backend -q --tb=short`, `npm --prefix frontend test -- --maxWorkers=4` và `npm --prefix frontend run build`. Thời gian bản đang làm lần lượt 37,64 giây, 33,96 giây và 0,57 giây. Rà soát độc lập diff M1 không phát hiện thêm lỗi nghiêm trọng.
 - Bản sao SQLite trước M1 đặt tại `%LOCALAPPDATA%/VJU-M1-d6fcf44/backup.db`, bản phục hồi thử là `restore.db` cùng thư mục. Có dữ liệu nội bộ, không đưa vào Git. Muốn khôi phục, dừng ghi, sao lưu bản hiện tại, phục hồi bản sao sang đường dẫn mới rồi đối chiếu trước khi chuyển kết nối.
 - Khi cập nhật cần thay frontend và backend cùng đợt. Các lượt nhập cũ phải xem trước lại. Chạy một worker và phân công một người điều phối xếp lịch. M1 cô lập lượt nhập, bản nháp xếp lịch vẫn dùng chung đến M3. Nếu quay lui, dùng cặp frontend/backend tại `d6fcf44` trên bản sao DB đã kiểm tra. M1 không đổi schema.
+
+### Nhật ký M2
+
+| Ngày | Mã việc | Mốc Git | Bằng chứng và quyết định | Tiếp theo |
+|---|---|---|---|---|
+| 24/12/2026 | T05 bắt đầu | 7917a17 | Nhánh `codex/vju-m2-readiness`. Đã lưu riêng diff 8 file có sẵn và test Problem Inbox chưa theo dõi. Tách quy tắc tự động khỏi điều kiện bắt buộc ở bước xếp thỉnh giảng. | Kiểm tra trước khi xếp |
+| 24/12/2026 | T05 | Base 7917a17 | 3 test API/domain và 20 test UI liên quan qua. Hai cách xếp đều kiểm tra trước. Đếm theo ID buổi, giữ giờ cũ hợp lệ, chặn sai quyền. Đã sửa test kéo thả chờ React hoàn tất hiệu ứng. | T06, sau đó kiểm tra hành trình bằng trình duyệt |

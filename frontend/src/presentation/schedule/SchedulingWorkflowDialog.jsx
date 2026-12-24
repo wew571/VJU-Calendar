@@ -1,10 +1,12 @@
 import { TriangleAlert } from "lucide-react";
 import PhamViXepPanel from "./PhamViXepPanel";
+import ScheduleReadiness from "./ScheduleReadiness";
 import WorkflowStrip from "./WorkflowStrip";
 import { Notice } from "@/components/shared/notice";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export default function SchedulingWorkflowDialog({
+  readinessMode, onFix, onRunAutomatic, previewPending,
   open,
   onOpenChange,
   data,
@@ -25,13 +27,17 @@ export default function SchedulingWorkflowDialog({
   strictResidentMerge = false,
   onStrictResidentMergeChange,
 }) {
+  const automatic = readinessMode === "automatic";
+  const workflow = (ready) => automatic ? null : (
+    <WorkflowStrip steps={ready ? steps : steps.map((step) => ({ ...step, disabled: true }))} canEdit={canEdit} loading={loading} />
+  );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="schedule-workflow-glass top-[46%] flex h-[min(600px,calc(100dvh-2rem))] w-[min(1000px,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
-          <DialogTitle className="text-xl">Quy trình xếp lịch</DialogTitle>
+          <DialogTitle className="text-xl">{automatic ? "Kiểm tra trước khi xếp tự động" : "Quy trình xếp lịch"}</DialogTitle>
           <DialogDescription>
-            Chọn phạm vi rồi chủ động chạy từng bước. Mở cửa sổ này không tự chạy solver và không tự lưu lịch.
+            Chọn phạm vi và kiểm tra dữ liệu. Mở cửa sổ này không tự chạy solver và không tự lưu lịch.
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-3 overflow-y-auto p-3 min-[720px]:grid-cols-[minmax(0,2.25fr)_minmax(230px,0.75fr)] min-[720px]:items-stretch">
@@ -44,6 +50,7 @@ export default function SchedulingWorkflowDialog({
               ketQuaPhamVi={ketQuaPhamVi}
               lockedProgram={lockedProgram}
             />
+            {!automatic && <>
             <label className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
               <input type="checkbox" checked={autoReplaceTeachers} disabled={loading || !canEdit}
                 onChange={(event) => onAutoReplaceTeachersChange?.(event.target.checked)} className="mt-1" />
@@ -65,12 +72,17 @@ export default function SchedulingWorkflowDialog({
                 <span className="mt-1 block text-xs text-muted-foreground">Giữ lịch thỉnh giảng, các lịch đã cố định và những lớp cơ hữu đang xếp ổn. Lớp chưa có giờ phù hợp sẽ chờ xếp.</span>
               </span>
             </label>
+            </>}
             {error && (
               <Notice tone="red" icon={TriangleAlert} className="font-bold text-black">
                 {error}
               </Notice>
             )}
-            <WorkflowStrip steps={steps} canEdit={canEdit} loading={loading} />
+            {readinessMode && open && canEdit ? (
+              <ScheduleReadiness mode={readinessMode} scope={phamVi} data={data} loading={loading}
+                testerMode={importedRepairTestMode} onFix={onFix} onRun={onRunAutomatic}
+                previewPending={previewPending}>{workflow}</ScheduleReadiness>
+            ) : workflow(true)}
           </div>
           <div className="schedule-workflow-inbox min-w-0 self-stretch">
             {problemInbox}

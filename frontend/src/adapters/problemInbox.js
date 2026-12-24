@@ -883,3 +883,14 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
     unplacedReport,
   };
 }
+
+// A single meeting may need both an assigned teacher and a shared time.
+export function readinessRows(issues) {
+  const rows = new Map();
+  for (const issue of issues) {
+    const { sectionId, classCode, courseName } = issue;
+    if (!rows.has(sectionId)) rows.set(sectionId, { sectionId, classCode, courseName, issues: [] });
+    rows.get(sectionId).issues.push(issue);
+  }
+  return [...rows.values()];
+}

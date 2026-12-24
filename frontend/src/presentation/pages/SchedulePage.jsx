@@ -76,7 +76,8 @@ export function phamViGdct({ role, assignedProgram, programExists, xemToanTruong
   return { programCuaGdct, fixedProgram, canEdit };
 }
 
-export default function SchedulePage({ role, assignedProgram, filter, onFilterChange, onPendingMoveChange }) {
+export default function SchedulePage({ role, assignedProgram, filter, onFilterChange, onPendingMoveChange,
+  onOpenManualSections, resumeCheck, onCheckResumed }) {
   const {
     data, guestResult, residentResult, loading, error, solveGuest, solveResident, solveAutomatic,
     phamVi, setPhamVi,
@@ -124,7 +125,11 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const [fsView, setFsView] = useState("sheet");
   const [inboxOpen, setInboxOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(Boolean(resumeCheck));
+  const [readinessMode, setReadinessMode] = useState(resumeCheck || "steps");
+  useEffect(() => {
+    if (resumeCheck) onCheckResumed?.();
+  }, [resumeCheck, onCheckResumed]);
   const [autoReplaceTeachers, setAutoReplaceTeachers] = useState(false);
   const [autoRepairImportedConflicts, setAutoRepairImportedConflicts] = useState(false);
   const [strictResidentMerge, setStrictResidentMerge] = useState(false);
@@ -133,7 +138,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const automatic = residentResult?.automaticSchedule;
   const previewPending = Boolean(teacherRepair?.pending || automatic?.pending);
   const safeMerge = residentResult?.strictResidentMerge;
-  const boLocXemTruocKhiXep = useRef(null);
+  const boLocXemTruocKhiXep = useRef(resumeCheck ? filter : null);
   const programExists = (data?.classes ?? []).some((section) =>
     (section.programParts ?? []).includes(assignedProgram),
   );
@@ -185,8 +190,9 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     setPhamVi(next);
     set(boLocTheoPhamVi(next));
   };
-  const openSetup = () => {
-    boLocXemTruocKhiXep.current = boLocXemDeKhoiPhuc(f);
+  const openSetup = (mode) => {
+    setReadinessMode(mode);
+    boLocXemTruocKhiXep.current = f;
     set(boLocTheoPhamVi(scheduleScope));
     setSetupOpen(true);
   };
@@ -616,7 +622,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
           <button
             type="button"
             disabled={loading || Boolean(pendingMove)}
-            onClick={() => solveAutomatic(scheduleScope, importedRepairTestMode).catch(() => {})}
+            onClick={() => openSetup("automatic")}
             className={cn(
               "glass-panel flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-red-500/60 bg-red-500/10 px-3.5 py-2.5 text-left transition-colors hover:bg-red-500/20 disabled:opacity-60",
             )}
@@ -629,7 +635,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
               </span>
             </span>
           </button>
-          <Button type="button" variant="outline" aria-haspopup="dialog" onClick={openSetup} disabled={loading || Boolean(pendingMove) || Boolean(automatic?.pending)}
+          <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => openSetup("steps")} disabled={loading || Boolean(pendingMove) || Boolean(automatic?.pending)}
             title={`${completedSteps}/${steps.length} bước hoàn tất`}>
             {setupWarning && <TriangleAlert className="size-3.5 text-amber-700" aria-hidden="true" />}
             Xếp từng bước
@@ -638,6 +644,14 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       )}
 
       <SchedulingWorkflowDialog
+        readinessMode={readinessMode}
+        previewPending={previewPending}
+        onFix={canManageData && onOpenManualSections ? (issue) => {
+          handleSetupOpenChange(false);
+          onOpenManualSections([{ ...issue, id: issue.sectionId }], readinessMode);
+        } : undefined}
+        onRunAutomatic={() => solveAutomatic(scheduleScope, importedRepairTestMode)
+          .then(() => handleSetupOpenChange(false)).catch(() => {})}
         open={setupOpen}
         onOpenChange={handleSetupOpenChange}
         data={data}

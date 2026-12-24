@@ -49,6 +49,7 @@ function AppShell({ user, onLogout }) {
   const [filter, setFilter] = useState(initial.filter);
   const [hasPendingMove, setHasPendingMove] = useState(false);
   const [manualViewState, setManualViewState] = useState();
+  const [resumeCheck, setResumeCheck] = useState(null);
   const [manualFocusRequest, setManualFocusRequest] = useState(null);
 
   // Ghi lai SAFE PAGE (sau kep), khong ghi activePage tho - neu khong URL co the
@@ -75,7 +76,8 @@ function AppShell({ user, onLogout }) {
     setSub(clampSubForRole(page, subKey ?? firstSubKey(page), role));
   };
 
-  const openManualSections = (targets) => {
+  const openManualSections = (targets, mode = null) => {
+    setResumeCheck(mode);
     setManualFocusRequest((current) => ({ targets, seq: (current?.seq ?? 0) + 1 }));
     goto("manual");
   };
@@ -111,6 +113,9 @@ function AppShell({ user, onLogout }) {
         focusRequest={manualFocusRequest}
         onFocusHandled={(seq) => setManualFocusRequest((request) => request?.seq === seq ? null : request)}
         onOpenManualSections={openManualSections}
+        resumeCheck={resumeCheck}
+        onCheckResumed={() => setResumeCheck(null)}
+        onReturnToCheck={resumeCheck ? () => goto("schedule") : null}
       />
     </AppLayout>
   );

@@ -26,6 +26,7 @@ from api.common import can_du_lieu, loi
 from domain import nhom_sinh_vien as nsv
 from domain import pham_vi as pv
 from domain.automatic_schedule import plan_automatic_schedule
+from domain.readiness import check_readiness
 from domain.imported_conflict_repair import is_import_lock
 from domain.luoi import (_goi_ket_qua, attach_ca_hai, attach_override_metadata, buoi_tren_luoi, dong_bo_ket_qua,
                          gan_buoi_don_vi_khac)
@@ -57,6 +58,29 @@ def _doc_pham_vi():
 def _bo_du_lieu_cua_pham_vi(data, pham_vi):
     """(tap section_id thuoc pham vi, gio dang hien truoc khi giai)."""
     return pv.sids_thuoc(data, pham_vi), pv.gio_truoc_khi_giai(data)
+
+
+@bp.post("/api/schedule/readiness")
+@can_du_lieu
+def api_schedule_readiness(data):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("mode") not in ("steps", "automatic"):
+        return loi("Chọn cách xếp tự động hoặc từng bước.")
+    raw = body.get("phamVi")
+    if raw is not None and (not isinstance(raw, dict) or any(
+            not isinstance(raw.get(key, []), list)
+            or any(not isinstance(v, str) for v in raw.get(key, []))
+            for key in ("programs", "cohorts"))):
+        return loi("Phạm vi không hợp lệ.")
+    tester = body.get("testerMode", False)
+    if not isinstance(tester, bool):
+        return loi("Chế độ kiểm thử không hợp lệ.")
+    scope = getattr(g, "program_scope", pv.chuan_hoa(raw))
+    report = check_readiness(data, scope, body["mode"], tester)
+    if g.current_user["role"] != "assistant":
+        for item in report["issues"]:
+            item["action"] = "contact"
+    return jsonify(report)
 
 
 @bp.post("/api/solve-guest")

@@ -56,7 +56,7 @@ export default function ManualEntryPage({
   viewState,
   onViewStateChange,
   focusRequest,
-  onFocusHandled,
+  onFocusHandled, onReturnToCheck,
 }) {
   const { data, loading, initManual, doClearManualTimes, doBoChotSection,
           doBoHocChung, doBoQua, assignUnassignedTeachers } = useAppData();
@@ -141,6 +141,12 @@ export default function ManualEntryPage({
       hienBoQua: hienBoQua || targets.some((item) => item.boQua),
     });
     setLimit(Math.max(PAGE_STEP, targets.length));
+    const target = focusRequest.targets[0];
+    if (canAssign && target?.action) {
+      setDrawer(target.action === "teacher"
+        ? { type: "teacher", id: target.teacherId }
+        : { type: "section", id: target.id });
+    }
     onFocusHandled?.(focusRequest.seq);
   }, [focusRequest?.seq, classes]);
 
@@ -268,6 +274,11 @@ export default function ManualEntryPage({
     // phan con lai va tu cuon - co the bang moi "dong bang" duoc hang tieu de va
     // 5 cot dau (xem .xls-scroll trong styles.css).
     <div className="flex min-h-0 flex-1 flex-col">
+      {onReturnToCheck && <div className="px-4 pt-2">
+        <Button size="sm" variant="outline" disabled={loading} onClick={onReturnToCheck}>
+          Quay lại kiểm tra xếp lịch
+        </Button>
+      </div>}
       {(!canEdit || (canEdit && !isManualMode)) && (
         <div className="shrink-0 px-4 pt-3 md:px-6">
           {!canEdit && (

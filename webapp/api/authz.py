@@ -13,6 +13,7 @@ from state import STATE
 PUBLIC_ENDPOINTS = frozenset({"auth.login", "auth.current_session"})
 
 _ENDPOINT_CAPABILITIES = {
+    "solve.api_schedule_readiness": "schedule",
     "solve.api_solve_guest": "schedule",
     "solve.api_solve_resident": "schedule",
     "solve.api_solve_automatic": "schedule",
@@ -124,7 +125,7 @@ def _program_scope_error(user, endpoint):
     if not program:
         return _error("Tài khoản GĐCT chưa được gán chương trình đào tạo.", 403)
 
-    if endpoint in ("solve.api_solve_guest", "solve.api_solve_resident", "solve.api_solve_automatic"):
+    if endpoint in ("solve.api_schedule_readiness", "solve.api_solve_guest", "solve.api_solve_resident", "solve.api_solve_automatic"):
         from flask import g
 
         body = request.get_json(silent=True)
@@ -135,6 +136,8 @@ def _program_scope_error(user, endpoint):
         requested = body.get("phamVi")
         if isinstance(requested, dict):
             requested_programs = requested.get("programs") or []
+            if not isinstance(requested_programs, list):
+                return _error("Phạm vi không hợp lệ.", 400)
             if any(name != program for name in requested_programs):
                 return _error("Bạn chỉ được xếp lịch cho chương trình được phân công.", 403)
             g.program_scope = {

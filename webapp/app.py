@@ -95,6 +95,8 @@ app.before_request(protect_api_request)
 
 @app.before_request
 def protect_replacement_preview():
+    if request.endpoint == "solve.api_schedule_readiness":
+        return None
     draft = STATE.get("teacher_replacement_draft")
     if not draft or not request.path.startswith("/api/") or request.path.startswith("/api/auth/"):
         return None
@@ -124,7 +126,7 @@ def prepare_manual_write():
 def invalidate_old_previews(response):
     if (200 <= response.status_code < 300 and request.method in {"POST", "PATCH", "DELETE", "PUT"}
             and ("before_write" in g or request.blueprint in {"config_api", "schedule", "solve"})
-            and not request.path.endswith("/preview")):
+            and request.endpoint != "solve.api_schedule_readiness" and not request.path.endswith("/preview")):
         import_sessions.invalidate()
     return response
 
