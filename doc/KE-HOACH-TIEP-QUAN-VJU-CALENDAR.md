@@ -1,0 +1,256 @@
+# Kế hoạch tiếp quản và ổn định VJU-Calendar
+
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** Đang thực hiện M1  
+**Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
+
+> **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
+
+## 1. Bảng kế hoạch cho một người
+
+Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian viết test và tự rà soát. Ước lượng ban đầu giả định môi trường chạy được như lần khảo sát. Các dòng thực hiện tuần tự. Đánh dấu xong khi có bằng chứng nghiệm thu, không tính phần trăm theo số dòng code.
+
+| Xong | Mã | Công việc và đầu ra | Phụ thuộc | Ngày công | Mốc |
+|---|---|---|---|---:|---|
+| [x] | T01 | Tái lập bản đang chạy, sao lưu và phục hồi thử | — | 1 | M1 |
+| [ ] | T02 | Lưu lịch, nhập file và hoàn tác an toàn khi DB lỗi | T01 | 2–3 | M1 |
+| [ ] | T03 | Tách lượt nhập Excel và danh sách giảng viên | T02 | 1–2 | M1 |
+| [ ] | T04 | Đồng bộ kéo thả, lưu, xuất và thông báo lỗi | T03 | 1 | M1 |
+| [ ] | T05 | Kiểm tra đầu vào theo phạm vi và điều hướng sửa lỗi | T04 | 2–3 | M2 |
+| [ ] | T06 | So sánh trước/sau cho cả hai cách xếp | T05 | 1–2 | M2 |
+| [ ] | T07 | Thêm phiên bản dữ liệu và lưu phương án riêng | T06 | 2–3 | M3 |
+| [ ] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
+| [ ] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
+| [ ] | T10 | Chạy thử xuyên suốt, diễn tập nâng cấp và quay lui | T09 | 2–3 | M4 |
+| [ ] | T11 | Thí điểm gửi duyệt, trả lại và công bố nếu được chấp thuận | M4 + quyết định nghiệp vụ | 3–5 | M5 tùy chọn |
+| [ ] | T12 | Tối ưu thời gian chờ nếu số đo cho thấy cần thiết | M4 + số đo | 2–4 | M5 tùy chọn |
+
+| Điểm dừng | Tổng công từ đầu | Có thể bàn giao | Giới hạn còn lại |
+|---|---:|---|---|
+| M1 | 5–7 ngày | Bản vá lỗi nhập, lưu và kéo thả cho một người điều phối | Bản nháp xếp lịch vẫn dùng chung. Chưa cho nhiều người cùng xếp |
+| M2 | 8–12 ngày | Dùng thử với dữ liệu khoa, biết lớp nào cần sửa và vì sao | Chưa có lịch sử phương án riêng |
+| M3 | 15–23 ngày | Bản thử nhiều tài khoản trên môi trường kiểm thử | Cần kiểm tra DB đích và diễn tập khôi phục |
+| M4 | **17–26 ngày** | Bản ứng viên triển khai có biên bản kiểm thử và hướng dẫn vận hành | Chưa bao gồm quy trình phê duyệt mới |
+| M5 | 22–35 ngày nếu làm cả hai mục | Mở rộng theo nhu cầu đã xác nhận | Đánh giá lại sau M4 |
+
+**Dự trù thực tế cho M4** khoảng 21–32 ngày công khi cộng 20% dự phòng và làm tròn lên, tương đương 5–7 tuần nếu có 5 ngày làm việc mỗi tuần. Sau T03 và T08, thay ước lượng bằng số giờ thực tế. Nếu vượt dự toán, thu hẹp phạm vi bàn giao đến mốc trước, giữ nguyên phần kiểm thử phục hồi dữ liệu.
+
+## 2. Hiện trạng cần giữ làm đối chứng
+
+| Quan sát ở lần rà soát | Rủi ro cần khóa bằng test |
+|---|---|
+| 176 test backend và 178 test frontend qua trên máy cục bộ | Test cũ vẫn có thể bỏ sót lỗi phối hợp nhiều người. Lưu riêng kết quả của bản gốc và bản có thay đổi cục bộ |
+| Khi giả lập lỗi ghi DB, API lưu thường trả HTTP 200 và báo lưu 207 buổi | Người dùng tưởng đã lưu. Mốc hoàn tác có thể đi trước dữ liệu thật |
+| A xem trước A.xlsx, B xem trước B.xlsx, A xác nhận nhưng nguồn trả về B.xlsx | Hai file khảo sát cùng nội dung. Test mới phải dùng hai nội dung khác nhau |
+| A xếp tự động, B thấy bản nháp của A, xuất file và cập nhật giảng viên đều bị 409 | Bị khóa công việc ngoài phạm vi. Sau khi A hủy, B xuất được |
+| File FATE có 290 buổi cần xếp, 207 đã có giờ, 83 chưa có giờ | Phân biệt buổi học với mã lớp duy nhất. Một mã lớp có thể có nhiều buổi |
+| Xếp tự động không bật kiểm thử cho 128 buổi có giờ, 162 chờ, trong đó 79 từng có giờ | Không đánh giá chất lượng chỉ bằng số xung đột hoặc trạng thái OPTIMAL |
+| 90 chờ vì thiếu GV, 55 thiếu giờ xác nhận, 17 vướng ràng buộc. Xếp từng bước dừng ở 86 buổi thỉnh giảng chưa sẵn sàng | Hai đường xếp kiểm tra phạm vi khác nhau. Không cộng 86 vào 162 |
+
+Các con số này là kết quả quan sát với `FATE.TKB.HK1 2026-2027-2.xlsx` và SQLite tạm. Dùng để phát hiện thay đổi bất thường. Không ép mọi phiên bản solver trả đúng cùng một phương án. Chưa có số đo tải thực tế, kiểm thử Azure hay xác nhận trên MySQL ở lần khảo sát.
+
+### Tài liệu và ranh giới
+
+- Đọc [luồng Sprint 4](../luonghd.md), [nghiệp vụ xếp TKB](QUY-TRINH-NGHIEP-VU-XEP-TKB.md), [phân quyền](PHAN-QUYEN-VAI-TRO.md), [ràng buộc](PHAN-TICH-RANG-BUOC.md) và [góp ý sử dụng](../VJU-Calendar-gop-y.md). Đối chiếu với mã đang chạy trước khi coi một mục là đã triển khai.
+- Giữ React/Vite, Flask, OR-Tools CP-SAT, SQLite và MySQL. Giữ cả hai cách xếp, nhập gộp/thay thế, ghim, chốt, lớp học chung và xuất FATE. Chưa thay solver hoặc viết lại giao diện toàn bộ.
+- Giữ quyền của 5 vai trò. GĐCT xếp trong CTĐT được giao, trợ lý khoa ghi lịch chính thức. ĐPCT quản lý thỉnh giảng theo phạm vi, GV cơ hữu khai giờ của mình, người xem chỉ đọc. Kiểm tra quyền tại API.
+- Chưa đưa SSO, gán mã phòng vật lý, tự động tính số lớp cần mở hoặc quản lý đồng thời nhiều học kỳ vào M1–M4. Gắn mã bộ dữ liệu để tránh áp dụng nhầm phương án giữa các lần thay file.
+- M1–M2 dùng một tiến trình backend và một người điều phối xếp lịch. Khóa trong tiến trình không bảo vệ nhiều worker. Chỉ mở rộng khi kiểm chứng được việc đọc lại dữ liệu mới và chống ghi đè ở DB.
+
+## 3. Cách bắt đầu và kiểm tra từng đầu việc
+
+### T01 — Dựng môi trường có thể phục hồi
+
+- [x] Ghi `git rev-parse HEAD`, `git status --short`, `git diff --stat` và danh sách file chưa được theo dõi. Đặc biệt giữ các thay đổi ở Problem Inbox, SchedulePage, lưới lịch và test liên quan. Không reset hoặc đưa tài liệu cá nhân vào commit.
+- [x] Đối chiếu phiên bản chạy thực tế với Git, ghi loại DB, số worker, cấu hình và cách khởi động. Không sao chép mật khẩu vào nhật ký.
+- [x] Tạo nhánh riêng cho từng mốc, ví dụ `codex/vju-m1-data-safety`. Nếu cần so sánh HEAD sạch, dùng worktree riêng và ghi rõ thay đổi cục bộ nào chưa có trong đó.
+- [x] Sao lưu nhất quán bằng công cụ của DB đang dùng. Phục hồi vào DB riêng, so số buổi, GV, nhóm học chung, giờ chốt, metadata và mốc hoàn tác. Chỉ dùng dữ liệu đã ẩn thông tin cá nhân cho test chia sẻ.
+- [x] Chạy bộ test dưới đây. Lưu kết quả và thời gian vào biên bản cục bộ. Kiểm tra đường dẫn DB thực tế trước khi chạy tình huống ghi lỗi.
+
+Chạy từ thư mục gốc bằng PowerShell trong phiên riêng, sau khi đã cài phụ thuộc theo [README](../README.md). Các biến dưới đây chỉ áp dụng cho phiên kiểm thử.
+
+```powershell
+$reviewDir = Join-Path $env:TEMP ("vju-review-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $reviewDir
+$env:VJU_DATABASE_PATH = Join-Path $reviewDir "review.sqlite3"
+$env:SNAPSHOT_PATH = Join-Path $reviewDir "review.json"
+$env:DATABASE_URL = ""
+$env:DB_HOST = ""
+$env:VJU_JSON_BACKUP = "false"
+py -m pytest test/backend -q --tb=short
+npm --prefix frontend test
+npm --prefix frontend run build
+git status --short
+```
+
+**Điều kiện qua T01** có thể tái lập bản hiện tại và khôi phục trên DB trống. Nếu build hoặc test gốc lỗi, ghi tên ca, log và nguyên nhân trước khi sửa. Không dùng DB thật để thử lỗi ghi.
+
+### Quy tắc làm việc từ T02
+
+Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test mới dưới đây là đề xuất tạo khi triển khai. Chỉ chạy sau khi đã viết ca tương ứng.
+
+1. Viết test tái hiện trước khi sửa, kiểm tra test thất bại đúng nguyên nhân.
+2. Sửa phạm vi nhỏ nhất đủ để test qua. Chạy lại test liên quan và kiểm tra bằng hai phiên trình duyệt nếu đụng đến trạng thái dùng chung.
+3. Đọc lại diff, chạy `git diff --check`, chỉ stage file hoặc từng hunk thuộc đầu việc. Mỗi thay đổi độc lập có một commit để dễ quay lui.
+4. Cuối mỗi mốc chạy lại cả hai bộ test và build. Ghi mã commit, môi trường, kết quả, lỗi còn mở và bước phục hồi vào bảng cuối file.
+
+## 4. M1 — Chặn các lỗi gây mất hoặc ghi nhầm dữ liệu
+
+### T02 — Ghi dữ liệu và mốc hoàn tác cùng giao dịch
+
+**Nơi sửa** `webapp/database.py`, `webapp/snapshot.py`, `webapp/domain/hoan_tac.py`, `webapp/api/schedule.py`, `webapp/api/import_excel.py`, `webapp/api/lecturers.py`. Rà toàn bộ nơi gọi bằng `rg -n "save_snapshot|dat_moc" webapp`.
+
+- [ ] Tạo `test/backend/test_atomic_writes.py`. Giả lập hàm ghi trả False, ném ngoại lệ và lỗi khi ghi metadata sau khi ghi dữ liệu. Kiểm tra cả lưu thường lẫn lưu tự động.
+- [ ] Tách hàm ghi nhận cùng kết nối DB cho dữ liệu và mốc. Đề xuất `persist_change(candidate, checkpoint=None) -> None` trong `webapp/domain/persistence.py`. Khi lỗi, rollback và trả mã `PERSIST_FAILED` kèm HTTP 500, giữ bản nháp để thử lại.
+- [ ] Chuẩn bị dữ liệu trên bản sao, chỉ cập nhật STATE sau commit. Không xóa lượt nhập khi DB thất bại. Phân biệt lỗi lưu DB với cảnh báo bản sao JSON phụ.
+- [ ] Áp dụng lần lượt cho lưu lịch, nhập gộp/thay thế, hoàn tác, cập nhật GV, học phần, ghim/chốt và nhóm học chung có ghi DB. Kiểm tra riêng nhập danh sách cơ hữu khi chưa có học phần.
+- [ ] Kiểm tra mốc khôi phục chứa đủ dữ liệu liên quan, gồm danh sách cơ hữu và phạm vi nếu thao tác thay đổi chúng. Xác nhận sau restart bằng cách đọc từ DB mới mở.
+
+**Đạt khi** mọi ca lỗi giữ nguyên dữ liệu và mốc cũ ở cả RAM và DB, giao diện không báo thành công, thử lại chỉ ghi một lần. Chạy `py -m pytest test/backend/test_atomic_writes.py test/backend/test_database.py -q`.
+
+### T03 — Ràng buộc lượt nhập với đúng người và đúng file
+
+**Nơi sửa** `webapp/api/import_excel.py`, `webapp/api/lecturers.py`, `frontend/src/services/schedulerService.js`, `frontend/src/context/AppDataContext.jsx`, `frontend/src/presentation/manual/ImportExcelDialog.jsx` và `ImportLecturersDialog.jsx` cùng thư mục.
+
+- [ ] Tạo `test/backend/test_import_sessions.py` và `test/frontend/ImportSession.test.jsx`. Dùng hai tài khoản, hai tab cùng tài khoản và hai file có mã lớp khác nhau.
+- [ ] Tạo `webapp/domain/import_sessions.py`. Preview trả `importId`, tên file, loại dữ liệu, hạn dùng và dấu nhận biết phiên bản đầu vào. Gắn người tạo từ phiên đăng nhập. Giới hạn số lượt và dọn lượt hết hạn.
+- [ ] Commit và tải báo cáo lỗi đều dùng đúng ID. Yêu cầu gửi rõ `mode` cho nhập TKB. Từ chối thiếu ID, sai chủ, sai loại, đã dùng hoặc dữ liệu nền đã đổi. Kiểm tra lại trước khi ghi. Sau T07 dùng chung phiên bản DB.
+- [ ] Hiển thị tên file, số buổi thêm/sửa và phạm vi bị thay thế trước xác nhận. Gửi lại sau lỗi mạng phải nhận kết quả cũ hoặc cảnh báo đã xử lý, không gộp trùng.
+- [ ] Cập nhật frontend và backend cùng đợt. Tab cũ thiếu ID phải yêu cầu xem trước lại.
+
+**Đạt khi** A chỉ có thể nhập nội dung A đã xem. Sau khi A thay dữ liệu, B phải xem lại nếu bản nền đã cũ. Kiểm tra cả tải file lỗi, gộp, thay thế và danh sách GV. Chạy `py -m pytest test/backend/test_import_sessions.py -q` và `npm --prefix frontend test -- ImportSession`.
+
+### T04 — Phân biệt thay đổi trên lưới và dữ liệu đã lưu
+
+**Nơi sửa** `frontend/src/presentation/pages/SchedulePage.jsx`, `frontend/src/presentation/schedule/ScheduleToolbar.jsx`, `SaveMoveDialog.jsx`, `MoveReasonDialog.jsx`, `frontend/src/context/AppDataContext.jsx`, `webapp/api/schedule.py`, `frontend/src/presentation/pages/GuidePage.jsx`.
+
+- [ ] Mở rộng `test/frontend/ScheduleToolbar.test.jsx` và tạo `test/frontend/ScheduleMove.test.jsx`. Kéo một buổi rồi bấm lưu, xuất, hoàn tác, đổi trang trước khi xác nhận.
+- [ ] Truyền `pendingMove` vào thanh thao tác. Chặn lưu/xuất/hoàn tác cho đến khi áp dụng hoặc hủy. Sau khi áp dụng ghi rõ “Đã cập nhật bản nháp” và thao tác cần làm để ghi chính thức.
+- [ ] Phân biệt lỗi 409 cần lý do với lớp đã khóa, bản nháp của người khác hoặc dữ liệu cũ. Chỉ mở hộp nhập lý do khi API trả xung đột có thể giải trình.
+- [ ] Ghi rõ phạm vi đang xem, đang xếp và sẽ lưu. Hiển thị đúng quyền GĐCT. Bỏ lời hứa có lịch sử phiên bản trong hướng dẫn đến khi T09 hoàn tất.
+
+**Đạt khi** không xuất nhầm vị trí cũ, không mất thao tác khi request thất bại và không yêu cầu nhập lý do cho một lớp bị khóa. Chạy `npm --prefix frontend test -- ScheduleToolbar ScheduleMove`.
+
+## 5. M2 — Giúp người dùng biết cần sửa gì
+
+### T05 — Kiểm tra đầu vào theo CTĐT và khóa học
+
+- [ ] Tạo `test/backend/test_schedule_readiness.py` với các ca thiếu GV, giờ rảnh chưa xác nhận, giờ sinh tự động, đã có giờ Excel, lớp chốt, lớp bỏ qua, lớp thuộc nhiều CTĐT và nhóm học chung.
+- [ ] Tạo `webapp/domain/readiness.py` với `check_readiness(data, scope, mode) -> dict`. Dùng lại quy tắc của `webapp/domain/automatic_schedule.py`, `webapp/scheduler_core.py` và `webapp/domain/pham_vi.py`. Không gắn nhãn thiếu giờ cho buổi được phép giữ giờ cũ.
+- [ ] Trong `webapp/api/solve.py` thêm `POST /api/schedule/readiness` chỉ đọc. Khai báo quyền và giới hạn CTĐT trong `webapp/api/authz.py`. Trả số buổi, danh sách `sectionId`, mã lý do, mức độ và hành động phù hợp. Không đưa xung đột chỉ biết sau giải vào số liệu kiểm tra trước.
+- [ ] Kết nối `schedulerService.js`, `SchedulingWorkflowDialog.jsx`, `frontend/src/adapters/problemInbox.js` và `SchedulePage.jsx`. Bấm vào lỗi mở đúng hồ sơ hoặc hướng dẫn liên hệ người có quyền. Khi quay lại giữ nguyên bộ lọc và chạy lại kiểm tra.
+- [ ] Thêm `test/frontend/ScheduleReadiness.test.jsx`. Xác nhận không sửa được dữ liệu ngoài quyền và không đếm hai lần một buổi có nhiều lỗi.
+
+**Đạt khi** trước khi xếp, người dùng thấy đúng phạm vi, số buổi thiếu thông tin, cách xử lý và lựa chọn xếp thử nếu thuật toán hỗ trợ. Không tự sinh giờ để làm đẹp tỷ lệ.
+
+### T06 — So sánh kết quả theo cùng một mẫu
+
+- [ ] Tạo `test/backend/test_schedule_comparison.py`. Cố định một mẫu nhỏ có buổi mất giờ, đổi giờ, đổi GV, giữ nguyên và xếp mới. Kiểm tra cả hai cách giải cùng phạm vi.
+- [ ] Tạo `webapp/domain/schedule_comparison.py` với `compare_schedule(before, after, scope) -> dict`. So theo ID buổi trong cùng bộ dữ liệu. Tách riêng xung đột ngoài phạm vi, buổi thiếu GV và buổi mất giờ. Kiểm tra `đã xếp + chờ = tổng trong phạm vi`.
+- [ ] Tích hợp vào `webapp/api/solve.py`, `frontend/src/adapters/scheduleView.js`, `SchedulePage.jsx` và `ProblemInbox.jsx`. Cho phép bấm xem danh sách bị ảnh hưởng. Cảnh báo nổi bật nếu số buổi có lịch giảm.
+- [ ] Mở rộng `test/frontend/problemInbox.test.js`. Kiểm tra cả tình huống 0 xung đột nhưng còn chờ, dữ liệu trống, bộ lọc không có kết quả và chế độ kiểm thử.
+- [ ] Chạy lại file FATE. Đối chiếu từng buổi từng có giờ nay bị bỏ khỏi phương án. Ghi lý do thay đổi so với mốc 79. Giữ nguyên chính sách chốt cho đến khi quyết định nghiệp vụ được xác nhận.
+
+**Đạt khi** người dùng phân biệt được “solver đã chạy xong”, “đã xếp đủ” và “được phép ghi chính thức”. Phương án chưa đạt không tự thay dữ liệu đầu vào.
+
+## 6. M3 — Cho phép nhiều người làm việc độc lập
+
+### T07 — Lưu phương án có phiên bản
+
+- [ ] Tạo `test/backend/test_schedule_versions.py` kiểm tra DB mới, DB cũ đã có dữ liệu, nâng cấp hai lần, restart, hai người ghi từ cùng phiên bản và thay file làm lặp ID buổi.
+- [ ] Bổ sung schema qua `webapp/database.py` theo cách thêm mới, có phiên bản migration. Tạo `webapp/domain/schedule_versions.py`. Mỗi bộ dữ liệu có `datasetId` và `revision`. Mỗi phương án có `planId, datasetId, baseRevision, ownerId, scope, status, version, payload, createdAt`.
+- [ ] Lưu dữ liệu đủ tái hiện phương án, gồm giờ, GV, ghim, chốt, nguồn giờ, tham số và kết quả kiểm tra. Không sao chép tài khoản hoặc thông tin liên hệ không cần thiết vào phương án.
+- [ ] Mọi thay đổi đầu vào ảnh hưởng đến lịch phải tăng revision trong cùng giao dịch. Ghi có điều kiện theo revision, trả `409 STALE_REVISION` nếu bản nền đã đổi. Thay thế toàn bộ tạo datasetId mới. Gộp dữ liệu tăng revision.
+- [ ] Kiểm tra cùng một bộ test trên SQLite và MySQL tạm. So lại giá trị khóa số sau khi chuyển đổi JSON và dữ liệu cũ sau nâng cấp.
+
+**Đạt khi** chạy nâng cấp lại không nhân đôi dữ liệu, hai yêu cầu đồng thời chỉ một yêu cầu được ghi trên cùng phiên bản, phương án cũ vẫn mở xem được sau restart.
+
+### T08 — Tách đường xử lý dữ liệu chính thức và bản nháp
+
+Đây là phần rủi ro cao nhất. Chia thành ba commit có thể kiểm tra riêng.
+
+| Thứ tự | Phạm vi | Bằng chứng cần có |
+|---|---|---|
+| 8a | Tách đầu vào solver và kết quả khỏi STATE dùng chung trong `webapp/api/solve.py`, `webapp/domain/luoi.py`, `webapp/domain/pinning.py`, `webapp/domain/pham_vi.py`, `webapp/domain/teacher_replacement_draft.py` | Giải xong hoặc lỗi giữa chừng đều không đổi dữ liệu chính thức |
+| 8b | Chuyển kéo thả, bỏ ghim, hủy, đọc kết quả, lưu và xuất sang đúng planId trong `webapp/api/schedule.py`, `webapp/api/export.py`, `webapp/api/authz.py`, `webapp/app.py` | B không đọc nháp A khi chưa được chia sẻ. B vẫn xuất được lịch chính thức |
+| 8c | Tách dữ liệu chính thức và phương án đang chọn trong `frontend/src/context/AppDataContext.jsx`, `schedulerService.js` và `SchedulePage.jsx` | Đổi tài khoản, F5, mở hai tab và đổi phạm vi không làm lẫn phương án |
+
+- [ ] Tạo `test/backend/test_plan_isolation.py` và `test/frontend/PlanIsolation.test.jsx`. Chạy lại tình huống hai trợ lý và thêm GĐCT khác CTĐT. Kiểm tra lớp dùng chung không bị sửa ngoài quyền.
+- [ ] Chạy cả tự động và từng bước với bản sao đầu vào. Giai đoạn 2 phải tham chiếu đúng phương án, phạm vi và phiên bản của giai đoạn 1. Hủy chỉ ảnh hưởng bản đang chọn.
+- [ ] Giới hạn khóa chung ở đoạn lấy bản sao và cập nhật ngắn sau khi tách hết phần ghi chung. Khi trả kết quả kiểm tra lại revision. Không tháo khóa trước khi test cô lập qua.
+- [ ] Kiểm tra hai tiến trình cùng DB. Nếu cache vẫn cũ, giữ cấu hình một tiến trình và ghi giới hạn vào hướng dẫn triển khai cho đến khi xử lý xong.
+
+**Đạt khi** A xếp thử, B cập nhật giờ và xuất bản chính thức được. A vẫn xem được kết quả nhưng không ghi đè bản mới của B. B không thể hủy hoặc sửa nháp của A bằng cách đổi ID.
+
+### T09 — Lịch sử, khôi phục và áp dụng
+
+- [ ] Tạo `webapp/api/plans.py`, đăng ký trong `webapp/api/__init__.py` và khai báo quyền trong `webapp/api/authz.py`. Đề xuất `GET /api/plans`, `GET /api/plans/<id>`, `POST /api/plans/<id>/clone`, `POST /api/plans/<id>/apply`.
+- [ ] Thay `SavedSchedulesStubPage.jsx` bằng `frontend/src/presentation/pages/SavedSchedulesPage.jsx`. Cập nhật `HistoryPage.jsx`, `GuidePage.jsx` và dịch vụ API. Hiển thị tên, phạm vi, người tạo, thời gian và phiên bản nền.
+- [ ] Cho phép khôi phục thành bản nháp mới, giữ nguyên lịch sử. Trước khi áp dụng, kiểm tra lại quyền, revision và xung đột trên toàn bộ dữ liệu. Chỉ ghi các buổi thuộc phạm vi được phép. Bản thử dùng giờ giả không được áp dụng.
+- [ ] Tạo `test/backend/test_plan_apply.py` và `test/frontend/SavedSchedulesPage.test.jsx`. Thử nhấn hai lần, DB lỗi, bản cũ, lớp dùng chung và lịch chốt thủ công. GĐCT được lưu nháp riêng, quyền ghi lịch chính thức vẫn thuộc trợ lý khoa.
+
+**Đạt khi** sau khởi động lại có thể mở hai phương án, xem chênh lệch, tạo bản sao và áp dụng đúng một lần. Khi chưa có T11, dùng cơ chế chia sẻ chỉ đọc có chỉ định cho trợ lý khoa, kiểm tra quyền phía server và ghi nhật ký người áp dụng.
+
+## 7. M4 — Nghiệm thu và triển khai thử
+
+### T10 — Chạy kịch bản đầu cuối
+
+Dùng tài khoản thử và DB biệt lập. Chạy bằng hai hồ sơ trình duyệt khác nhau. Ghi kết quả, thời gian và bằng chứng đã ẩn dữ liệu cá nhân vào `doc/BIEN-BAN-KIEM-THU-VJU.md` khi triển khai.
+
+| ID | Thao tác | Điều kiện đạt |
+|---|---|---|
+| E01 | Trợ lý nhập file, xem lỗi, gộp, thay thế, mở lại | Đúng file, đúng số buổi và đúng nguồn |
+| E02 | ĐPCT sửa GV thỉnh giảng. GV cơ hữu tự khai giờ | Đúng CTĐT và đúng hồ sơ. Chặn thay đổi ngoài quyền |
+| E03 | GĐCT chạy từng bước, thử đổi CTĐT giữa hai giai đoạn | Yêu cầu xếp lại khi đổi phạm vi. Lịch bên ngoài giữ nguyên |
+| E04 | Trợ lý chạy tự động trên FATE và trên mẫu đủ dữ liệu | FATE giải thích được lớp chờ. Mẫu đủ dữ liệu đi đến bước áp dụng |
+| E05 | Kéo thả, ghim, chốt, hoàn tác, thử lỗi DB rồi khởi động lại | Không báo thành công giả, không mất mốc, không ghi nhầm giờ |
+| E06 | A giải, B sửa giờ, A áp dụng bản cũ | B làm việc bình thường. A được báo cần cập nhật |
+| E07 | Người xem tải lịch, thử truy cập bản nháp riêng | Chỉ xem/xuất dữ liệu được phép. Không có thao tác ghi |
+| E08 | Xuất lưới theo bộ lọc và xuất FATE, nhập lại vào DB trống | Phạm vi, số buổi, giờ, GV khớp phần định dạng hỗ trợ. Ghi rõ trường không hỗ trợ |
+| E09 | Nâng cấp bản sao DB cũ, phục hồi thử và so sánh | Đối chiếu đủ các bảng và metadata. Ghi thời gian phục hồi thực tế |
+
+- [ ] Chạy toàn bộ lệnh T01, các ca E01–E09, kiểm tra log lỗi và hai trình duyệt. Chạy trên đúng loại DB dự kiến triển khai.
+- [ ] Ghi phiên bản frontend/backend, migration, cấu hình worker, bản sao lưu và cách trở về phiên bản trước. Thử trên môi trường kiểm thử trước khi cho người dùng thật truy cập.
+- [ ] Dừng triển khai nếu có ghi nhầm, mất dữ liệu, sai quyền, hiển thị nháp như lịch chính thức hoặc chưa phục hồi thử thành công. Chưa có DB đích thì ghi rõ chỉ đạt mức thử cục bộ.
+
+### Quay lui khi phát hiện lỗi
+
+| Tình huống | Hành động |
+|---|---|
+| Lỗi giao diện hoặc API chưa đổi schema | Dừng thao tác bị ảnh hưởng, quay về cặp frontend/backend tương thích đã kiểm tra, chạy lại E01 và E05 |
+| Lỗi sau khi thêm bảng phiên bản | Tạm dừng ghi, giữ các bảng mới, chỉ chạy bản cũ nếu đã thử tương thích trên bản sao. Không xóa bảng để quay lui nhanh |
+| Có dữ liệu mới sau khi nâng cấp | Sao lưu trạng thái hiện tại, đối chiếu phần phát sinh, phục hồi vào DB riêng và kiểm tra trước khi chuyển kết nối. Không ghi đè trực tiếp bằng bản sao cũ |
+| Kết quả solver khác thường | Giữ lịch chính thức, đóng chức năng áp dụng phương án lỗi, lưu bộ đầu vào đã ẩn danh và tái hiện trên môi trường thử |
+
+## 8. M5 — Chỉ làm khi có nhu cầu xác nhận
+
+### T11 — Bàn giao giữa GĐCT và trợ lý khoa
+
+- [ ] Xác nhận ai duyệt, ai công bố, có được tự duyệt không và cách xử lý lớp liên CTĐT. Giả định để làm mẫu là GĐCT gửi, trợ lý khoa duyệt hoặc trả lại kèm lý do.
+- [ ] Mở rộng `webapp/api/plans.py`, `webapp/domain/roles.py`, `webapp/api/authz.py`, `frontend/src/constants/roles.js` và `SavedSchedulesPage.jsx`. Luồng đề xuất là Nháp → Gửi duyệt → Đã duyệt → Công bố. Trả lại tạo vòng sửa có lịch sử.
+- [ ] Tạo `test/backend/test_plan_workflow.py`. Kiểm tra sai vai trò, dữ liệu đổi sau duyệt và hai người công bố cùng lúc. Người xem luôn thấy bản công bố gần nhất cho đến khi bản mới được xác nhận.
+
+### T12 — Giảm thời gian chờ
+
+- [ ] Đo thời gian giải và thời gian phản hồi của người B khi A đang giải trên cùng dữ liệu trước và sau T08. Chạy lặp lại, ghi số mẫu, trung vị và p95.
+- [ ] Nếu người dùng vẫn bị chặn lâu, thử tách tác vụ trong `webapp/api/solve.py` và `webapp/domain/solve_jobs.py`. Trả jobId, kiểm tra quyền khi xem tiến độ, hỗ trợ hủy và bỏ kết quả quá hạn. Kết nối `frontend/src/presentation/SolverProgress.jsx`.
+- [ ] Tạo `test/backend/test_solve_jobs.py`. Kiểm tra hủy, timeout, restart và dữ liệu thay đổi giữa lúc chạy. Chỉ giữ giải pháp mới khi giảm thời gian chờ mà không làm sai kết quả hoặc tăng lỗi ghi.
+
+## 9. Các quyết định cần chốt đúng lúc
+
+| Trước khi làm | Câu hỏi | Mặc định tạm thời để tiếp tục |
+|---|---|---|
+| T05 | Lớp có giờ từ Excel nhưng thiếu GV có giữ chỗ không? | Giữ nguyên dữ liệu nguồn, nêu rõ buổi bị rơi khỏi bản xem trước. Chưa tự tính chiếm phòng hoặc biến thành lịch chốt |
+| T06 | Lỗi nào cho phép ghi đè bằng lý do? | Giữ quy tắc hiện tại của từng chế độ, ghi rõ khác biệt. Chưa nới điều kiện áp dụng |
+| T07 | Cần lưu bao lâu và bao nhiêu phương án? | Không tự xóa lịch sử. Đo dung lượng trên bộ FATE trước khi đề xuất giới hạn |
+| T09 | Ai được mở phương án của người khác? | Riêng tư mặc định, chủ sở hữu chủ động chia sẻ cho trợ lý được chỉ định trong phạm vi cho phép |
+| T11 | Có cần duyệt và công bố riêng không? | Dừng ở M4 nếu chưa có quy định. Không tự thay đổi cơ cấu quyền của khoa |
+
+## 10. Nhật ký thực hiện
+
+Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa chừng, ghi lệnh tái hiện và bước tiếp theo để hôm sau có thể tiếp tục ngay.
+
+| Ngày | Mã việc | Commit | Bằng chứng kiểm thử | Vướng mắc | Bước tiếp |
+|---|---|---|---|---|---|
+| 24/12/2026 | Lập kế hoạch | — | Kết quả khảo sát ở mục 2 | Chưa kiểm tra môi trường triển khai | T01 — ghi hiện trạng và phục hồi thử |
+| 24/12/2026 | T01 đang chạy | d6fcf44 | Đã phục hồi SQLite sang DB trống, integrity_check OK, dump trùng toàn bộ. 293 buổi, 171 GV, 250 lịch, 4 mục metadata | Bản git archive cần tạo hai JSON từ file mẫu như README | Đối chiếu test sạch và test cục bộ |
+| 24/12/2026 | T01 | d6fcf44 | Bản sạch 176 backend, 171/174 frontend rồi 33/33 ở hai file timeout khi chạy lại với 2 worker. Bản cục bộ 176 + 178 qua. Cả hai build được, cảnh báo chunk >500 kB | Chỉ xác minh local. Dockerfile dùng gunicorn 1 worker, 4 luồng. Chưa đối chiếu máy chủ triển khai | T02 |
