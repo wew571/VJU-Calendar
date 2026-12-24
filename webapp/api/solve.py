@@ -39,7 +39,22 @@ from state import STATE
 
 import scheduler_core as sc
 
+from functools import wraps
+from state import isolated_state
+from domain.schedule_versions import RESULT_KEYS
+
 bp = Blueprint("solve", __name__)
+
+
+def isolated_solve(view):
+    @wraps(view)
+    def run():
+        with isolated_state() as work:
+            response = view()
+        if getattr(response, "status_code", None) == 200:
+            STATE.update({key: work[key] for key in RESULT_KEYS})
+        return response
+    return run
 
 
 def _doc_pham_vi():
@@ -85,6 +100,7 @@ def api_schedule_readiness(data):
 
 
 @bp.post("/api/solve-guest")
+@isolated_solve
 @can_du_lieu
 def api_solve_guest(data):
     """Giai doan 1: xep cac lop THINH GIANG theo khung gio da bao."""
@@ -256,6 +272,7 @@ def _dong_bang_cho_gd1(data, pham_vi, trong, gio_truoc):
 
 
 @bp.post("/api/solve-resident")
+@isolated_solve
 @can_du_lieu
 def api_solve_resident(data):
     """Giai doan 2: ghep cac lop CO HUU vao cho con lai sau Giai doan 1."""
@@ -339,6 +356,7 @@ def api_solve_resident(data):
 
 
 @bp.post("/api/solve-automatic")
+@isolated_solve
 @can_du_lieu
 def api_solve_automatic(data):
     body = request.get_json(silent=True)

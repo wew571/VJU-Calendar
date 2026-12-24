@@ -7,8 +7,13 @@ import duoc tu day ma khong sinh vong tron.
 
 from app_config import CONFIG
 
-# State toan cuc don gian (demo local, 1 nguoi dung tai 1 thoi diem)
-STATE = {
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
+
+from werkzeug.local import LocalProxy
+
+OFFICIAL = {
     "data": None,
     "extra": None,  # {isRealData, sourceLabel, numTimeAssumed} - luu lai de /api/data doc lai duoc
     "guestResult": None,
@@ -45,6 +50,21 @@ STATE = {
     # trang thai tai lan LUU gan nhat (va lan nap file dau tien). Xem domain/hoan_tac.py.
     "moc_hoan_tac": None,
 }
+
+
+_active = ContextVar("schedule", default=OFFICIAL)
+STATE = LocalProxy(_active)
+
+
+@contextmanager
+def isolated_state():
+    """Bind all domain helpers to the same private object graph for this operation."""
+    work = deepcopy(_active.get())
+    token = _active.set(work)
+    try:
+        yield work
+    finally:
+        _active.reset(token)
 
 
 DAY_LABELS_VN = list(CONFIG["calendar"]["dayLabels"])
