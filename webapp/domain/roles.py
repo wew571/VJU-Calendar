@@ -2,11 +2,11 @@
 """Vai trò và quyền nghiệp vụ được backend dùng để phân quyền API."""
 
 ROLE_CAPABILITIES = {
-    "gdct": frozenset({"read", "schedule", "manage_guests"}),
+    "gdct": frozenset({"read", "schedule", "manage_guests", "submit_plan"}),
     "dpct": frozenset({"read", "manage_guests"}),
     "assistant": frozenset({
         "read", "schedule", "manage_guests", "manage_data", "manage_lecturers",
-        "manage_availability", "manage_users", "manage_config",
+        "manage_availability", "manage_users", "manage_config", "review_plan", "publish_plan",
     }),
     "resident": frozenset({"read", "declare_own_availability"}),
     "viewer": frozenset({"read"}),

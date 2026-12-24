@@ -13,6 +13,10 @@ from state import STATE
 PUBLIC_ENDPOINTS = frozenset({"auth.login", "auth.current_session"})
 
 _ENDPOINT_CAPABILITIES = {
+    "plans.submit": "submit_plan",
+    "plans.approve": "review_plan",
+    "plans.send_back": "review_plan",
+    "plans.publish": "publish_plan",
     "plans.history": "schedule",
     "plans.detail": "schedule",
     "plans.clone": "schedule",
@@ -151,6 +155,7 @@ def _program_scope_error(user, endpoint):
             }
         else:
             g.program_scope = {"programs": [program], "cohorts": []}
+        g.program_scope["programOnly"] = True
         return None
 
     if endpoint in ("schedule.api_move_lesson", "schedule.api_clear_override"):

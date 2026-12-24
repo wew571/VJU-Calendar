@@ -120,6 +120,14 @@ def sids_thuoc(data, pham_vi):
         return co_mat
     trong = {sid for sid in co_mat
              if lop_thuoc(data, data["sections"][sid], pham_vi)}
+    if pham_vi.get("programOnly"):
+        # The director cannot reschedule a joint meeting on behalf of another program.
+        allowed = {name.lower() for name in pham_vi["programs"]}
+        trong = {sid for sid in trong if _phan_cua_lop(data, data["sections"][sid])[0] == allowed}
+        for group in sc.cac_nhom_hoc_chung(data):
+            if not set(group) <= trong:
+                trong.difference_update(group)
+        return trong
     for ds in sc.cac_nhom_hoc_chung(data):
         if trong & set(ds):
             trong |= set(ds)

@@ -66,6 +66,8 @@ def _scope_error(work, scope, mode, body):
     if not data:
         return
     inside = pv.sids_thuoc(data, scope)
+    if not inside and g.current_user["role"] == "gdct" and mode in ("guest", "automatic"):
+        return loi("Không có lớp riêng trong phạm vi. Lớp liên CTĐT do trợ lý xử lý.", 403)
     if mode == "edit":
         try:
             sid = int(body["sectionId"])
@@ -99,9 +101,16 @@ def plan_operation(mode):
             if mode in ("read", "export") and not plan:
                 return view()
             if plan:
-                if user["id"] != plan["ownerId"] and mode not in ("apply", "export"):
+                if mode == "apply" and (plan["scope"] or {}).get("programOnly"):
+                    return loi("Phương án GĐCT cần được gửi duyệt và công bố.", 403)
+                if mode == "publish":
+                    if plan.get("sharedWith") != user["id"] or plan["ownerId"] == user["id"]:
+                        return loi("Chỉ trợ lý được chỉ định được công bố.", 403)
+                    g.publishing = True
+                elif user["id"] != plan["ownerId"] and mode != "export":
                     return loi("Chỉ chủ phương án được sửa.", 403)
-                if (summary(plan)["stale"] or plan["status"] != "draft" or
+                expected = "approved" if mode == "publish" else "draft"
+                if (summary(plan)["stale"] or plan["status"] != expected or
                         request.headers.get("X-Plan-Version") != str(plan["version"])):
                     raise versions.Stale()
             if mode == "resident" and (not plan or plan["payload"]["options"].get("phase") != "guest"):
@@ -116,7 +125,7 @@ def plan_operation(mode):
                 if plan:
                     work.update(plan["payload"]["results"])
                 elif user["role"] == "gdct":
-                    work["pham_vi"] = {"programs": [user["program"]], "cohorts": []}
+                    work["pham_vi"] = {"programs": [user["program"]], "cohorts": [], "programOnly": True}
                 else:
                     work["pham_vi"] = None
                 body = request.get_json(silent=True) or {}
@@ -132,7 +141,7 @@ def plan_operation(mode):
                 error = _scope_error(work, scope, mode, body)
                 if error:
                     return error
-                if mode == "apply":
+                if mode in ("apply", "publish"):
                     g.applying = plan
                 if mode == "export":
                     return view()
@@ -145,7 +154,7 @@ def plan_operation(mode):
                 if mode == "discard":
                     work["pham_vi"] = plan["scope"]
                     response = jsonify({**response.get_json(), "phamVi": plan["scope"]})
-                if mode == "apply":
+                if mode in ("apply", "publish"):
                     OFFICIAL.update(work)
                     return response
                 plan = _store(engine, plan, work, mode)

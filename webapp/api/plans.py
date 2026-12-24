@@ -7,7 +7,7 @@ from api.plan_context import allowed, plan_operation, summary
 from api.schedule import save_selected
 from database import get_engine, get_active_user, list_users
 from domain import schedule_versions as versions
-from state import STATE
+from state import STATE, isolated_state
 
 bp = Blueprint("plans", __name__)
 
@@ -34,7 +34,8 @@ def detail(plan_id):
     results = payload["results"]
     lessons = [lesson for key in ("guestResult", "residentResult")
                for lesson in (results[key] or {}).get("lessons", [])]
-    return jsonify(plan=summary(plan), lessons=lessons, slotsPerDay=payload["params"]["slotsPerDay"],
+    return jsonify(plan=summary(plan), events=versions.timeline(get_engine(), plan_id),
+                   lessons=lessons, slotsPerDay=payload["params"]["slotsPerDay"],
                    options=payload["options"], total=len(payload["sections"]))
 
 
@@ -74,6 +75,8 @@ def share(plan_id):
     if not plan:
         return loi("Chỉ chủ phương án được chia sẻ.", 403)
     body = request.get_json(silent=True)
+    if plan["status"] != "draft":
+        raise versions.Stale()
     if not isinstance(body, dict) or "assistantId" not in body:
         return loi("Chọn trợ lý khoa.")
     target = body["assistantId"]
@@ -90,4 +93,79 @@ def share(plan_id):
 @bp.post("/api/plans/<plan_id>/apply")
 @plan_operation("apply")
 def apply():
+    return save_selected(STATE["data"])
+
+
+def _active_director(plan):
+    owner = get_active_user(plan["ownerId"])
+    return (owner and owner["role"] == "gdct" and owner["program"]
+            and (plan["scope"] or {}).get("programs") == [owner["program"]])
+
+
+def _review(plan_id, action):
+    engine = get_engine()
+    plan = versions.get(engine, plan_id)
+    actor = g.current_user["id"]
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return loi("Yêu cầu không hợp lệ.")
+    if not plan or not allowed(plan):
+        return loi("Không có quyền mở phương án.", 403)
+    reason = None
+    if action == "submit":
+        reviewer = body.get("assistantId")
+        target = get_active_user(reviewer) if type(reviewer) is int and 0 < reviewer < 2**63 else None
+        if not target or target["role"] != "assistant" or reviewer == actor:
+            return loi("Chọn một trợ lý khoa đang hoạt động.")
+    else:
+        reviewer = plan["sharedWith"]
+        if actor != reviewer or actor == plan["ownerId"]:
+            return loi("Chỉ trợ lý được chỉ định được xử lý phương án.", 403)
+        if action == "return":
+            reason = body.get("reason")
+            if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500:
+                return loi("Cần lý do trả lại từ 1 đến 500 ký tự.")
+            reason = reason.strip()
+    expected = "draft" if action == "submit" else "submitted"
+    if (request.headers.get("X-Plan-Version") != str(plan["version"]) or plan["status"] != expected
+            or summary(plan)["stale"]):
+        raise versions.Stale()
+    if action != "return":
+        if not _active_director(plan):
+            return loi("Phân công GĐCT đã đổi.", 403)
+        # Use the same conflict, lock and scope checks as publication, without writing.
+        with isolated_state() as work:
+            work.update(plan["payload"]["results"])
+            g.applying = plan
+            g.review_only = True
+            validation = save_selected(work["data"])
+            if getattr(validation, "status_code", None) != 200:
+                return validation
+            g.pop("applying")
+    with engine.begin() as conn:
+        versions.check(conn, g.schedule_base, revision=g.schedule_base["revision"])
+        updated = versions.transition(conn, plan, action, actor, reviewer, reason)
+    return jsonify(plan=summary(updated))
+
+
+@bp.post("/api/plans/<plan_id>/submit")
+def submit(plan_id):
+    return _review(plan_id, "submit")
+
+
+@bp.post("/api/plans/<plan_id>/approve")
+def approve(plan_id):
+    return _review(plan_id, "approve")
+
+
+@bp.post("/api/plans/<plan_id>/return")
+def send_back(plan_id):
+    return _review(plan_id, "return")
+
+
+@bp.post("/api/plans/<plan_id>/publish")
+@plan_operation("publish")
+def publish():
+    if not _active_director(g.applying):
+        return loi("Phân công GĐCT đã đổi.", 403)
     return save_selected(STATE["data"])

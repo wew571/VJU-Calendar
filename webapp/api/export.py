@@ -14,7 +14,9 @@ rieng chuong trinh do. Cach lam: frontend gui kem danh sach dang hien
 hien cai gi. Bat backend doan lai bo loc la mo duong cho hai ben lech nhau.
 """
 
-from flask import Blueprint, jsonify, request, send_file
+from functools import wraps
+
+from flask import Blueprint, g, jsonify, request, send_file
 
 from api.plan_context import plan_operation
 from api.common import can_du_lieu
@@ -25,6 +27,23 @@ import fate_export
 import fate_export_luoi
 
 bp = Blueprint("export", __name__)
+
+
+def export_source(view):
+    """The published schedule survives clearing the working dataset."""
+    working = can_du_lieu(view)
+
+    @wraps(view)
+    def export():
+        if "published_classes" in g:
+            return view(None)
+        return working()
+
+    return export
+
+
+def _export_rows(data):
+    return g.published_classes if "published_classes" in g else build_classes_list(data)
 
 
 def _ten_file(label, duoi=""):
@@ -44,20 +63,20 @@ def _loc_theo_section_ids(classes, section_ids):
 
 
 @bp.get("/api/manual/export")
-@can_du_lieu
+@export_source
 def api_manual_export(data):
     """Xuat TOAN BO bang 'Du lieu hoc phan' ra .xlsx.
 
     Giu lai duong GET khong tham so: no la duong tai file don gian nhat (dieu
     huong thang, khong can fetch) va van dung khi khong loc gi."""
     label = (request.args.get("label") or "").strip() or "TKB"
-    buf = fate_export.build_workbook(build_classes_list(data), label)
+    buf = fate_export.build_workbook(_export_rows(data), label)
     return send_file(buf, as_attachment=True,
                      download_name=_ten_file(label), mimetype=XLSX_MIME)
 
 
 @bp.post("/api/manual/export")
-@can_du_lieu
+@export_source
 def api_manual_export_loc(data):
     """Xuat bang 'Du lieu hoc phan' CHI cac lop dang hien.
 
@@ -71,7 +90,7 @@ def api_manual_export_loc(data):
     if ids is not None and not isinstance(ids, list):
         return jsonify({"error": "sectionIds phải là danh sách."}), 400
 
-    classes = _loc_theo_section_ids(build_classes_list(data),
+    classes = _loc_theo_section_ids(_export_rows(data),
                                     None if ids is None else [int(x) for x in ids])
     if not classes:
         return jsonify({"error": "Bộ lọc hiện tại không còn lớp nào để xuất."}), 400
@@ -83,7 +102,7 @@ def api_manual_export_loc(data):
 
 @bp.post("/api/manual/export-luoi")
 @plan_operation("export")
-@can_du_lieu
+@export_source
 def api_manual_export_luoi(data):
     """Xuat LUOI THOI KHOA BIEU dang hien ra .xlsx.
 

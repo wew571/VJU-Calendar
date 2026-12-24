@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { changePlan, getPlan, listPlans } from "../../services/schedulerService";
+import { ROLE_DEFINITIONS } from "../../constants/roles";
 import { selection } from "../../services/planSelection";
 
+const statuses = { draft: "Bản nháp", submitted: "Chờ duyệt", approved: "Đã duyệt",
+  published: "Đã công bố", applied: "Đã áp dụng" };
+const actions = { submit: "Gửi duyệt", approve: "Duyệt", return: "Trả lại", publish: "Công bố" };
 const control = "rounded-md border bg-background px-3 py-2 text-sm disabled:opacity-50";
 const button = control + " hover:bg-muted disabled:cursor-not-allowed";
 
@@ -55,7 +59,7 @@ function Grid({ left, right, name, other }) {
   </>;
 }
 
-export default function SavedSchedulesPage({ role }) {
+export default function SavedSchedulesPage({ role, onSubmitted }) {
   const [history, setHistory] = useState(null);
   const [id, setId] = useState("");
   const [compare, setCompare] = useState("");
@@ -64,7 +68,10 @@ export default function SavedSchedulesPage({ role }) {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
-  const canSchedule = ["assistant", "gdct"].includes(role);
+  const [reason, setReason] = useState("");
+  const [notice, setNotice] = useState("");
+  const permissions = ROLE_DEFINITIONS[role] ?? {};
+  const canSchedule = permissions.canSchedule;
   const plan = history?.plans.find(p => p.planId === id);
   const other = history?.plans.find(p => p.planId === compare);
 
@@ -87,24 +94,40 @@ export default function SavedSchedulesPage({ role }) {
       .then(data => { if (active) setDetails(data); })
       .catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [id, compare]);
+  }, [id, compare, plan?.version]);
 
   if (!canSchedule) return <p>Bản đã lưu dành cho người có quyền xếp lịch.</p>;
   const mine = plan && plan.ownerId === history.userId;
   const editable = plan && !plan.stale && plan.status === "draft" && !busy;
 
+  const assigned = plan && !mine && plan.sharedWith === history.userId && !plan.stale;
   async function perform(action) {
+    if (action === "publish" && !window.confirm("Công bố " + plan.name + "? Người xem sẽ thấy toàn bộ lịch chính thức sau khi áp dụng.")) return;
     if (action === "apply" && !window.confirm("Áp dụng " + plan.name + " vào lịch chính thức?")) return;
     setBusy(true);
+    setNotice("");
     setError("");
     try {
       const body = action === "clone" && name.trim() ? { name: name.trim() }
-        : action === "share" ? { assistantId: target ? Number(target) : null } : {};
+        : action === "return" ? { reason: reason.trim() }
+        : ["share", "submit"].includes(action) ? { assistantId: target ? Number(target) : null } : {};
       const result = await changePlan(plan, action, body);
-      if (action === "apply") return openSchedule(null);
+      if (action === "apply" || action === "publish") return openSchedule(null);
       if (action === "clone") return openSchedule(result.plan);
-      if (selection.headers("/api/results")["X-Plan-Id"] === id) selection.select(result.plan);
-      setHistory(await listPlans());
+      if (action === "submit") onSubmitted?.(id);
+      if (selection.headers("/api/results")["X-Plan-Id"] === id) {
+        selection.select(action === "submit" ? null : result.plan);
+      }
+      const next = await listPlans();
+      setHistory(next);
+      if (action === "return") {
+        setId(next.plans[0]?.planId || "");
+        setCompare("");
+        setNotice("Đã trả lại cho GĐCT. Quyền xem kết thúc cho đến khi được gửi lại.");
+      } else if (action === "submit") setNotice("Đã gửi duyệt. Bản này tạm khóa chỉnh sửa.");
+      else if (action === "approve") setNotice("Đã duyệt. Lịch người xem chưa thay đổi.");
+      setTarget("");
+      setReason("");
     } catch (e) {
       setError(e.message);
     } finally {
@@ -113,6 +136,7 @@ export default function SavedSchedulesPage({ role }) {
   }
 
   return <section className="space-y-4 text-sm">
+    {notice && <p role="status" className="rounded-lg bg-muted p-3">{notice}</p>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {!history && !error && <p>Đang tải phương án…</p>}
     {history?.plans.length === 0 && <p>Chưa có phương án. Xếp thử hoặc kéo thả một buổi để tạo nháp.</p>}
@@ -120,16 +144,32 @@ export default function SavedSchedulesPage({ role }) {
       <aside className="max-h-[70vh] space-y-2 overflow-auto">
         {history.plans.map(p => <button key={p.planId} disabled={busy} type="button" aria-label={p.name}
           aria-pressed={p.planId === id} className={button + " w-full text-left aria-pressed:border-primary"}
-          onClick={() => { setId(p.planId); setCompare(""); setName(""); setTarget(""); setError(""); }}>
+          onClick={() => { setId(p.planId); setCompare(""); setName(""); setTarget(""); setReason(""); setNotice(""); setError(""); }}>
           <strong>{p.name}</strong>
           <span className="block text-xs text-muted-foreground">{describe(p)}</span>
-          {p.status === "applied" ? "Đã áp dụng" : p.stale ? "Nền đã đổi" : "Bản nháp"}
+          {statuses[p.status]}{p.stale && !p.appliedAt && " · Nền đã đổi"}
           {p.ownerId !== history.userId && " · Được chia sẻ"}
         </button>)}
       </aside>
       <div className="min-w-0 space-y-3 rounded-xl border bg-card p-4">
         <h2 className="text-lg font-semibold">{plan.name}</h2>
         <p>{describe(plan)}</p>
+        {details?.[0].events?.length > 0 && <ol className="space-y-1 rounded-md bg-muted p-3">
+          {details[0].events.map(event => <li key={event.version}>
+            <strong>{actions[event.action]}</strong> · #{event.actorId} · {new Date(event.createdAt).toLocaleString("vi-VN")}
+            {event.action === "submit" && <span> · Trợ lý #{event.reviewerId}</span>}
+            {event.reason && <p className="break-words font-medium">{event.reason}</p>}
+          </li>)}
+        </ol>}
+        {assigned && permissions.canReviewPlan && plan.status === "submitted" &&
+          <div className="flex flex-wrap items-center gap-2">
+            <button className={button} disabled={busy || !details} onClick={() => perform("approve")}>Duyệt</button>
+            <input className={control + " flex-1"} maxLength={500} aria-label="Lý do trả lại"
+              value={reason} placeholder="Lý do trả lại" onChange={e => setReason(e.target.value)} />
+            <button className={button} disabled={busy || !reason.trim()} onClick={() => perform("return")}>Trả lại</button>
+          </div>}
+        {assigned && permissions.canPublishPlan && plan.status === "approved" &&
+          <button className={button} disabled={busy || !details} onClick={() => perform("publish")}>Công bố</button>}
         {plan.appliedAt && <p>Đã áp dụng bởi tài khoản #{plan.appliedBy} · {new Date(plan.appliedAt).toLocaleString("vi-VN")}</p>}
         {plan.stale && <p>Nền đã đổi. Không thể áp dụng trực tiếp bản này.</p>}
         <div className="flex flex-wrap items-center gap-2">
@@ -139,7 +179,7 @@ export default function SavedSchedulesPage({ role }) {
               .map(p => <option key={p.planId} value={p.planId}>{p.name}</option>)}
           </select></label>
           {mine && <button className={button} disabled={!editable} onClick={() => openSchedule(plan)}>Mở nháp</button>}
-          {role === "assistant" && <button className={button + " bg-primary text-primary-foreground hover:bg-primary/90"}
+          {mine && role === "assistant" && <button className={button + " bg-primary text-primary-foreground hover:bg-primary/90"}
             disabled={!editable} onClick={() => perform("apply")}>Áp dụng</button>}
         </div>
         {mine && plan.stale && plan.datasetId === history.datasetId &&
@@ -151,13 +191,17 @@ export default function SavedSchedulesPage({ role }) {
             <input className={control} placeholder="Tên bản sao" maxLength={150} value={name} onChange={e => setName(e.target.value)} />
             <button className={button} onClick={() => perform("clone")}>Tạo bản sao và mở</button>
           </div>
+          {permissions.canSubmitPlan && <p>Lớp liên CTĐT giữ nguyên để trợ lý xử lý riêng.
+            {!history.assistants.length && " Chưa có trợ lý khoa đang hoạt động."}</p>}
           {history.assistants.length > 0 && <div className="flex flex-wrap items-center gap-2">
             <select className={control} aria-label="Trợ lý khoa" value={target} onChange={e => setTarget(e.target.value)}>
               <option value="">Chọn trợ lý khoa</option>
               {history.assistants.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
             </select>
+            {permissions.canSubmitPlan && <button className={button} disabled={!target || busy}
+              onClick={() => perform("submit")}>Gửi duyệt</button>}
             <button className={button} disabled={!target && !plan.sharedWith} onClick={() => perform("share")}>
-              {target || !plan.sharedWith ? "Chia sẻ để xem và áp dụng" : "Thu hồi chia sẻ"}
+              {target || !plan.sharedWith ? "Chia sẻ chỉ đọc" : "Thu hồi chia sẻ"}
             </button>
             {plan.sharedWith && <span>Đang chia sẻ với {history.assistants.find(u => u.id === plan.sharedWith)?.username}</span>}
           </div>}

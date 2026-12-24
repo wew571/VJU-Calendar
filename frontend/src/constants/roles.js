@@ -9,6 +9,7 @@ export const ROLE_DEFINITIONS = {
     canEditResidentAvailability: false,
     canSchedule: true,
     scheduleScope: "program",
+    canSubmitPlan: true,
   },
   dpct: {
     label: "Điều phối CT",
@@ -33,6 +34,8 @@ export const ROLE_DEFINITIONS = {
     canManageSystem: true,
     canSchedule: true,
     scheduleScope: "school",
+    canReviewPlan: true,
+    canPublishPlan: true,
   },
   resident: {
     label: "Giảng viên cơ hữu",

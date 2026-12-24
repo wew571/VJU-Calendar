@@ -44,6 +44,7 @@ from flask import Flask, g, jsonify, request
 
 from api import register_blueprints
 from api.authz import protect_api_request
+from api.publication import viewer_schedule
 from database import create_user, get_database_path, initialize_database, list_users
 from domain import import_sessions, schedule_versions as versions
 from database import get_engine
@@ -92,6 +93,7 @@ def unlock_api_state(error):
 
 
 app.before_request(protect_api_request)
+app.before_request(viewer_schedule)
 
 
 @app.before_request

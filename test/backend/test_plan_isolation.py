@@ -88,7 +88,9 @@ def test_director_cannot_move_shared_class(automatic_api):
     data["sections"][2]["program"] = 1
     data["hoc_chung"] = [{"id": 1, "sectionIds": [1, 2]}]
     assert other.post("/api/clear-override", json={"sectionId": 1}).status_code == 403
-    assert other.post("/api/solve-automatic", json={}).status_code == 403
+    result = other.post("/api/solve-automatic", json={})
+    assert result.status_code == 200
+    assert result.json["residentResult"]["automaticSchedule"]["total"] == 1
     assert other.post("/api/solve-guest", json={"phamVi": {"programs": ["OTHER"]}}).status_code == 403
 
 

@@ -17,6 +17,14 @@ plans = Table("schedule_plans", schema, Column("planId", String(32), primary_key
               Column("appliedAt", String(40)), Column("parentId", String(32)))
 
 
+events = Table("schedule_plan_events", schema,
+               Column("planId", String(32), primary_key=True),
+               Column("version", Integer, primary_key=True),
+               Column("actorId", Integer, nullable=False), Column("reviewerId", Integer, nullable=False),
+               Column("action", String(16), nullable=False), Column("reason", String(500)),
+               Column("createdAt", String(40), nullable=False))
+
+
 class Stale(RuntimeError):
     pass
 
@@ -91,12 +99,34 @@ def get(engine, key):
             return dict(row, payload=unpack(row["payload"]))
 
 
-def change(conn, plan, **values):
+def change(conn, plan, *, expected_status="draft", **values):
     result = conn.execute(update(plans).where(
         plans.c.planId == plan["planId"], plans.c.version == plan["version"],
-        plans.c.status == "draft").values(**values, version=plan["version"] + 1))
+        plans.c.status == expected_status).values(**values, version=plan["version"] + 1))
     if result.rowcount != 1:
         raise Stale()
+
+
+def transition(conn, plan, action, actor, reviewer, reason=None):
+    previous, status = {
+        "submit": ("draft", "submitted"), "return": ("submitted", "draft"),
+        "approve": ("submitted", "approved"), "publish": ("approved", "published"),
+    }[action]
+    timestamp = now()
+    fields = dict(status=status, sharedWith=None if action == "return" else reviewer)
+    if action == "publish":
+        fields.update(appliedAt=timestamp, appliedBy=actor)
+    change(conn, plan, expected_status=previous, **fields)
+    version = plan["version"] + 1
+    conn.execute(events.insert().values(planId=plan["planId"], version=version, actorId=actor,
+                                       reviewerId=reviewer, action=action, reason=reason, createdAt=timestamp))
+    return dict(plan, version=version, **fields)
+
+
+def timeline(engine, key):
+    with engine.connect() as conn:
+        rows = conn.execute(select(events).where(events.c.planId == key).order_by(events.c.version))
+        return [dict(row) for row in rows.mappings()]
 
 
 RESULT_KEYS = ("guestResult", "residentResult", "teacher_replacement_draft", "overrides",

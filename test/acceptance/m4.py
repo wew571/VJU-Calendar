@@ -211,6 +211,47 @@ assert section['original_slot'] == checkpoint['original_slot'] == int(sys.argv[2
     viewer.call("results", plan=private, status=403)
     viewer.call("manual/init", {}, status=403)
     viewer.call("solve-automatic", {}, status=403)
+    # M5: publish through the UI before exercising the viewer and round trip.
+    viewer.call("manual/export", status=400)
+    trial = director.call("solve-automatic", {})["plan"]
+    path = "plans/" + trial["planId"]
+    assistant_id = a.call("plans")["userId"]
+
+    def history(profile):
+        page = profile.page
+        page.goto(url + "/#p=history&s=saved")
+        page.reload()
+        page.get_by_role("button", name=trial["name"], exact=True).click()
+        return page
+
+    def submit():
+        page = history(director)
+        page.get_by_label("Trợ lý khoa", exact=True).select_option(str(assistant_id))
+        page.get_by_role("button", name="Gửi duyệt", exact=True).click()
+        page.get_by_text("Đã gửi duyệt.", exact=False).wait_for()
+
+    submit()
+    reviewer = history(a)
+    reviewer.get_by_label("Lý do trả lại").fill("Xác nhận lại giờ")
+    reviewer.get_by_role("button", name="Trả lại", exact=True).click()
+    reviewer.get_by_text("Đã trả lại cho GĐCT", exact=False).wait_for()
+    history(director).get_by_text("Xác nhận lại giờ", exact=True).wait_for()
+    current = director.call(path)["plan"]
+    director.call("solve-automatic", {}, plan=current)
+    submit()
+    reviewer = history(a)
+    reviewer.get_by_role("button", name="Duyệt", exact=True).click()
+    publish = reviewer.get_by_role("button", name="Công bố", exact=True)
+    publish.wait_for()
+    viewer.call("data", status=400)
+    reviewer.once("dialog", lambda dialog: dialog.accept())
+    with reviewer.expect_response("**/publish") as publication:
+        publish.click()
+    assert publication.value.ok
+    assert viewer.call("data")["publishedPlanId"] == trial["planId"]
+    assert [e["action"] for e in director.call(path)["events"]] == [
+        "submit", "return", "submit", "approve", "publish"]
+    mark("T11")
     blob = viewer.call("manual/export")
     assert load_workbook(BytesIO(blob)).sheetnames
     mark("E07")
@@ -232,6 +273,7 @@ assert section['original_slot'] == checkpoint['original_slot'] == int(sys.argv[2
     assert not a.call("manual/hoan-tac", {})["classes"]
     after = signature(a.upload("roundtrip.xlsx", blob, "replace"))
     assert before == after, (before, after)
+    assert viewer.call("data")["publishedPlanId"] == trial["planId"]
     assert not any(p.errors for p in (a, b, dp, director, gv, viewer))
     mark("E08", len(after))
 

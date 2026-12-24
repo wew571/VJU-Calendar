@@ -305,6 +305,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const setupWarning = steps.some((step) => step.hint || ["blocked", "partial", "error"].includes(step.state));
 
   if (!data) {
+    if (role === "viewer") return <Notice tone="slate">Chưa có lịch được công bố.</Notice>;
     return (
       <Notice tone="slate">
         {canManageData

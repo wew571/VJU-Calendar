@@ -46,8 +46,9 @@ def test_director_shares_only_with_designated_assistant(automatic_api):
     assert assistant.get(path).status_code == 200
     headers["X-Plan-Version"] = "2"
     assert assistant.post(path + "/clone", headers=headers).status_code == 403
-    assert assistant.post(path + "/apply", headers=headers).status_code == 200
-    assert assistant.get(path).json["plan"]["appliedBy"] == target
+    # M5 read grants alone can no longer bypass submission and approval.
+    assert assistant.post(path + "/apply", headers=headers).status_code == 403
+    assert assistant.get(path).json["plan"]["appliedBy"] is None
 
 
 def test_preview_only(automatic_api):

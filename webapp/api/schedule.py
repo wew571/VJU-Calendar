@@ -163,7 +163,12 @@ def save_selected(data):
     sang sections, màn Thời khoá biểu hiển thị như cũ sau khi lưu."""
     if g.get("applying"):
         from domain.pham_vi import sids_thuoc
-        g.apply_ids = sids_thuoc(data, g.applying["scope"])
+        scope = g.applying["scope"]
+        if g.get("review_only") or g.get("publishing"):
+            scope = dict(scope, programOnly=True)
+        g.apply_ids = sids_thuoc(data, scope)
+        if (g.get("review_only") or g.get("publishing")) and not g.apply_ids:
+            return loi("Không có buổi riêng của chương trình để công bố.", 409)
         options = g.applying["payload"]["options"]
         if options.get("testerMode") or options.get("importedRepairTestMode"):
             return loi("Phương án kiểm thử chỉ được xem.", 409)
@@ -313,6 +318,8 @@ def _save_schedule(data, strict=False, replacement_count=0, imported_count=0, se
         error = validate_application(OFFICIAL["data"], data, g.apply_ids)
         if error:
             return loi(error, 409)
+        if g.get("review_only"):
+            return jsonify(valid=True)
         STATE["guestResult"], STATE["residentResult"] = lich_ban_dau(data)
         STATE["pham_vi"] = None
         STATE["bo_ghim"] = set()
@@ -320,7 +327,11 @@ def _save_schedule(data, strict=False, replacement_count=0, imported_count=0, se
     else:
         dong_bo_ket_qua(data)
     checkpoint = dat_moc("lần lưu thời khoá biểu", persist=False)
-    saved = save_snapshot(metadata={"moc_hoan_tac": checkpoint})
+    metadata = {"moc_hoan_tac": checkpoint}
+    if g.get("publishing"):
+        from api.publication import capture_publication
+        metadata["published_schedule"] = capture_publication()
+    saved = save_snapshot(metadata=metadata)
     if strict and not saved:
         raise RuntimeError("Database không xác nhận lưu dữ liệu.")
     return tra_du_lieu(data, savedCount=saved_count, problemCount=problem_count,

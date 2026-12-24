@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M4 hoàn tất cục bộ · M5 đã đo T12 và đang triển khai T11
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1–M5 hoàn tất cục bộ · T12 chưa cần hàng đợi theo số đo
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -21,7 +21,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | [x] | T08 | Loại bỏ ảnh hưởng chéo giữa các phiên xếp lịch | T07 | 3–5 | M3 |
 | [x] | T09 | Mở lại, so sánh, khôi phục và áp dụng phương án | T08 | 2–3 | M3 |
 | [x] | T10 | Chạy thử xuyên suốt, diễn tập nâng cấp và quay lui | T09 | 2–3 | M4 |
-| [ ] | T11 | Thí điểm gửi duyệt, trả lại và công bố nếu được chấp thuận | M4 + quyết định nghiệp vụ | 3–5 | M5 tùy chọn |
+| [x] | T11 | Thí điểm gửi duyệt, trả lại và công bố nếu được chấp thuận | M4 + quyết định nghiệp vụ | 3–5 | M5 tùy chọn |
 | [x] | T12 | Tối ưu thời gian chờ nếu số đo cho thấy cần thiết | M4 + số đo | 2–4 | M5 tùy chọn |
 
 | Điểm dừng | Tổng công từ đầu | Có thể bàn giao | Giới hạn còn lại |
@@ -30,7 +30,7 @@ Mỗi ngày công tương đương 6 giờ tập trung, đã tính thời gian v
 | M2 | 8–12 ngày | Dùng thử với dữ liệu khoa, biết lớp nào cần sửa và vì sao | Chưa có lịch sử phương án riêng |
 | M3 | 15–23 ngày | Bản thử nhiều tài khoản trên môi trường kiểm thử | Cần kiểm tra DB đích và diễn tập khôi phục |
 | M4 | **17–26 ngày** | Bản ứng viên triển khai có biên bản kiểm thử và hướng dẫn vận hành | Chưa bao gồm quy trình phê duyệt mới |
-| M5 | 22–35 ngày nếu làm cả hai mục | Mở rộng theo nhu cầu đã xác nhận | Đánh giá lại sau M4 |
+| M5 | 22–35 ngày nếu làm cả hai mục | Bàn giao và công bố có kiểm soát | Thử cục bộ T11, đo T12 và giữ xử lý đồng bộ |
 
 **Dự trù thực tế cho M4** khoảng 21–32 ngày công khi cộng 20% dự phòng và làm tròn lên, tương đương 5–7 tuần nếu có 5 ngày làm việc mỗi tuần. Sau T03 và T08, thay ước lượng bằng số giờ thực tế. Nếu vượt dự toán, thu hẹp phạm vi bàn giao đến mốc trước, giữ nguyên phần kiểm thử phục hồi dữ liệu.
 
@@ -226,8 +226,8 @@ Mỗi dòng T02–T12 có một vòng kiểm tra riêng. Các tên file test m�
 ### T11 — Bàn giao giữa GĐCT và trợ lý khoa
 
 - [x] Người dùng xác nhận ngày 24/12/2026. GĐCT gửi, chỉ trợ lý được chỉ định duyệt hoặc trả lại kèm lý do và có thể công bố sau duyệt. Cấm tự duyệt. Lớp liên CTĐT giữ nguyên cho trợ lý xử lý riêng.
-- [ ] Mở rộng `webapp/api/plans.py`, `webapp/domain/roles.py`, `webapp/api/authz.py`, `frontend/src/constants/roles.js` và `SavedSchedulesPage.jsx`. Luồng đề xuất là Nháp → Gửi duyệt → Đã duyệt → Công bố. Trả lại tạo vòng sửa có lịch sử.
-- [ ] Tạo `test/backend/test_plan_workflow.py`. Kiểm tra sai vai trò, dữ liệu đổi sau duyệt và hai người công bố cùng lúc. Người xem luôn thấy bản công bố gần nhất cho đến khi bản mới được xác nhận.
+- [x] Mở rộng `webapp/api/plans.py`, `webapp/domain/roles.py`, `webapp/api/authz.py`, `frontend/src/constants/roles.js` và `SavedSchedulesPage.jsx`. Luồng thí điểm là Nháp → Gửi duyệt → Đã duyệt → Công bố. Trả lại tạo vòng sửa có lịch sử.
+- [x] Tạo `test/backend/test_plan_workflow.py`. Kiểm tra sai vai trò, dữ liệu đổi sau duyệt và hai người công bố cùng lúc. Người xem luôn thấy bản công bố gần nhất cho đến khi bản mới được xác nhận.
 
 ### T12 — Giảm thời gian chờ
 
@@ -335,8 +335,8 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 
 ## Nhật ký M5 · 24/12/2026
 
-- T12 · Nhánh `codex/vju-m5-workflow` từ `0e14072`. So `fc6b48a` (trước T08) và M4 trên cùng FATE 290 buổi, SQLite mới, hai tài khoản Flask, một lượt làm nóng rồi 20 lượt đo mỗi bản. B đọc /api/data khi A vào solver tự động. Trước T08 B trả xong trước A 0/20, sau T08 20/20. 128 buổi được xếp, mã kiểm tra ID, giờ và GV giống nhau. Đo lại khi máy rảnh trước khi chốt.
-- T11 · Tài liệu nghiệp vụ chưa nêu quy tắc duyệt. Đang xác nhận quyền, chưa bật quy trình mới cho người dùng.
+- T12 · Nhánh `codex/vju-m5-workflow` từ `0e14072`. So `fc6b48a` (trước T08) và M4 trên cùng FATE 290 buổi, SQLite mới, hai tài khoản Flask, một lượt làm nóng rồi 20 lượt đo mỗi bản. B đọc /api/data khi A vào solver tự động. Trước T08 B trả xong trước A 0/20, sau T08 20/20. 128 buổi được xếp, mã kiểm tra ID, giờ và GV giống nhau. Số đo chi tiết bên dưới.
+- T11 · Tài liệu nghiệp vụ chưa nêu quy tắc duyệt. Đã chốt quyền với người dùng cho bản thử cục bộ.
 
 ### T12 · Thời gian xử lý trên máy thử
 
@@ -349,3 +349,14 @@ Chạy riêng từng bản bằng `py test/acceptance/m5_latency.py <thư-mục-
 
 - Cả 40 lượt đều thành công, khớp 128 buổi, giờ và GV. A chậm hơn sau khi thêm lưu nháp và cô lập dữ liệu. B vẫn chịu chi phí khi A đang giải nhưng không phải chờ giải xong. Chưa có bằng chứng cần hàng đợi cho mẫu này. Giữ đường đồng bộ, chưa thêm jobId, hủy hay timeout tác vụ nền. Đo lại với tải thực tế nếu có phản hồi chậm.
 - Test giữ solver tại điểm vào và yêu cầu B đọc lịch chính thức thất bại do TimeoutError trước T08, qua trên M4. Test cô lập hiện có kiểm tra B ghi khiến kết quả A hết hiệu lực.
+
+### T11 · Bàn giao có kiểm soát
+
+- Người dùng chọn GĐCT gửi và một trợ lý đích danh duyệt, trả lại hoặc công bố. Cấm tự duyệt, giữ nguyên lớp liên CTĐT. Đã thay quyền áp dụng trực tiếp qua liên kết chia sẻ M3 bằng quyền chỉ đọc.
+- Test đầu trả 403 vì chưa có submit. Sau khi bổ sung kiểm tra vai trò, phiên bản, lịch sử trả lại và giao dịch công bố, 4 ca tập trung qua, gồm tranh công bố, DB lỗi và lớp dùng chung. Đang làm giao diện và chạy lại toàn bộ.
+
+- Đã chạy E01–E08 và T11 trên Edge với SQLite và MySQL 8 riêng. GĐCT gửi, trợ lý trả lại, GĐCT sửa rồi gửi lại, trợ lý duyệt và công bố. Kiểm tra người xem mở đúng lịch và xuất Excel. Lỗi DB trong E05 do test chủ động mô phỏng.
+- Review phát hiện xuất Excel trả 400 khi bộ nhớ không có dữ liệu làm việc dù bản công bố vẫn còn. Đã tái hiện bằng test và tách điều kiện xuất của người xem khỏi dữ liệu làm việc.
+- Sau sửa, 5/5 test luồng duyệt qua. Hai phiên của cùng trợ lý công bố đồng thời nhận 200 và 409, có đúng một sự kiện công bố. Tài khoản khác bị từ chối. Ghi DB thất bại giữ nguyên bản duyệt. Dữ liệu nền đổi khiến phương án cũ bị từ chối.
+- Frontend trên bản Git tách khỏi sửa đổi có sẵn qua 189/189 test, build thành công, Vite cảnh báo chunk trên 500 kB. Sau sửa, backend qua 222/222 test trên bản sạch. Chạy lại E01–E08 và T11 trên SQLite và MySQL 8 đều qua. Đã dừng máy chủ MySQL thử nghiệm.
+- Phạm vi thí điểm gồm một worker. Công bố cập nhật toàn bộ lịch cho người xem. Trước lần đầu người xem thấy thông báo chưa có lịch. Xem [hướng dẫn triển khai và quay lui](HUONG_DAN_DEPLOY_RENDER.md) trước khi đưa lên môi trường dùng chung.

@@ -107,6 +107,11 @@ export function AppDataProvider({ children }) {
         if (cancelled) return;
         setData(res);
         setOfficial(res);
+        if (res.publishedPlanId) {
+          setGuestResult(res.guestResult);
+          setResidentResult(res.residentResult);
+          return;
+        }
         // Chi hoi ket qua giai KHI da co du lieu - khong co du lieu thi chac chan
         // khong co ket qua, hoi them chi ton mot vong goi.
         return scheduler.getResults().then((r) => {

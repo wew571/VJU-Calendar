@@ -132,7 +132,7 @@ const SCREENS = [
     desc: '2 tab con, dùng để tra cứu / đối chiếu.',
     items: [
       '"Nhật ký thao tác" — lịch sử hành động trong phiên',
-      '"Bản đã lưu" giữ nháp theo tài khoản. Tạo bản sao trước khi thử cách xếp khác. So sánh hai bản cùng bộ dữ liệu, chia sẻ cho một trợ lý khoa để xem và áp dụng. Khi nền đã đổi, hãy xếp lại trên lịch chính thức.',
+      '"Bản đã lưu" giữ nháp theo tài khoản. Tạo bản sao trước khi thử cách xếp khác. GĐCT chọn một trợ lý và bấm Gửi duyệt. Trợ lý này có thể trả lại kèm lý do hoặc duyệt rồi công bố. Chia sẻ chỉ đọc không cấp quyền duyệt. Lớp liên CTĐT do trợ lý xử lý riêng. Khi nền đã đổi, hãy xếp lại trên lịch chính thức.',
     ],
   },
 ];
@@ -238,7 +238,7 @@ const FAQ = [
   },
   {
     q: 'Thay đổi kéo-thả đã được lưu chưa?',
-    a: 'Vị trí đang kéo-thả là bản nháp chưa lưu vào dữ liệu chính thức. Sau khi áp dụng vị trí vào bản nháp dùng chung, Trợ lý khoa bấm "Lưu thời khoá biểu" để ghi chính thức; mốc hoàn tác được cập nhật theo lần lưu, dùng "Hủy thay đổi" để quay lại mốc đó.',
+    a: 'Vị trí đang kéo-thả là bản nháp chưa lưu vào dữ liệu chính thức. Sau khi áp dụng vị trí vào bản nháp riêng, Trợ lý khoa bấm "Lưu thời khoá biểu" để ghi chính thức; mốc hoàn tác được cập nhật theo lần lưu, dùng "Hủy thay đổi" để quay lại mốc đó.',
   },
   {
     q: 'Xuất Excel có phải bản sao lưu để khôi phục máy chủ không?',

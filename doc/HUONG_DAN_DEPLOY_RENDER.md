@@ -65,3 +65,10 @@ Sau khi container khởi chạy, mở `http://localhost:5055` để kiểm thử
 ### Phương án xếp lịch từ M3
 
 Giữ **một instance, một worker**. Solver chạy trên bản sao và nhả khóa khi tính. Ghi cạnh tranh bị DB từ chối bằng STALE_REVISION nhưng bộ nhớ tiến trình thứ hai vẫn đọc bản cũ. Nếu có tác nhân khác ghi DB, dừng ghi và khởi động lại backend trước khi tiếp tục. Sao lưu đồng thời DB lịch (gồm schedule_head và schedule_plans) và DB tài khoản SQLite, giữ nguyên ID tài khoản. Triển khai frontend và backend cùng đợt. Không tự xoá lịch sử.
+
+### Thí điểm duyệt và công bố từ M5
+
+- Duy trì một worker. Sao lưu đồng bộ hai DB trước khi nâng cấp. Backend tự tạo bảng `schedule_plan_events` cho nhật ký và lưu bản công bố gần nhất ở khóa `published_schedule` của `system_metadata`. Giữ cả hai khi sao lưu và khôi phục.
+- GĐCT mở phương án đã lưu, chọn trợ lý khoa và bấm **Gửi duyệt**. Chỉ trợ lý đó có thể trả lại kèm lý do hoặc duyệt rồi công bố. Khi trả lại, GĐCT sửa và gửi lại. Nếu dữ liệu gốc đã đổi, tạo phương án mới từ dữ liệu hiện hành.
+- Trước lần công bố đầu tiên, người xem chưa có lịch. Kiểm tra các lớp liên CTĐT riêng trước khi công bố vì thao tác này đưa toàn bộ lịch chính thức sau khi áp dụng phương án lên màn hình người xem. Thay dữ liệu làm việc vẫn giữ bản công bố cũ cho đến lần công bố tiếp theo.
+- Nếu quay về M4, tạm khóa truy cập của người xem trước khi chuyển phiên bản vì M4 đọc lịch làm việc trực tiếp. Khôi phục đồng bộ DB và mã nguồn đã sao lưu, kiểm tra quyền và nội dung lịch trước khi mở lại.
