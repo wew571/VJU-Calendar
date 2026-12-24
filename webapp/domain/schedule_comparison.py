@@ -50,6 +50,10 @@ def build_comparison(data, before, guest, resident, inside, scope, phase):
             if blockers:
                 reasons[row["id"]] = blockers[0].get("reason")
 
+    # A previously unscheduled meeting can change teacher as it gets a slot.
+    result["replaced"] = sorted(result["replaced"] + [
+        sid for sid in result["added"] if set(teacher_ids(sections[sid])) != set(after[sid][0])
+    ])
     missing = []
     changes = []
     unchanged = set(result["unchanged"])

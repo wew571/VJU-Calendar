@@ -682,8 +682,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       {automatic && (
         <Notice tone={automatic.canSave ? "slate" : "amber"}>
           <div className="space-y-2">
-            <strong>Xếp lịch tự động · {automatic.placed}/{automatic.total} lớp có giờ ({automatic.beforePlaced} trước khi xếp)</strong>
-            <div>Giữ {automatic.excelKept}/{automatic.excelTotal} giờ Excel · {automatic.moved} lớp đổi giờ · {automatic.replaced} lớp đổi giảng viên</div>
+            <strong>Giữ {automatic.excelKept}/{automatic.excelTotal} giờ Excel</strong>
             {!view.comparison && <div>Xung đột trước → sau: giảng viên {automatic.beforeConflicts.teachers} → {automatic.conflicts.teachers} · sinh viên {automatic.beforeConflicts.students} → {automatic.conflicts.students} · tiết vượt số phòng {automatic.beforeConflicts.rooms} → {automatic.conflicts.rooms} · giảng viên khác cơ sở trong ngày {automatic.beforeConflicts.campuses} → {automatic.conflicts.campuses}</div>}
             {!view.comparison && Object.values(automatic.outsideConflicts).some(Boolean) && (
               <div>Lịch ngoài phạm vi còn {automatic.outsideConflicts.students} cặp trùng sinh viên, {automatic.outsideConflicts.teachers} cặp trùng giảng viên, {automatic.outsideConflicts.rooms} tiết vượt số phòng và {automatic.outsideConflicts.campuses} ngày dạy khác cơ sở.</div>

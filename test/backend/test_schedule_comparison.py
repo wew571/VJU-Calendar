@@ -54,3 +54,19 @@ def test_outside_conflicts_do_not_block_partial_save(automatic_api):
     assert report["outsideConflicts"]["students"] == 1
     assert report["conflicts"]["students"] == 0 and report["canSave"]
     assert client.post("/api/manual/save-schedule").json["residentResult"].get("comparison") is None
+
+
+def test_automatic_rerun_compares_visible_preview_not_official_schedule(automatic_api):
+    client, _ = automatic_api
+    first = client.post("/api/solve-automatic", json={}).json["residentResult"]["comparison"]
+    second = client.post("/api/solve-automatic", json={}).json["residentResult"]["comparison"]
+    assert second["beforePlaced"] == first["placed"] == 3
+    assert not second["added"] and not second["moved"]
+
+
+def test_newly_placed_meeting_can_also_change_teacher(automatic_api):
+    from domain.schedule_comparison import build_comparison
+    _, data = automatic_api
+    result = {"lessons": [{"id": 2, "slot": 0, "teacherId": 1}]}
+    report = build_comparison(data, {}, None, result, {2}, None, "resident")
+    assert report["added"] == report["replaced"] == [2]

@@ -60,3 +60,17 @@ def test_steps_match_guest_guard_and_authorization(automatic_api):
             assert response.json["issues"][0]["action"] == "contact"
         else:
             assert response.status_code == 403
+
+
+def test_shared_group_respects_external_reservations_without_counting_them():
+    from domain.readiness import check_readiness
+    data = scenario()
+    data["hoc_chung"] = [{"sectionIds": [1, 2]}]
+    data["sections"][1].update(bo_qua=True, location="Hòa Lạc")
+    data["sections"][2].update(location="Mỹ Đình")
+    report = check_readiness(data, None, "automatic")
+    assert report["total"] == 2
+    assert [(i["sectionId"], i["reason"]) for i in report["issues"]] == [(2, "SHARED_SESSION")]
+    data["sections"][2]["location"] = "Hòa Lạc"
+    # Same campus, but the external booking is at slot 1 and #2 can only teach at slot 8.
+    assert check_readiness(data, None, "automatic")["affected"] == 1

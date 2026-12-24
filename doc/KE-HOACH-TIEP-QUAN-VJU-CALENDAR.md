@@ -274,7 +274,8 @@ Cập nhật một dòng sau mỗi đầu việc. Nếu phải dừng giữa ch�
 | 24/12/2026 | T05 bắt đầu | 7917a17 | Nhánh `codex/vju-m2-readiness`. Đã lưu riêng diff 8 file có sẵn và test Problem Inbox chưa theo dõi. Tách quy tắc tự động khỏi điều kiện bắt buộc ở bước xếp thỉnh giảng. | Kiểm tra trước khi xếp |
 | 24/12/2026 | T05 | 39ba5e8 | 3 test API/domain và 20 test UI liên quan qua. Hai cách xếp đều kiểm tra trước. Đếm theo ID buổi, giữ giờ cũ hợp lệ, chặn sai quyền. Đã sửa test kéo thả chờ React hoàn tất hiệu ứng. | T06, sau đó kiểm tra hành trình bằng trình duyệt |
 | 24/12/2026 | T06 kiểm chứng FATE | Sau 39ba5e8 | Đã so sánh từng ID và giờ gốc của 79 buổi mất giờ. Tự động báo 145 buổi thiếu đầu vào và 162 buổi chờ sau giải. Không thay dữ liệu học phần. | Kiểm tra bản sạch và trình duyệt |
-| 24/12/2026 | T06 | Sau 39ba5e8 | Test so sánh trước/sau của ba thao tác giải và các test giao diện đã qua. Edge mở đúng lớp, quay lại tự kiểm tra, giữ bộ lọc CT, xem danh sách 79 buổi và chặn lưu. | Nghiệm thu toàn M2 |
+| 24/12/2026 | T06 | da4cdfd | Test so sánh trước/sau của ba thao tác giải và các test giao diện đã qua. Edge mở đúng lớp, quay lại tự kiểm tra, giữ bộ lọc CT, xem danh sách 79 buổi và chặn lưu. | Nghiệm thu toàn M2 |
+| 24/12/2026 | Rà soát M2 | Sau da4cdfd | 3 ca mới đã tái hiện lỗi rồi qua sau khi sửa. Kiểm tra cả giờ và cơ sở của thành viên học chung do đơn vị khác điều phối, không cộng thành viên này vào số buổi phải xếp. So sánh khi chạy lại dùng bản xem trước đang hiển thị. Buổi vừa được xếp mới vừa thay GV có mặt ở cả hai danh sách. | Chạy lại toàn bộ test và build |
 
 ### Đối chiếu FATE ở M2
 

@@ -34,7 +34,7 @@ def check_readiness(data, scope, mode, tester_mode=False):
                     data["teachers"][t].get("placeholder") for t in teacher_ids(s)):
                 issue(sid, "MISSING_TEACHER")
     else:
-        groups = [set(g) & inside for g in sc.cac_nhom_hoc_chung(data) if inside.intersection(g)]
+        groups = [set(g) for g in sc.cac_nhom_hoc_chung(data) if inside.intersection(g)]
         grouped = set().union(*groups)
         slots = {}
         for sid in sorted(inside):
@@ -58,8 +58,15 @@ def check_readiness(data, scope, mode, tester_mode=False):
                 issue(sid, reason, None if reason == "MISSING_TEACHER" else target)
         for group in groups:
             campuses = {sc.khu_vuc(sections[sid]) for sid in group} - {None, ""}
-            if len(campuses) > 1 or not set.intersection(*(slots[sid] for sid in group)):
-                for sid in sorted(group):
+            # A skipped external section still reserves its recorded time.
+            members = group & inside
+            common = set.intersection(*(slots[sid] for sid in members))
+            for sid in group - inside:
+                s = sections[sid]
+                if not s.get("time_assumed") and _valid_time(data, s, s.get("original_slot")):
+                    common.intersection_update({s["original_slot"]})
+            if len(campuses) > 1 or not common:
+                for sid in sorted(members):
                     issue(sid, "SHARED_SESSION")
 
     affected = len({item["sectionId"] for item in issues})

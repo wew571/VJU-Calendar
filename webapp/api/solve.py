@@ -108,8 +108,8 @@ def api_solve_guest(data):
             missingCount=len(con_thieu),
         )
 
-    discard_replacement()
     before = grid_assignments(data, STATE["guestResult"], STATE["residentResult"])
+    discard_replacement()
     gio_truoc = pv.gio_truoc_khi_giai(data)
     with tam_bo_ghim(data):
         with pv.ghim_ngoai_pham_vi(data, trong, gio_truoc):
@@ -277,8 +277,8 @@ def api_solve_resident(data):
     if pham_vi != STATE.get("pham_vi"):
         return loi("Phạm vi xếp đã đổi — cần chạy lại bước Xếp thỉnh giảng cho phạm vi này trước.")
     had_draft = bool(STATE.get("teacher_replacement_draft"))
-    discard_replacement()
     before = grid_assignments(data, STATE["guestResult"], STATE["residentResult"])
+    discard_replacement()
     trong, gio_truoc = _bo_du_lieu_cua_pham_vi(data, pham_vi)
     pairs = nsv.cac_cap_can_ne(data)
     external_slots = nsv.gio_lop_khong_xep(data)
@@ -350,8 +350,8 @@ def api_solve_automatic(data):
     if not inside:
         return loi("Phạm vi này không có lớp cần xếp lịch.")
     previous = {key: STATE[key] for key in ("guestResult", "residentResult", "teacher_replacement_draft", "pham_vi")}
-    discard_replacement()
     before = grid_assignments(data, STATE["guestResult"], STATE["residentResult"])
+    discard_replacement()
     baseline = pv.gio_truoc_khi_giai(data)
     # A partial solve must respect the official reservations outside its scope.
     for sid, section in sections.items():
