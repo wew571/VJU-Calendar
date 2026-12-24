@@ -95,7 +95,8 @@ def test_failed_save_keeps_preview_and_official_data(automatic_api, monkeypatch)
     monkeypatch.setattr("api.schedule.save_snapshot", lambda **kwargs: False)
     assert client.post("/api/manual/save-schedule").status_code == 409
     assert STATE["data"] == original
-    assert STATE["teacher_replacement_draft"]["kind"] == "automatic"
+    assert STATE["teacher_replacement_draft"] is None
+    assert client.get("/api/results").json["residentResult"]["automaticSchedule"]["pending"]
 
 
 def test_campus_and_rooms_are_reserved_by_fixed_sections():

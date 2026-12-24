@@ -25,8 +25,23 @@ class AuthenticatedTestClient(FlaskClient):
         csrf_token = getattr(self, "csrf_token", None)
         if csrf_token:
             headers.setdefault("X-CSRF-Token", csrf_token)
+        path = args[0] if args else kwargs.get("path", "")
+        if getattr(self, "plan", None) and path in {
+            "/api/solve-guest", "/api/solve-resident", "/api/solve-automatic", "/api/results",
+            "/api/manual/save-schedule", "/api/move-lesson", "/api/clear-override",
+            "/api/teacher-replacement/discard",
+        }:
+            headers.setdefault("X-Plan-Id", self.plan["planId"])
+            headers.setdefault("X-Plan-Version", str(self.plan["version"]))
         kwargs["headers"] = headers
-        return super().open(*args, **kwargs)
+        response = super().open(*args, **kwargs)
+        if response.status_code == 200 and response.is_json:
+            result = response.get_json()
+            if isinstance(result, dict) and result.get("plan"):
+                self.plan = result["plan"]
+            elif path in ("/api/auth/login", "/api/manual/save-schedule", "/api/manual/init"):
+                self.plan = None
+        return response
 
 
 def authenticated_test_client(app, database_path=None):

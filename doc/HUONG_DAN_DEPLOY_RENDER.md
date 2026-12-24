@@ -61,3 +61,7 @@ Sau khi container khởi chạy, mở `http://localhost:5055` để kiểm thử
 2. **Bảo mật cookie & CSRF:** Kiểm tra DevTools → cookie phiên có cờ `HttpOnly` và `Secure`; mọi yêu cầu ghi thiếu `X-CSRF-Token` trả `403 Forbidden`.
 3. **Bền vững CSDL:** Đăng nhập bằng `assistant`, cập nhật cấu hình tham số hoặc dữ liệu, khởi động lại dịch vụ trên Render → tải lại trang (F5) vẫn giữ nguyên tài khoản, dữ liệu học phần và cấu hình động.
 4. **Kiểm tra đủ 5 vai trò:** `assistant`, `gdct`, `dpct`, `resident`, `viewer` đều vào đúng menu và phạm vi được phân công.
+
+### Phương án xếp lịch từ M3
+
+Giữ **một instance, một worker**. Solver chạy trên bản sao và nhả khóa khi tính. Ghi cạnh tranh bị DB từ chối bằng STALE_REVISION nhưng bộ nhớ tiến trình thứ hai vẫn đọc bản cũ. Nếu có tác nhân khác ghi DB, dừng ghi và khởi động lại backend trước khi tiếp tục. Sao lưu đồng thời DB lịch (gồm schedule_head và schedule_plans) và DB tài khoản SQLite, giữ nguyên ID tài khoản. Triển khai frontend và backend cùng đợt. Không tự xoá lịch sử.

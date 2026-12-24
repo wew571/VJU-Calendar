@@ -39,22 +39,9 @@ from state import STATE
 
 import scheduler_core as sc
 
-from functools import wraps
-from state import isolated_state
-from domain.schedule_versions import RESULT_KEYS
+from api.plan_context import plan_operation
 
 bp = Blueprint("solve", __name__)
-
-
-def isolated_solve(view):
-    @wraps(view)
-    def run():
-        with isolated_state() as work:
-            response = view()
-        if getattr(response, "status_code", None) == 200:
-            STATE.update({key: work[key] for key in RESULT_KEYS})
-        return response
-    return run
 
 
 def _doc_pham_vi():
@@ -100,7 +87,7 @@ def api_schedule_readiness(data):
 
 
 @bp.post("/api/solve-guest")
-@isolated_solve
+@plan_operation("guest")
 @can_du_lieu
 def api_solve_guest(data):
     """Giai doan 1: xep cac lop THINH GIANG theo khung gio da bao."""
@@ -272,7 +259,7 @@ def _dong_bang_cho_gd1(data, pham_vi, trong, gio_truoc):
 
 
 @bp.post("/api/solve-resident")
-@isolated_solve
+@plan_operation("resident")
 @can_du_lieu
 def api_solve_resident(data):
     """Giai doan 2: ghep cac lop CO HUU vao cho con lai sau Giai doan 1."""
@@ -356,7 +343,7 @@ def api_solve_resident(data):
 
 
 @bp.post("/api/solve-automatic")
-@isolated_solve
+@plan_operation("automatic")
 @can_du_lieu
 def api_solve_automatic(data):
     body = request.get_json(silent=True)
@@ -411,6 +398,7 @@ def api_solve_automatic(data):
 
 
 @bp.post("/api/teacher-replacement/discard")
+@plan_operation("discard")
 def api_discard_replacement():
     discard_replacement()
     return jsonify({"guestResult": STATE["guestResult"], "residentResult": STATE["residentResult"],
@@ -418,6 +406,7 @@ def api_discard_replacement():
 
 
 @bp.get("/api/results")
+@plan_operation("read")
 def api_results():
     """Tra lai ket qua giai dang cache trong STATE - dung khi SPA tai lai trang.
 

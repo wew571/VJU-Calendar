@@ -6,6 +6,7 @@ import datetime
 
 from flask import Blueprint, g, jsonify, request
 
+from api.plan_context import plan_operation
 from api.common import can_du_lieu, loi, tra_du_lieu
 from domain.chot import khoa_vi_da_chot
 from domain.hoc_chung import thanh_vien
@@ -24,6 +25,7 @@ bp = Blueprint("schedule", __name__)
 
 
 @bp.post("/api/move-lesson")
+@plan_operation("edit")
 @can_du_lieu
 def api_move_lesson(data):
     """Giao vu keo 1 buoi hoc sang o gio khac ('sua tay'). KHONG bi chan boi
@@ -126,6 +128,7 @@ def api_move_lesson(data):
 
 
 @bp.post("/api/clear-override")
+@plan_operation("edit")
 @can_du_lieu
 def api_clear_override(data):
     """Bo ghim 1 buoi. Chi anh huong lan 'Giai lai' KE TIEP (CP-SAT duoc tu do
@@ -156,6 +159,7 @@ def api_clear_override(data):
 
 
 @bp.post("/api/manual/save-schedule")
+@plan_operation("apply")
 @can_du_lieu
 def api_save_schedule(data):
     """'Lưu thời khoá biểu': đóng băng kết quả đang xem trên lưới (ghim tay >

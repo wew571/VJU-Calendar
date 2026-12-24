@@ -118,7 +118,7 @@ def test_api_default_off_preview_discard_and_save_new_imported_time(setup_api):
     assert client.post("/api/solve-guest", json={}).status_code == 200
     off = client.post("/api/solve-resident", json={})
     assert off.status_code == 200 and "teacherRepair" not in off.get_json()
-    assert len(STATE["residentResult"]["lessons"]) == 2
+    assert len(off.json["lessons"]) == 2
     on = client.post("/api/solve-resident", json={"autoRepairImportedConflicts": True})
     assert on.status_code == 200, on.get_json()
     report = on.get_json()["teacherRepair"]
@@ -127,7 +127,7 @@ def test_api_default_off_preview_discard_and_save_new_imported_time(setup_api):
     assert original["sections"][1]["original_slot"] == 1
     assert STATE["overrides"][1]["slot"] == 1
     assert client.post("/api/teacher-replacement/discard", json={}).status_code == 200
-    assert STATE["residentResult"]["placedCount"] == 2
+    assert client.get("/api/results").json["residentResult"]["placedCount"] == 2
     assert client.post("/api/solve-resident", json={"autoRepairImportedConflicts": True, "autoReplaceTeachers": True}).status_code == 200
     saved = client.post("/api/manual/save-schedule", json={})
     assert saved.status_code == 200, saved.get_json()
@@ -157,4 +157,5 @@ def test_failed_save_keeps_original_import_lock_and_preview(setup_api, monkeypat
     assert STATE["data"] is data
     assert STATE["overrides"][1]["slot"] == 1
     assert data["sections"][1]["chot"]["tuFile"] is True
-    assert STATE["teacher_replacement_draft"]
+    assert STATE["teacher_replacement_draft"] is None
+    assert client.get("/api/results").json["residentResult"]["teacherRepair"]["pending"]

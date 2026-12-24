@@ -109,8 +109,8 @@ def test_sua_metadata_lop_da_luu_giu_gio_va_nguon_tu_dong(client):
 
 
 def test_backend_chan_ghep_co_huu_khi_pham_vi_da_doi(client):
-    STATE["guestResult"] = {"status": "FEASIBLE", "lessons": [], "placedCount": 0, "total": 0, "unplaced": []}
-    STATE["pham_vi"] = {"programs": ["FTH"], "cohorts": ["K68"]}
+    first = client.post("/api/solve-guest", json={"phamVi": {"programs": ["FTH"], "cohorts": ["K68"]}})
+    assert first.status_code == 200
 
     response = client.post(
         "/api/solve-resident",

@@ -1,6 +1,6 @@
 # Kế hoạch tiếp quản và ổn định VJU-Calendar
 
-**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 đang triển khai T08b
+**Ngày lập** 24/12/2026 · **Người thực hiện** 1 lập trình viên · **Trạng thái** M1 và M2 hoàn tất trên máy cục bộ · M3 đang triển khai T08c
 **Mốc khảo sát** `main` tại `d6fcf44` cùng thay đổi cục bộ chưa commit. Khi bắt đầu cần ghi lại phiên bản thực tế.
 
 > **Mục tiêu đầu tiên** là bảo đảm người dùng nhập đúng file, lưu đúng dữ liệu và có thể khôi phục khi xảy ra lỗi. Sau đó mới tách phương án của từng người và hoàn thiện quy trình bàn giao. Nếu chỉ có một tuần, hãy làm đến M1 và ghi rõ giới hạn dùng chung.
@@ -306,3 +306,5 @@ Thử trên SQLite riêng, không tạo giờ giả. So sánh theo ID buổi tro
 - T07 · Thêm hai bảng và schemaVersion 1. SQLite và MySQL 8.0.44 tạm đều qua 2/2 test nâng cấp lặp lại, mở lại phương án, đổi dataset, giữ khóa số và tranh ghi. Phiên nhập dùng chung phiên bản DB.
 
 - T08a · ContextVar cô lập đồ thị dữ liệu của cả ba đường giải, kể cả khi có ngoại lệ. Qua 6 test cô lập và tự động. Bộ backend sau T07 qua 202/202.
+
+- T08b · Chọn bản qua X-Plan-Id và X-Plan-Version. Đã thử hai trợ lý, GĐCT khác chương trình, nhóm dùng chung, sai phiên bản giai đoạn 2, ghi trong lúc giải và ghi từ tiến trình khác. CAS chặn ghi cũ nhưng cache chưa tự đồng bộ, giữ một worker. Test phạm vi cũ được chuyển sang chạy thật giai đoạn 1 và đã qua khi chạy lại.

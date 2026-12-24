@@ -38,7 +38,7 @@ from copy import deepcopy
 import logging
 import os
 import secrets
-from threading import RLock
+from api import plan_context
 
 from flask import Flask, g, jsonify, request
 
@@ -75,7 +75,7 @@ _bootstrap_pass = os.environ.get("VJU_BOOTSTRAP_ADMIN_PASSWORD")
 if _bootstrap_user and _bootstrap_pass and not list_users(app.config["DATABASE_PATH"]):
     create_user(_bootstrap_user, _bootstrap_pass, "assistant", path=app.config["DATABASE_PATH"])
 register_blueprints(app)
-_state_lock = RLock()
+_state_lock = plan_context.state_lock
 
 
 @app.before_request
@@ -123,24 +123,10 @@ def stale_version(error):
 
 
 @app.before_request
-def protect_replacement_preview():
-    if request.endpoint == "solve.api_schedule_readiness":
-        return None
-    draft = STATE.get("teacher_replacement_draft")
-    if not draft or not request.path.startswith("/api/") or request.path.startswith("/api/auth/"):
-        return None
-    if request.method in ("GET", "HEAD", "OPTIONS") and not request.path.startswith("/api/manual/export"):
-        return None
-    user = getattr(g, "current_user", {})
-    can_resolve = user.get("role") == "assistant" or user.get("id") == draft["owner"]
-    if can_resolve and request.endpoint in {
-        "solve.api_solve_guest", "solve.api_solve_resident", "solve.api_solve_automatic", "solve.api_discard_replacement",
-        "schedule.api_save_schedule", "schedule.api_hoan_tac",
-    }:
-        return None
-    if draft.get("kind") == "automatic":
-        return jsonify({"error": "Hãy lưu hoặc hủy phương án xếp lịch tự động trước khi sửa dữ liệu hoặc xuất lịch."}), 409
-    return jsonify({"error": "Có đề xuất tự xử lý xung đột đang chờ lưu. Hãy lưu hoặc hủy đề xuất trước khi sửa dữ liệu hoặc xuất lịch."}), 409
+def protect_solver_config():
+    if plan_context.running and request.blueprint == "config_api" and request.method != "GET":
+        return jsonify(error="Đang xếp lịch. Hãy đổi cấu hình sau khi giải xong."), 409
+
 
 @app.before_request
 def prepare_manual_write():
@@ -154,7 +140,7 @@ def prepare_manual_write():
 @app.after_request
 def invalidate_old_previews(response):
     if (200 <= response.status_code < 300 and request.method in {"POST", "PATCH", "DELETE", "PUT"}
-            and ("before_write" in g or request.blueprint in {"config_api", "schedule", "solve"})
+            and ("before_write" in g or request.blueprint == "config_api" or "applying" in g)
             and request.endpoint != "solve.api_schedule_readiness" and not request.path.endswith("/preview")):
         import_sessions.invalidate()
     return response

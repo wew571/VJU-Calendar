@@ -80,7 +80,11 @@ def api_manual_export_loc(data):
                      download_name=_ten_file(label), mimetype=XLSX_MIME)
 
 
+from api.plan_context import plan_operation
+
+
 @bp.post("/api/manual/export-luoi")
+@plan_operation("export")
 @can_du_lieu
 def api_manual_export_luoi(data):
     """Xuat LUOI THOI KHOA BIEU dang hien ra .xlsx.

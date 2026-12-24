@@ -1,0 +1,146 @@
+"""Select one durable plan per request. No active-plan pointer in the login cookie."""
+from functools import wraps
+from threading import RLock
+
+from flask import g, jsonify, make_response, request
+
+from api.common import loi
+from database import get_engine
+from domain import schedule_versions as versions, pham_vi as pv
+from domain.hoc_chung import thanh_vien
+from state import OFFICIAL, isolated_state
+
+state_lock = RLock()
+running = 0
+
+
+def summary(plan):
+    return {k: v for k, v in plan.items() if k != "payload"} | {
+        "stale": (plan["datasetId"], plan["baseRevision"]) != (
+            g.schedule_base["datasetId"], g.schedule_base["revision"])}
+
+
+def allowed(plan):
+    user = g.current_user
+    if user["role"] == "assistant":
+        return user["id"] in (plan["ownerId"], plan.get("sharedWith"))
+    return (user["role"] == "gdct" and user["id"] == plan["ownerId"]
+            and (plan["scope"] or {}).get("programs") == [user["program"]])
+
+
+def _run_solver(view):
+    global running
+    running += 1
+    state_lock.release()
+    try:
+        return view()
+    finally:
+        state_lock.acquire()
+        running -= 1
+
+
+def _store(engine, plan, work, mode):
+    user = g.current_user
+    body = request.get_json(silent=True) or {}
+    options = dict(plan["payload"]["options"]) if plan else {}
+    if mode in ("guest", "automatic"):
+        options = {"phase": mode, "testerMode": bool(body.get("testerMode"))}
+    if mode == "resident":
+        options.update({k: body[k] for k in ("autoReplaceTeachers", "strictResidentMerge",
+            "autoRepairImportedConflicts", "importedRepairTestMode") if k in body})
+    payload = versions.capture(work, options)
+    scope = work["pham_vi"]
+    if not plan:
+        return versions.create(engine, g.schedule_base, user["id"], user["username"], scope, payload)
+    with engine.begin() as conn:
+        versions.check(conn, g.schedule_base, revision=g.schedule_base["revision"])
+        versions.change(conn, plan, payload=versions.pack(payload), scope=scope)
+    return dict(plan, version=plan["version"] + 1, scope=scope)
+
+
+def _scope_error(work, scope, mode, body):
+    data = work["data"]
+    if not data:
+        return
+    inside = pv.sids_thuoc(data, scope)
+    if mode == "edit":
+        try:
+            sid = int(body["sectionId"])
+        except (KeyError, ValueError, TypeError):
+            return loi("Thiếu mã buổi.")
+        if sid in data["sections"] and scope and sid not in inside:
+            return loi("Buổi ngoài phạm vi phương án.", 403)
+        inside = set(thanh_vien(data, sid) or [sid])
+    if g.current_user["role"] == "gdct":
+        for sid in inside:
+            section = data["sections"].get(sid)
+            if section and (not pv.lop_thuoc(data, section, scope) or
+                            pv._phan_cua_lop(data, section)[0] - {g.current_user["program"].lower()}):
+                return loi("Lớp dùng chung ngoài quyền. Hãy liên hệ trợ lý khoa.", 403)
+
+
+def plan_operation(mode):
+    def decorate(view):
+        @wraps(view)
+        def run(**kwargs):
+            engine = get_engine()
+            key = kwargs.get("plan_id") or request.headers.get("X-Plan-Id")
+            plan = versions.get(engine, key) if key else None
+            user = g.current_user
+            if key and (not plan or not allowed(plan)):
+                return loi("Không có quyền mở phương án.", 403)
+            if mode == "read" and plan:
+                result = plan["payload"]["results"]
+                return jsonify(guestResult=result["guestResult"], residentResult=result["residentResult"],
+                               phamVi=plan["scope"], plan=summary(plan))
+            if mode in ("read", "export") and not plan:
+                return view()
+            if plan:
+                if user["id"] != plan["ownerId"] and mode not in ("apply", "export"):
+                    return loi("Chỉ chủ phương án được sửa.", 403)
+                if (summary(plan)["stale"] or plan["status"] != "draft" or
+                        request.headers.get("X-Plan-Version") != str(plan["version"])):
+                    raise versions.Stale()
+            if mode == "resident" and (not plan or plan["payload"]["options"].get("phase") != "guest"):
+                return loi("Cần chạy Giai đoạn 1 cho đúng phương án và phạm vi.")
+            if mode == "discard" and not plan:
+                return loi("Cần chọn phương án.", 409)
+            if mode == "apply" and not plan:
+                # The official grid can still be checkpointed without a draft.
+                return view()
+
+            with isolated_state() as work:
+                if plan:
+                    work.update(plan["payload"]["results"])
+                elif user["role"] == "gdct":
+                    work["pham_vi"] = {"programs": [user["program"]], "cohorts": []}
+                else:
+                    work["pham_vi"] = None
+                body = request.get_json(silent=True) or {}
+                if not isinstance(body, dict):
+                    return loi("Nội dung yêu cầu không hợp lệ.")
+                scope = work["pham_vi"]
+                if mode in ("guest", "automatic", "resident"):
+                    scope = g.get("program_scope", pv.chuan_hoa(body.get("phamVi")) if "phamVi" in body else scope)
+                    if plan and scope != plan["scope"]:
+                        return loi("Phạm vi xếp đã đổi. Hãy tạo phương án mới.")
+                error = _scope_error(work, scope, mode, body)
+                if error:
+                    return error
+                if mode == "apply":
+                    g.applying = plan
+                if mode == "export":
+                    return view()
+                if mode == "edit" and work["teacher_replacement_draft"]:
+                    return loi("Hãy lưu hoặc hủy đề xuất trước khi sửa.", 409)
+                solving = mode in ("guest", "resident", "automatic")
+                response = make_response(_run_solver(view) if solving else view())
+                if response.status_code != 200:
+                    return response
+                if mode == "apply":
+                    OFFICIAL.update(work)
+                    return response
+                plan = _store(engine, plan, work, mode)
+                return jsonify(**response.get_json(), plan=summary(plan))
+        return run
+    return decorate

@@ -69,18 +69,18 @@ def api_data(assistant_client):
 def test_api_preserves_guest_and_clean_resident_on_switching_on_and_rerun(api_data):
     client, data = api_data
     assert client.post("/api/solve-guest", json={}).status_code == 200
-    guest = copy.deepcopy(STATE["guestResult"])
+    guest = client.get("/api/results").json["guestResult"]
     off = client.post("/api/solve-resident", json={}).get_json()
     assert off["placedCount"] == 2 and "strictResidentMerge" not in off
     on = client.post("/api/solve-resident", json={"strictResidentMerge": True}).get_json()
     assert {l["id"]: l["slot"] for l in on["lessons"]} == {2: 2}
     assert on["strictResidentMerge"]["waitingCount"] == 1
     assert on["strictResidentMerge"]["studentConflicts"] == 0
-    assert STATE["guestResult"] == guest
+    assert client.get("/api/results").json["guestResult"] == guest
     data["submissions"][1].append(4)
     data["submissions"][2].append(4)
     again = client.post("/api/solve-resident", json={"strictResidentMerge": True}).get_json()
     assert {l["id"]: l["slot"] for l in again["lessons"]} == {1: 4, 2: 2}
     assert again["strictResidentMerge"]["keptResidentCount"] == 1
     assert again["strictResidentMerge"]["waitingCount"] == 0
-    assert STATE["guestResult"] == guest
+    assert client.get("/api/results").json["guestResult"] == guest

@@ -128,17 +128,17 @@ def test_api_off_on_preview_discard_save_and_db_roundtrip(setup_api):
     assert client.post("/api/solve-guest", json={}).status_code == 200
     off = client.post("/api/solve-resident", json={}).get_json()
     assert "teacherRepair" not in off
-    assert len(STATE["guestResult"]["lessons"]) == 1
+    assert len(client.get("/api/results").json["guestResult"]["lessons"]) == 1
     on_response = client.post("/api/solve-resident", json={"autoReplaceTeachers": True})
     assert on_response.status_code == 200, on_response.get_json()
     on = on_response.get_json()
     assert on["teacherRepair"]["pending"]
     assert on["teacherRepair"]["afterPlaced"] == 2
     assert data["sections"][1]["teacher_id"] == 0
-    assert client.post("/api/manual/clear-times", json={}).status_code == 409
+    assert client.post("/api/move-lesson", json={"sectionId": 1, "slot": 2}).status_code == 409
     assert client.post("/api/teacher-replacement/discard", json={}).status_code == 200
     assert STATE["teacher_replacement_draft"] is None
-    assert len(STATE["guestResult"]["lessons"]) == 1
+    assert len(client.get("/api/results").json["guestResult"]["lessons"]) == 1
     assert client.post("/api/solve-resident", json={"autoReplaceTeachers": True}).status_code == 200
     response = client.post("/api/manual/save-schedule", json={})
     assert response.status_code == 200, response.get_json()
@@ -161,7 +161,8 @@ def test_turning_off_restores_baseline_and_failed_save_keeps_preview(setup_api, 
     client, data = setup_api
     assert client.post("/api/solve-guest", json={}).status_code == 200
     assert client.post("/api/solve-resident", json={"autoReplaceTeachers": True}).status_code == 200
-    assert STATE["teacher_replacement_draft"]
+    assert STATE["teacher_replacement_draft"] is None
+    assert client.get("/api/results").json["residentResult"]["teacherRepair"]["pending"]
     response = client.post("/api/solve-resident", json={"autoReplaceTeachers": False})
     assert response.status_code == 200
     assert len(response.get_json()["guestResult"]["lessons"]) == 1
@@ -172,6 +173,7 @@ def test_turning_off_restores_baseline_and_failed_save_keeps_preview(setup_api, 
     assert response.status_code == 409
     assert STATE["data"] is data
     assert all(s["teacher_id"] == 0 for s in data["sections"].values())
-    assert STATE["teacher_replacement_draft"]
+    assert STATE["teacher_replacement_draft"] is None
+    assert client.get("/api/results").json["residentResult"]["teacherRepair"]["pending"]
     assert len(client.get("/api/results").get_json()["guestResult"]["lessons"]) == 2
     assert client.post("/api/teacher-replacement/discard", json={}).status_code == 200
