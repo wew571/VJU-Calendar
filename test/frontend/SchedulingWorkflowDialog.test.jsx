@@ -145,4 +145,20 @@ describe("SchedulingWorkflowDialog", () => {
     rerender(<SchedulingWorkflowDialog {...props} loading />);
     expect(toggle).toBeDisabled();
   });
+
+  it("cho phep bat rieng che do ghep co huu khong phat sinh xung dot", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const props = { open: true, data: {}, steps, canEdit: true, onStrictResidentMergeChange: onChange };
+    const { rerender } = render(<SchedulingWorkflowDialog {...props} />);
+    const toggle = screen.getByRole("checkbox", { name: /Chỉ ghép cơ hữu khi không phát sinh xung đột/ });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+    rerender(<SchedulingWorkflowDialog {...props} strictResidentMerge />);
+    expect(toggle).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Tự động thay giảng viên/ })).not.toBeChecked();
+    rerender(<SchedulingWorkflowDialog {...props} loading />);
+    expect(toggle).toBeDisabled();
+  });
 });

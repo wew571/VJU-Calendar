@@ -9,9 +9,10 @@ export const getData = () => apiGet("/api/data");
 // LUON gui khoa "phamVi" (ke ca khi null): backend phan biet "khong gui" (= giu
 // pham vi cua lan giai truoc) voi "gui null" (= lan nay xep toan khoa).
 export const solveGuest = (phamVi = null) => apiPost("/api/solve-guest", { phamVi });
-export const solveResident = (phamVi = null, autoReplaceTeachers = false, autoRepairImportedConflicts = false, importedRepairTestMode = false) =>
+export const solveResident = (phamVi = null, autoReplaceTeachers = false, autoRepairImportedConflicts = false, importedRepairTestMode = false, strictResidentMerge = false) =>
   apiPost("/api/solve-resident", { phamVi, ...(autoReplaceTeachers ? { autoReplaceTeachers } : {}),
-    ...(autoRepairImportedConflicts ? { autoRepairImportedConflicts, importedRepairTestMode } : {}) });
+    ...(autoRepairImportedConflicts ? { autoRepairImportedConflicts, importedRepairTestMode } : {}),
+    ...(strictResidentMerge ? { strictResidentMerge } : {}) });
 export const discardTeacherReplacement = () => apiPost("/api/teacher-replacement/discard", {});
 // Keo-tha sua tay (thay cho "Tu choi - luan chuyen" cu). moveLesson khong ghi
 // reason se bi 409 neu o do dang co van de - xem api.js (err.body.conflict).

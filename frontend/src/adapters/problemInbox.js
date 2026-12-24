@@ -655,7 +655,9 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
         u.pinnedSlot != null ? `T${slotToDayPeriod(u.pinnedSlot, slotsPerDay).day + 2}` : "—",
       title: codeOf(u.id),
       brief: u.courseName,
-      detail: `${u.courseName} — cơ hữu, ${viTri}${doAi}.`,
+      detail: u.reason === "STRICT_NO_SLOT"
+        ? `${u.courseName} — chờ xếp giờ không phát sinh xung đột${doAi}.`
+        : `${u.courseName} — cơ hữu, ${viTri}${doAi}.`,
       coordinators: [u.coordinator].filter(Boolean),
       blockers: (u.blockers ?? []).map((b) => ({
         lesson: { id: b.sectionId, courseName: b.courseName, teacherName: b.teacherName },

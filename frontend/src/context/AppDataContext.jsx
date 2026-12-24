@@ -149,8 +149,8 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, residentResult]);
 
-  const solveResident = useCallback((pv = null, autoReplaceTeachers = false, autoRepairImportedConflicts = false, importedRepairTestMode = false) => runAction(
-    () => scheduler.solveResident(pv, autoReplaceTeachers, autoRepairImportedConflicts, importedRepairTestMode),
+  const solveResident = useCallback((pv = null, autoReplaceTeachers = false, autoRepairImportedConflicts = false, importedRepairTestMode = false, strictResidentMerge = false) => runAction(
+    () => scheduler.solveResident(pv, autoReplaceTeachers, autoRepairImportedConflicts, importedRepairTestMode, strictResidentMerge),
     {
       onSuccess: (res) => {
         const { guestResult: repairedGuest, ...resident } = res;

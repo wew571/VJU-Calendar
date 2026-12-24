@@ -22,6 +22,8 @@ export default function SchedulingWorkflowDialog({
   autoRepairImportedConflicts = false,
   onAutoRepairImportedConflictsChange,
   importedRepairTestMode = false,
+  strictResidentMerge = false,
+  onStrictResidentMergeChange,
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -54,6 +56,13 @@ export default function SchedulingWorkflowDialog({
                 onChange={(event) => onAutoRepairImportedConflictsChange?.(event.target.checked)} className="mt-1" />
               <span><strong>Tự động sửa xung đột lịch nhập từ Excel</strong>
                 <span className="mt-1 block text-xs text-muted-foreground">Chỉ mở rộng giờ của các lớp bị trùng và được chốt tự động từ Excel. Ưu tiên giữ giảng viên, giữ lịch chốt thủ công. {importedRepairTestMode ? "Chế độ kiểm thử cho phép sử dụng giờ rảnh sinh tự động." : "Sử dụng giờ rảnh đã xác nhận."} Lưu thời khóa biểu để xác nhận kết quả.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+              <input type="checkbox" checked={strictResidentMerge} disabled={loading || !canEdit}
+                onChange={(event) => onStrictResidentMergeChange?.(event.target.checked)} className="mt-1" />
+              <span><strong>Chỉ ghép cơ hữu khi không phát sinh xung đột</strong>
+                <span className="mt-1 block text-xs text-muted-foreground">Giữ lịch thỉnh giảng, các lịch đã cố định và những lớp cơ hữu đang xếp ổn. Lớp chưa có giờ phù hợp sẽ chờ xếp.</span>
               </span>
             </label>
             {error && (

@@ -29,6 +29,7 @@ from domain.luoi import (attach_ca_hai, attach_override_metadata, dong_bo_ket_qu
                          gan_buoi_don_vi_khac)
 from domain.pinning import (ghim_tay_o_giai_doan_2, solve_guest_with_overrides,
                             tam_bo_ghim)
+from domain.resident_merge import protected_lessons, strict_merge_summary
 from domain.teacher_replacement_draft import discard_replacement, prepare_replacement
 from state import STATE
 
@@ -234,7 +235,8 @@ def api_solve_resident(data):
     enabled = body.get("autoReplaceTeachers", False) if isinstance(body, dict) else None
     repair_imported = body.get("autoRepairImportedConflicts", False) if isinstance(body, dict) else None
     imported_test_mode = body.get("importedRepairTestMode", False) if isinstance(body, dict) else None
-    if not all(isinstance(value, bool) for value in (enabled, repair_imported, imported_test_mode)):
+    strict = body.get("strictResidentMerge", False) if isinstance(body, dict) else None
+    if not all(isinstance(value, bool) for value in (enabled, repair_imported, imported_test_mode, strict)):
         return loi("Các tùy chọn tự động xử lý phải là true hoặc false.")
     if STATE["guestResult"] is None or STATE["guestResult"].get("initial"):
         return loi("Cần chạy Giai đoạn 1 (thỉnh giảng) trước.")
@@ -245,26 +247,42 @@ def api_solve_resident(data):
     had_draft = bool(STATE.get("teacher_replacement_draft"))
     discard_replacement()
     trong, gio_truoc = _bo_du_lieu_cua_pham_vi(data, pham_vi)
+    pairs = nsv.cac_cap_can_ne(data)
+    external_slots = nsv.gio_lop_khong_xep(data)
+    fixed, kept = None, set()
+    repair_scope = trong
 
     with tam_bo_ghim(data):
         ghim_tay = pv.ghim_tay_ngoai_pham_vi(
             data, trong, gio_truoc, ghim_tay_o_giai_doan_2(data))
+        if strict:
+            fixed, kept = protected_lessons(data, gio_truoc, trong, STATE["overrides"], STATE["bo_ghim"],
+                                            STATE["residentResult"], pairs, external_slots)
+            repair_scope = {sid for sid in trong - kept if data["sections"][sid]["teacher_type"] == "RESIDENT"}
         result = sc.solve_resident_phase(
             data, STATE["guestResult"]["lessons"],
             ghim_tay=ghim_tay,
             bo_ghim=STATE["bo_ghim"],
             uu_tien_giu=pv.khong_duoc_hy_sinh(data, trong, gio_truoc, "RESIDENT") if pham_vi else None,
-            cap_can_ne=nsv.cac_cap_can_ne(data),
-            gio_lop_pha_khac=nsv.gio_lop_khong_xep(data))
+            cap_can_ne=pairs, gio_lop_pha_khac=external_slots,
+            strict_fixed_lessons=fixed, strict_scope=trong if strict else None)
+    if strict:
+        repair_scope -= {l["id"] for l in result["lessons"]}
+        result["lessons"].extend(l for l in fixed if l["teacherType"] == "RESIDENT")
+        result["lessons"].sort(key=lambda l: l["id"])
+        result["total"] = sum(s["teacher_type"] == "RESIDENT" and sc.khoa_phai_xep(s) for s in data["sections"].values())
     pv.bo_gio_bia_them(result, trong, gio_truoc)
     gan_buoi_don_vi_khac(data, result, "RESIDENT")
     result["phamVi"] = pv.tom_tat(data, pham_vi, trong, result, "RESIDENT", gio_truoc)
     attach_override_metadata(data, result, "RESIDENT")
     STATE["residentResult"] = result
     STATE["pham_vi"] = pham_vi
+    if strict:
+        result["strictResidentMerge"] = strict_merge_summary(data, fixed, STATE["guestResult"], result, trong, pairs)
     if enabled or repair_imported:
         try:
-            prepare_replacement(data, trong, g.current_user["id"], gio_truoc, replace_teachers=enabled,
+            repair_slots = {l["id"]: l["slot"] for l in fixed} if strict else gio_truoc
+            prepare_replacement(data, repair_scope, g.current_user["id"], repair_slots, replace_teachers=enabled,
                                 repair_imported=repair_imported, imported_test_mode=imported_test_mode)
         except Exception:
             current_app.logger.exception("Không thể tối ưu thay thế giảng viên")
@@ -276,6 +294,9 @@ def api_solve_resident(data):
         for phase, key in (("GUEST", "guestResult"), ("RESIDENT", "residentResult")):
             current = STATE[key]
             current["phamVi"] = pv.tom_tat(data, pham_vi, trong, current, phase, gio_truoc)
+        if strict:
+            STATE["residentResult"]["strictResidentMerge"] = strict_merge_summary(
+                data, fixed, STATE["guestResult"], STATE["residentResult"], trong, pairs)
         return jsonify({**STATE["residentResult"], "guestResult": STATE["guestResult"]})
     if had_draft:
         return jsonify({**result, "guestResult": STATE["guestResult"]})

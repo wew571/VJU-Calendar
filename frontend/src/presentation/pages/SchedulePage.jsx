@@ -111,8 +111,10 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const [setupOpen, setSetupOpen] = useState(false);
   const [autoReplaceTeachers, setAutoReplaceTeachers] = useState(false);
   const [autoRepairImportedConflicts, setAutoRepairImportedConflicts] = useState(false);
+  const [strictResidentMerge, setStrictResidentMerge] = useState(false);
   const importedRepairTestMode = useTesterMode();
   const teacherRepair = residentResult?.teacherRepair;
+  const safeMerge = residentResult?.strictResidentMerge;
   const boLocXemTruocKhiXep = useRef(null);
   const programExists = (data?.classes ?? []).some((section) =>
     (section.programParts ?? []).includes(assignedProgram),
@@ -266,11 +268,12 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       solveGuest: () => { setPendingMove(null); return solveGuest(scheduleScope); },
       solveResident: () => {
         setPendingMove(null);
+        if (strictResidentMerge) return solveResident(scheduleScope, autoReplaceTeachers, autoRepairImportedConflicts, importedRepairTestMode, true);
         if (autoRepairImportedConflicts) return solveResident(scheduleScope, autoReplaceTeachers, true, importedRepairTestMode);
         return autoReplaceTeachers ? solveResident(scheduleScope, true) : solveResident(scheduleScope);
       },
     }),
-    [data, guestResult, residentResult, gd2HetHieuLuc, scheduleScope, solveGuest, solveResident, autoReplaceTeachers, autoRepairImportedConflicts, importedRepairTestMode],
+    [data, guestResult, residentResult, gd2HetHieuLuc, scheduleScope, solveGuest, solveResident, autoReplaceTeachers, autoRepairImportedConflicts, importedRepairTestMode, strictResidentMerge],
   );
   const completedSteps = steps.filter((step) => step.state === "done").length;
   const setupWarning = steps.some((step) => step.hint || ["blocked", "partial", "error"].includes(step.state));
@@ -624,7 +627,13 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         autoRepairImportedConflicts={autoRepairImportedConflicts}
         onAutoRepairImportedConflictsChange={setAutoRepairImportedConflicts}
         importedRepairTestMode={importedRepairTestMode}
+        strictResidentMerge={strictResidentMerge}
+        onStrictResidentMergeChange={setStrictResidentMerge}
       />
+
+      {safeMerge && <Notice tone={safeMerge.waitingCount ? "amber" : "slate"}>
+        <strong>Ghép thêm {safeMerge.addedCount} lớp cơ hữu · Giữ {safeMerge.keptResidentCount} lớp có giờ · {safeMerge.waitingCount} lớp chờ xếp</strong>
+      </Notice>}
 
       {teacherRepair && (
         <Notice tone={teacherRepair.pending ? "amber" : "slate"}>

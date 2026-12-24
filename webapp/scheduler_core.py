@@ -16,6 +16,7 @@ co the cung ton tai duoc khong.
 import bisect
 import itertools
 import time
+from collections import Counter, defaultdict
 from ortools.sat.python import cp_model
 
 from app_config import CONFIG
@@ -591,7 +592,7 @@ def _rang_buoc_nhom_sinh_vien(model, cap_can_ne, bien, co_dinh):
     return vi_pham
 
 
-def _rang_buoc_khu_vuc(model, data, ngay_bools, co_dinh, num_days):
+def _rang_buoc_khu_vuc(model, data, ngay_bools, co_dinh, num_days, keep_existing=False):
     """Rang buoc MEM "1 giang vien khong day 2 co so trong 1 ngay", VA dem so
     chuyen di cua tung giang vien.
 
@@ -653,7 +654,7 @@ def _rang_buoc_khu_vuc(model, data, ngay_bools, co_dinh, num_days):
             chuyen_di.setdefault(kv, []).append(b)
         # Vi pham "hai co so mot ngay" chi co nghia khi cap (GV, ngay) nay co the
         # cham toi tu hai khu vuc tro len; `chuyen_di` o tren thi van dem du.
-        if len(co) < 2:
+        if len(co) < 2 or (keep_existing and len(co_dinh.get((tid, ngay), ())) > 1):
             continue
         v = model.NewBoolVar(f"vipham_kv_{tid}_{ngay}")
         model.Add(sum(co) <= 1).OnlyEnforceIf(v.Not())
@@ -959,9 +960,38 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
     }
 
 
+def _strict_resident_resources(model, data, fixed_lessons):
+    """Reserve occupied capacity without making old conflicts infeasible."""
+    teacher_busy = set()
+    rooms = Counter()
+    campuses = defaultdict(set)
+    representative = dai_dien_hoc_chung(data)
+    counted = set()
+    spd = data["params"]["slotsPerDay"]
+    for lesson in fixed_lessons:
+        sid, slot, duration = lesson["id"], lesson["slot"], lesson["duration"]
+        campus = khu_vuc(data["sections"][sid])
+        for tid in lesson.get("teacherIds") or [lesson["teacherId"]]:
+            teacher_busy.update((tid, period) for period in range(slot, slot + duration))
+            if campus:
+                campuses[tid, slot // spd].add(campus)
+        key = representative.get(sid, sid), slot
+        if key not in counted:
+            counted.add(key)
+            for period in range(slot, slot + duration):
+                rooms[lesson["roomType"], period] += 1
+    periods = {"LT": [], "LAB": []}
+    for (room, period), count in sorted(rooms.items()):
+        pool = data["params"]["ltPool" if room == "LT" else "labPool"]
+        if pool:
+            interval = model.NewFixedSizeIntervalVar(period, 1, f"reserved_{room}_{period}")
+            periods[room].append((interval, min(count, pool)))
+    return teacher_busy, campuses, periods
+
+
 def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_s=None,
                          ghim_tay=None, bo_ghim=None, uu_tien_giu=None, cap_can_ne=None,
-                         gio_lop_pha_khac=None):
+                         gio_lop_pha_khac=None, strict_fixed_lessons=None, strict_scope=None):
     """forbidden: dict {section_id: [danh sach slot bi tu choi]}
     ghim_tay: dict {section_id: slot} - giao vu keo-tha/ghim tay o man TKB.
     bo_ghim: set section_id - giao vu BAM "Bo ghim" o man TKB, tuc noi ro "cho he
@@ -987,15 +1017,21 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
     if time_limit_s is None:
         time_limit_s = CONFIG["solver"]["timeLimitSeconds"]
     p = data["params"]
+    strict = strict_fixed_lessons is not None
+    fixed_ids = {g["id"] for g in strict_fixed_lessons} if strict else set()
     forbidden = forbidden or {}
     bo_ghim = bo_ghim or set()
     resident_sections = [s for s in data["sections"].values()
-                         if s["teacher_type"] == "RESIDENT" and khoa_phai_xep(s)]
+                         if s["teacher_type"] == "RESIDENT" and khoa_phai_xep(s)
+                         and s["id"] not in fixed_ids and (strict_scope is None or s["id"] in strict_scope)]
 
     model = cp_model.CpModel()
     starts, placed = {}, {}
     intervals_by_teacher = {}
     intervals_by_roomtype = {"LT": [], "LAB": []}
+    if strict:
+        teacher_busy, fixed_campuses, reserved_rooms = _strict_resident_resources(model, data, strict_fixed_lessons)
+    fixed_lessons = strict_fixed_lessons if strict else frozen_guest_lessons
 
     # Buoi da xep o Giai doan 1: dong bang (interval co dinh), dua vao CA HAI rang
     # buoc - phong (Cumulative) VA khong-trung-gio theo tung GIANG VIEN.
@@ -1012,7 +1048,8 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
     # AddNoOverlap cua nguoi do -> mo hinh INFEASIBLE ngay, Giai doan 2 mat trang
     # ket qua. Phong cung vay: mot buoi chi ton mot phong.
     dai_dien = dai_dien_hoc_chung(data)
-    for g in frozen_guest_lessons:
+    fixed_groups = {dai_dien[sid] for sid in fixed_ids if sid in dai_dien}
+    for g in (() if strict else frozen_guest_lessons):
         dd = dai_dien.get(g["id"])
         if dd is not None and dd != g["id"]:
             continue
@@ -1036,7 +1073,7 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
         for sid, slot in (gio_lop_pha_khac or {}).items() if slot is not None
     }
     co_dinh_sv.update({g["id"]: (g["slot"], g.get("duration", p["duration"]))
-                       for g in frozen_guest_lessons})
+                       for g in fixed_lessons})
     bien_sv = {}
 
     # Hop GV cua tung nhom hoc chung o pha nay - dai dien mang theo ca nhom (xem
@@ -1103,9 +1140,17 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
             domain_starts = _loc(list(da_khai))
         else:
             domain_starts = _loc(own_valid_starts)
-        if not domain_starts:
+        if not domain_starts and not strict:
             domain_starts = own_valid_starts  # an toan: neu cam het thi bo qua cam
-        start = model.NewIntVarFromDomain(cp_model.Domain.FromValues(domain_starts), f"start_{sid}")
+        if strict:
+            campus = khu_vuc(s)
+            tids = s.get("teacher_ids") or [s["teacher_id"]]
+            domain_starts = [slot for slot in domain_starts if all(
+                (tid, period) not in teacher_busy
+                for tid in tids for period in range(slot, slot + s["duration"]))
+                and (not campus or all(not fixed_campuses.get((tid, slot // p["slotsPerDay"]))
+                                       or campus in fixed_campuses[tid, slot // p["slotsPerDay"]] for tid in tids))]
+        start = model.NewIntVarFromDomain(cp_model.Domain.FromValues(domain_starts or [0]), f"start_{sid}")
         is_placed = model.NewBoolVar(f"placed_{sid}")
         interval = model.NewOptionalFixedSizeIntervalVar(start, s["duration"], is_placed, f"iv_{sid}")
 
@@ -1136,7 +1181,7 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
         starts[sid] = start
         placed[sid] = is_placed
         bien_sv[sid] = (start, is_placed, s["duration"], domain_starts)
-        if khai_nhung_het_cho:
+        if khai_nhung_het_cho or (strict and (not domain_starts or dai_dien.get(sid) in fixed_groups)):
             # Khong xep duoc THAT (khung da khai khong con cho) - de solver bao ra
             # thay vi am tham xep ra ngoai khung GV da khai.
             model.Add(is_placed == 0)
@@ -1165,7 +1210,8 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
         pool = p["ltPool"] if room_type == "LT" else p["labPool"]
         ivs = intervals_by_roomtype[room_type]
         if ivs:
-            model.AddCumulative(ivs, [1] * len(ivs), pool)
+            reserved = reserved_rooms[room_type] if strict else []
+            model.AddCumulative(ivs + [iv for iv, _ in reserved], [1] * len(ivs) + [n for _, n in reserved], pool)
 
     # Muc tieu chinh: toi da hoa so buoi xep duoc (trong so lon, uu tien tuyet
     # doi). Muc tieu phu: giam tai cao nhat cua 1 ngay bat ky trong tuan - day
@@ -1186,12 +1232,17 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
         ngay = g["slot"] // p["slotsPerDay"]
         for tid in (g.get("teacherIds") or [g["teacherId"]]):
             kv_co_dinh.setdefault((tid, ngay), set()).add(kv)
+    if strict:
+        kv_co_dinh = fixed_campuses
     vi_pham_kv, chuyen_di = _rang_buoc_khu_vuc(
         model, data, {sid: {d: [b] for d, b in enumerate(bs)}
                       for sid, bs in on_day_by_section.items()},
-        kv_co_dinh, p["numDays"])
+        kv_co_dinh, p["numDays"], keep_existing=strict)
 
     vi_pham_sv = _rang_buoc_nhom_sinh_vien(model, cap_can_ne or {}, bien_sv, co_dinh_sv)
+    if strict:
+        for violation in vi_pham_sv + vi_pham_kv:
+            model.Add(violation == 0)
 
     trong_so = _trong_so_giu_cho(placed, uu_tien_giu)
     model.Maximize(_muc_tieu(
@@ -1212,7 +1263,7 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
     chua_xep = []
     for s in resident_sections:
         sid = s["id"]
-        if solver.Value(placed[sid]) == 1:
+        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) and solver.Value(placed[sid]) == 1:
             slot = solver.Value(starts[sid])
             day, period = divmod(slot, p["slotsPerDay"])
             lessons.append({
@@ -1235,7 +1286,7 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
     # INFEASIBLE mat trang). Gio da xep duoc bao nhieu thi xep, phan con lai phai
     # noi ro LOP NAO va AI/CAI GI dang chiem cho - de giao vu sap lai.
     slot_da_xep = {l["id"]: l for l in lessons}
-    frozen_by_id = {g["id"]: g for g in frozen_guest_lessons}
+    frozen_by_id = {g["id"]: g for g in fixed_lessons}
     unplaced = []
     for s in chua_xep:
         sid = s["id"]
@@ -1257,6 +1308,14 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
                     "slotLabel": slot_label(l["slot"], p["slotsPerDay"]),
                     "phase": "GD1" if l["id"] in frozen_by_id else "GD2",
                 })
+        if strict:
+            used = {b["sectionId"] for b in blockers}
+            for a, b in cap_can_ne or {}:
+                other = b if a == sid else a if b == sid else None
+                lesson = slot_da_xep.get(other) or frozen_by_id.get(other)
+                if lesson and other not in used and any(_giao_nhau(o, s["duration"], lesson["slot"], lesson["duration"]) for o in o_cho_phep):
+                    blockers.append({"sectionId": other, "courseName": lesson.get("courseName"),
+                                     "slotLabel": slot_label(lesson["slot"], p["slotsPerDay"]), "reason": "STUDENT_CONFLICT"})
         unplaced.append({
             "id": sid, "teacherId": s["teacher_id"],
             "teacherName": teacher_display(data, s["teacher_id"]),
@@ -1273,7 +1332,7 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
             # PINNED_CONFLICT: co gio da chot nhung o do bi chiem (hay gap nhat la
             # file co hai dong nhap trung doi cung mot o cua cung mot nguoi).
             # NO_SLOT: khong co gio chot, khong con cho nao vua.
-            "reason": "PINNED_CONFLICT" if ghim is not None else "NO_SLOT",
+            "reason": "STRICT_NO_SLOT" if strict else "PINNED_CONFLICT" if ghim is not None else "NO_SLOT",
             "blockers": blockers,
         })
 
