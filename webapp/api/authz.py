@@ -47,6 +47,7 @@ _ENDPOINT_CAPABILITIES = {
     "manual_section.api_manual_update_section": "manage_data",
     "manual_section.api_manual_delete_section": "manage_data",
     "manual_section.api_assign_unassigned": "manage_data",
+    "manual_section.api_auto_schedule_times": "manage_data",
     "chot.api_manual_chot_section": "manage_data",
     "chot.api_manual_bo_chot_section": "manage_data",
     "hoc_chung.api_hoc_chung_tao": "manage_data",

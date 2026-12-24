@@ -6,18 +6,132 @@ import datetime
 
 from flask import Blueprint, g, request
 
+import scheduler_core as sc
 from api.common import can_du_lieu, loi, tra_du_lieu
+from domain.bo_qua import la_don_vi_dieu_phoi
 from domain.chot import khoa_vi_da_chot
-from domain.hoc_chung import don_nhom_hong, kiem_tra_sua_lop
+from domain.hoc_chung import don_nhom_hong, kiem_tra_sua_lop, thanh_vien
 from domain.luoi import dong_bo_ket_qua, slot_dang_hien
 from domain.pinning import ghim_theo_gio_form, lan_gio_sang_nhom
 from domain.sections import don_ma_lop_sau_xoa, id_moi, kiem_tra_gioi_han_nhap_tay, validate_section_body
-from domain.time_rules import apply_section_time
 from domain.teacher_assignment import assign_unassigned
+from domain.time_auto_schedule import auto_schedule_times, is_section_slot_valid
+from domain.time_rules import apply_section_time
 from snapshot import PersistenceError, save_snapshot
 from state import STATE
 
 bp = Blueprint("manual_section", __name__)
+
+_STATE_TX_KEYS = ("data", "guestResult", "residentResult", "overrides", "bo_ghim", "teacher_replacement_draft")
+
+
+def _snapshot_state():
+    return {key: STATE[key] for key in _STATE_TX_KEYS}
+
+
+def _validate_schedule_options(body):
+    schedule_now = body.get("scheduleNow", False)
+    revalidate = body.get("revalidateAutoSchedule", False)
+    schedule_mode = body.get("scheduleMode", "confirmed")
+    if not isinstance(schedule_now, bool) or not isinstance(revalidate, bool):
+        return None, None, None, "Tùy chọn tự động xếp giờ phải là true hoặc false."
+    if schedule_mode not in ("confirmed", "test"):
+        return None, None, None, "Chế độ xếp giờ không hợp lệ."
+    return schedule_now, revalidate, schedule_mode, None
+
+
+def _apply_teacher_assignments(working, assignments, mode, username):
+    slots_per_day = working["params"]["slotsPerDay"]
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    changed = []
+    for assignment in assignments:
+        sid, tid = assignment["sectionId"], assignment["teacherId"]
+        section = working["sections"][sid]
+        teacher = working["teachers"][tid]
+        section["teacher_id"], section["teacher_ids"] = tid, [tid]
+        section["teacher_type"] = teacher["type"]
+        section["replacement_teacher_ids"] = [
+            candidate for candidate in section.get("replacement_teacher_ids", [])
+            if candidate != tid and candidate in working["teachers"]
+            and working["teachers"][candidate].get("type") == teacher["type"]
+        ]
+        time_info = None
+        if assignment["fixed"]:
+            day, period = divmod(assignment["slot"], slots_per_day)
+            time_info = {"day": day, "period_start": period + 1, "period_end": period + section["duration"]}
+        apply_section_time(working, sid, teacher, section["duration"], time_info)
+        section["availability_assumed"] = False
+        working.setdefault("teacher_assignment_history", []).append({
+            **assignment, "mode": mode, "savedAt": now, "savedBy": username,
+        })
+        changed.append(sid)
+    return changed
+
+
+def _apply_scheduled_times(working, scheduled, overrides, bo_ghim):
+    changed = []
+    for item in scheduled:
+        sid = item["sectionId"]
+        section = working["sections"][sid]
+        teacher = working["teachers"][section["teacher_id"]]
+        time_info = {
+            "day": item["day"],
+            "period_start": item["periodStart"],
+            "period_end": item["periodEnd"],
+        }
+        apply_section_time(working, sid, teacher, section["duration"], time_info)
+        section["time_source"] = "auto"
+        overrides.pop(sid, None)
+        bo_ghim.discard(sid)
+        changed.append(sid)
+    return changed
+
+
+def _visible_slots_map(working, overrides, exclude=()):
+    excluded = set(exclude)
+    slot_solver = {}
+    for res in (STATE.get("guestResult"), STATE.get("residentResult")):
+        for lesson in (res or {}).get("lessons") or []:
+            if lesson["id"] not in excluded:
+                slot_solver[lesson["id"]] = lesson["slot"]
+    visible = {}
+    for sid, section in working["sections"].items():
+        if sid in excluded:
+            visible[sid] = None
+            continue
+        ov = overrides.get(sid)
+        if ov and ov.get("slot") is not None:
+            visible[sid] = ov["slot"]
+        elif not section.get("time_assumed") and section.get("original_slot") is not None:
+            visible[sid] = section["original_slot"]
+        else:
+            visible[sid] = slot_solver.get(sid)
+    return visible
+
+
+def _commit_working_state(previous, working, working_overrides, working_bo_ghim, changed_sids, *, reset_solver_meta=False):
+    STATE["data"] = working
+    STATE["guestResult"] = copy.deepcopy(previous["guestResult"])
+    STATE["residentResult"] = copy.deepcopy(previous["residentResult"])
+    STATE["overrides"] = working_overrides
+    STATE["bo_ghim"] = working_bo_ghim
+    if reset_solver_meta:
+        STATE["teacher_replacement_draft"] = None
+    try:
+        dong_bo_ket_qua(working, changed_sids)
+        if reset_solver_meta:
+            for key in ("guestResult", "residentResult"):
+                if STATE[key]:
+                    STATE[key]["initial"] = True
+                    STATE[key].pop("teacherRepair", None)
+                    STATE[key].pop("automaticSchedule", None)
+        if not save_snapshot(raise_on_error=True):
+            raise RuntimeError("Database không xác nhận lưu dữ liệu.")
+    except PersistenceError:
+        raise
+    except Exception:
+        STATE.update(previous)
+        raise
 
 
 @bp.post("/api/manual/sections/assign-unassigned")
@@ -43,44 +157,97 @@ def api_assign_unassigned(data):
         return tra_du_lieu(data, autoAssignment=report)
 
     working = copy.deepcopy(data)
-    slots_per_day = working["params"]["slotsPerDay"]
-    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    for assignment in report["assignments"]:
-        sid, tid = assignment["sectionId"], assignment["teacherId"]
-        section = working["sections"][sid]
-        teacher = working["teachers"][tid]
-        section["teacher_id"], section["teacher_ids"] = tid, [tid]
-        section["teacher_type"] = teacher["type"]
-        section["replacement_teacher_ids"] = [candidate for candidate in section.get("replacement_teacher_ids", [])
-                                                if candidate != tid and candidate in working["teachers"]
-                                                and working["teachers"][candidate].get("type") == teacher["type"]]
-        time_info = None
-        if assignment["fixed"]:
-            day, period = divmod(assignment["slot"], slots_per_day)
-            time_info = {"day": day, "period_start": period + 1, "period_end": period + section["duration"]}
-        apply_section_time(working, sid, teacher, section["duration"], time_info)
-        section["availability_assumed"] = False
-        working.setdefault("teacher_assignment_history", []).append({**assignment, "mode": mode,
-            "savedAt": now, "savedBy": g.current_user["username"]})
-
-    previous = {key: STATE[key] for key in ("data", "guestResult", "residentResult")}
-    STATE["data"] = working
-    STATE["guestResult"] = copy.deepcopy(previous["guestResult"])
-    STATE["residentResult"] = copy.deepcopy(previous["residentResult"])
+    changed = _apply_teacher_assignments(working, report["assignments"], mode, g.current_user["username"])
+    previous = _snapshot_state()
     try:
-        dong_bo_ket_qua(working, [a["sectionId"] for a in report["assignments"]])
-        for key in ("guestResult", "residentResult"):
-            if STATE[key]:
-                STATE[key]["initial"] = True
-                STATE[key].pop("teacherRepair", None)
-        if not save_snapshot(raise_on_error=True):
-            raise RuntimeError("Database không xác nhận lưu dữ liệu.")
+        _commit_working_state(
+            previous, working,
+            copy.deepcopy(previous["overrides"]), set(previous["bo_ghim"]),
+            changed, reset_solver_meta=True,
+        )
     except PersistenceError:
         raise
     except Exception as exc:
-        STATE.update(previous)
         return loi(f"Không thể lưu phân công tự động: {exc}", 409)
     return tra_du_lieu(working, autoAssignment=report)
+
+
+@bp.post("/api/manual/sections/auto-schedule-times")
+@can_du_lieu
+def api_auto_schedule_times(data):
+    """Gap-fill times for unscheduled sections in one transaction.
+    When assignTeachers=True, runs lecturer assignment first and then time
+    auto-scheduling atomically in the same transaction.
+    """
+    body = request.get_json(silent=True)
+    if body is None:
+        body = {}
+    if not isinstance(body, dict):
+        return loi("Nội dung yêu cầu không hợp lệ.")
+    mode = body.get("mode", "confirmed")
+    if mode not in ("confirmed", "test"):
+        return loi("Chế độ xếp giờ không hợp lệ.")
+    assign_teachers = body.get("assignTeachers", False)
+    if not isinstance(assign_teachers, bool):
+        return loi("Tùy chọn phân công giảng viên không hợp lệ.")
+    raw_ids = body.get("sectionIds")
+    section_ids = None
+    if raw_ids is not None:
+        if not isinstance(raw_ids, list) or any(isinstance(x, bool) or not isinstance(x, int) for x in raw_ids):
+            return loi("sectionIds phải là danh sách số nguyên.")
+        section_ids = list(raw_ids)
+
+    previous = _snapshot_state()
+    working = copy.deepcopy(data)
+    working_overrides = copy.deepcopy(previous["overrides"])
+    working_bo_ghim = set(previous["bo_ghim"])
+    changed_sids = []
+    extra = {}
+
+    if assign_teachers:
+        visible_for_assign = _visible_slots_map(working, working_overrides)
+        fixed = {}
+        for sid, section in working["sections"].items():
+            ov = working_overrides.get(sid) or {}
+            if ov.get("slot") is not None:
+                fixed[sid] = ov["slot"]
+            elif not section.get("time_assumed") and section.get("original_slot") is not None:
+                fixed[sid] = section["original_slot"]
+        assign_report = assign_unassigned(working, visible_for_assign, fixed, mode=mode)
+        extra["autoAssignment"] = assign_report
+        if assign_report["assignments"]:
+            changed_sids.extend(
+                _apply_teacher_assignments(working, assign_report["assignments"], mode, g.current_user["username"])
+            )
+
+    visible_for_time = _visible_slots_map(working, working_overrides)
+    schedule_report = auto_schedule_times(
+        working,
+        visible_for_time,
+        overrides=working_overrides,
+        section_ids=section_ids,
+        mode=mode,
+    )
+    extra["autoSchedule"] = schedule_report
+
+    if schedule_report["scheduled"]:
+        changed_sids.extend(
+            _apply_scheduled_times(working, schedule_report["scheduled"], working_overrides, working_bo_ghim)
+        )
+
+    if not changed_sids:
+        return tra_du_lieu(data, **extra)
+
+    try:
+        _commit_working_state(
+            previous, working, working_overrides, working_bo_ghim,
+            changed_sids, reset_solver_meta=True,
+        )
+    except PersistenceError:
+        raise
+    except Exception as exc:
+        return loi(f"Không thể lưu xếp giờ tự động: {exc}", 409)
+    return tra_du_lieu(working, **extra)
 
 
 @bp.post("/api/manual/section")
@@ -98,9 +265,46 @@ def api_manual_add_section(data):
     err = kiem_tra_gioi_han_nhap_tay(body)
     if err:
         return loi(err)
+    schedule_now, _revalidate, schedule_mode, opt_err = _validate_schedule_options(body)
+    if opt_err:
+        return loi(opt_err)
     fields, teacher, duration, time_info, err = validate_section_body(data, body)
     if err:
         return loi(err)
+
+    if schedule_now and time_info is None:
+        previous = _snapshot_state()
+        working = copy.deepcopy(data)
+        working_overrides = copy.deepcopy(previous["overrides"])
+        working_bo_ghim = set(previous["bo_ghim"])
+        sid = id_moi(working["sections"])
+        working["sections"][sid] = {"id": sid, **fields}
+        apply_section_time(working, sid, teacher, duration, None)
+        working["sections"][sid]["time_source"] = "auto"
+        working_overrides.pop(sid, None)
+
+        sec = working["sections"][sid]
+        extra = {}
+        changed = [sid]
+        if sc.khoa_phai_xep(sec) and not la_don_vi_dieu_phoi(working, sec):
+            visible = _visible_slots_map(working, working_overrides, exclude={sid})
+            report = auto_schedule_times(
+                working, visible, overrides=working_overrides,
+                section_ids=[sid], mode=schedule_mode,
+            )
+            extra["autoSchedule"] = report
+            if report["scheduled"]:
+                changed.extend(_apply_scheduled_times(working, report["scheduled"], working_overrides, working_bo_ghim))
+        try:
+            _commit_working_state(
+                previous, working, working_overrides, working_bo_ghim,
+                changed, reset_solver_meta=bool(extra.get("autoSchedule", {}).get("scheduled")),
+            )
+        except PersistenceError:
+            raise
+        except Exception as exc:
+            return loi(f"Không thể lưu lớp học phần: {exc}", 409)
+        return tra_du_lieu(working, **extra)
 
     sid = id_moi(data["sections"])
     data["sections"][sid] = {"id": sid, **fields}
@@ -130,6 +334,9 @@ def api_manual_update_section(data, section_id):
     err = kiem_tra_gioi_han_nhap_tay(body)
     if err:
         return loi(err)
+    schedule_now, revalidate, schedule_mode, opt_err = _validate_schedule_options(body)
+    if opt_err:
+        return loi(opt_err)
     current = data["sections"][section_id]
     try:
         raw_teacher_ids = body.get("teacherIds")
@@ -168,6 +375,140 @@ def api_manual_update_section(data, section_id):
     khoa = khoa_vi_da_chot(data, section_id, time_info)
     if khoa:
         return loi(khoa, 409, locked=True)
+
+    if (
+        schedule_now
+        and time_info is None
+        and sc.khoa_phai_xep(current)
+        and not la_don_vi_dieu_phoi(data, {**current, **fields})
+        and not current.get("chot")
+    ):
+        previous = _snapshot_state()
+        working = copy.deepcopy(data)
+        working_overrides = copy.deepcopy(previous["overrides"])
+        working_bo_ghim = set(previous["bo_ghim"])
+        working["sections"][section_id].update(fields)
+        apply_section_time(working, section_id, teacher, duration, None)
+        working["sections"][section_id]["time_source"] = "auto"
+        working_overrides.pop(section_id, None)
+
+        cleared_peers = []
+        # Only clear hoc_chung peers when explicitly switching a previously scheduled
+        # section to auto. If current was already unscheduled, keep any fixed/chot peer
+        # intact so auto_schedule_times aligns section_id to that fixed peer.
+        if not current.get("time_assumed"):
+            for peer_id in thanh_vien(working, section_id):
+                if peer_id == section_id:
+                    continue
+                peer = working["sections"].get(peer_id)
+                if peer is None:
+                    continue
+                peer_teacher = working["teachers"].get((peer.get("teacher_ids") or [peer["teacher_id"]])[0])
+                if peer_teacher is None:
+                    continue
+                apply_section_time(working, peer_id, peer_teacher, peer["duration"], None)
+                peer["time_source"] = "auto"
+                peer["schedule_status"] = None
+                working_overrides.pop(peer_id, None)
+                cleared_peers.append(peer_id)
+
+        excluded = {section_id, *cleared_peers}
+        visible = _visible_slots_map(working, working_overrides, exclude=excluded)
+        report = auto_schedule_times(
+            working, visible, overrides=working_overrides,
+            section_ids=[section_id], mode=schedule_mode,
+        )
+        changed = [section_id, *cleared_peers]
+        if report["scheduled"]:
+            changed.extend(_apply_scheduled_times(working, report["scheduled"], working_overrides, working_bo_ghim))
+        try:
+            _commit_working_state(
+                previous, working, working_overrides, working_bo_ghim,
+                changed, reset_solver_meta=bool(report["scheduled"]),
+            )
+        except PersistenceError:
+            raise
+        except Exception as exc:
+            return loi(f"Không thể lưu lớp học phần: {exc}", 409)
+        return tra_du_lieu(working, autoSchedule=report)
+
+    if (
+        revalidate
+        and time_info is not None
+        and current.get("time_source") == "auto"
+        and not current.get("time_assumed")
+        and not current.get("chot")
+        and not khoa_vi_da_chot(data, section_id)
+        and sc.khoa_phai_xep(current)
+        and not la_don_vi_dieu_phoi(data, {**current, **fields})
+    ):
+        previous = _snapshot_state()
+        working = copy.deepcopy(data)
+        working_overrides = copy.deepcopy(previous["overrides"])
+        working_bo_ghim = set(previous["bo_ghim"])
+        original_tids = list(current.get("teacher_ids") or [current.get("teacher_id")])
+        working["sections"][section_id].update(fields)
+        target_slot = time_info["day"] * working["params"]["slotsPerDay"] + (time_info["period_start"] - 1)
+        visible = _visible_slots_map(working, working_overrides)
+
+        if is_section_slot_valid(
+            working, section_id, target_slot, visible,
+            overrides=working_overrides, mode=schedule_mode,
+            original_teacher_ids=original_tids,
+        ):
+            apply_section_time(working, section_id, teacher, duration, time_info)
+            working["sections"][section_id]["time_source"] = "auto"
+            working_overrides.pop(section_id, None)
+            try:
+                _commit_working_state(
+                    previous, working, working_overrides, working_bo_ghim,
+                    [section_id], reset_solver_meta=False,
+                )
+            except PersistenceError:
+                raise
+            except Exception as exc:
+                return loi(f"Không thể lưu lớp học phần: {exc}", 409)
+            return tra_du_lieu(working)
+
+        # Existing auto slot is no longer valid/conflict-free -> clear & auto-reschedule
+        apply_section_time(working, section_id, teacher, duration, None)
+        working["sections"][section_id]["time_source"] = "auto"
+        working_overrides.pop(section_id, None)
+        cleared_peers = []
+        for peer_id in thanh_vien(working, section_id):
+            if peer_id == section_id:
+                continue
+            peer = working["sections"].get(peer_id)
+            if peer is None or peer.get("chot"):
+                continue
+            peer_teacher = working["teachers"].get((peer.get("teacher_ids") or [peer["teacher_id"]])[0])
+            if peer_teacher is None:
+                continue
+            apply_section_time(working, peer_id, peer_teacher, peer["duration"], None)
+            peer["time_source"] = "auto"
+            peer["schedule_status"] = None
+            working_overrides.pop(peer_id, None)
+            cleared_peers.append(peer_id)
+
+        excluded = {section_id, *cleared_peers}
+        visible_after_clear = _visible_slots_map(working, working_overrides, exclude=excluded)
+        report = auto_schedule_times(
+            working, visible_after_clear, overrides=working_overrides,
+            section_ids=[section_id], mode=schedule_mode,
+        )
+        changed = [section_id, *cleared_peers]
+        if report["scheduled"]:
+            changed.extend(_apply_scheduled_times(working, report["scheduled"], working_overrides, working_bo_ghim))
+        try:
+            _commit_working_state(
+                previous, working, working_overrides, working_bo_ghim,
+                changed, reset_solver_meta=True,
+            )
+        except PersistenceError:
+            raise
+        except Exception as exc:
+            return loi(f"Không thể lưu lớp học phần: {exc}", 409)
+        return tra_du_lieu(working, autoSchedule=report)
 
     auto_time_unchanged = bool(
         body.get("autoSchedule")
