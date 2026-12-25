@@ -249,6 +249,324 @@ def is_section_slot_valid(
     return True
 
 
+def _is_movable_auto(data, sid, overrides, visible_slots):
+    """True only for unlocked, non-overridden sections previously placed by auto scheduling."""
+    section = data["sections"].get(sid)
+    if section is None:
+        return False
+    if not sc.khoa_phai_xep(section) or la_don_vi_dieu_phoi(data, section):
+        return False
+    if section.get("chot"):
+        return False
+    ov = (overrides or {}).get(sid)
+    if ov and ov.get("slot") is not None:
+        return False
+    if section.get("time_assumed") or section.get("original_slot") is None:
+        return False
+    if section.get("time_source") != "auto":
+        return False
+    return _valid_time(data, section, (visible_slots or {}).get(sid))
+
+
+def _format_time_label(slot, duration, spd):
+    day, period0 = divmod(slot, spd)
+    return day, period0 + 1, period0 + duration, f"{DAY_LABELS_VN[day]}, tiết {period0 + 1}-{period0 + duration}"
+
+
+def _solve_with_rearrange(
+    data,
+    visible_slots,
+    overrides,
+    targets,
+    schedulable_targets,
+    base_reasons,
+    phase1_scheduled_count,
+    mode,
+    time_limit,
+):
+    """Phase 2 fallback: rotate unlocked time_source=='auto' sections so blocked targets can fit.
+
+    Guarantees:
+      - Every originally placed movable auto section stays placed (never dropped).
+      - No locked (chot/tuFile), manual, or overridden section is ever moved.
+      - Strictly fewer moves via lexicographic objective (placed > stay > excel > earlier).
+    """
+    sections = data["sections"]
+    params = data["params"]
+    spd = params["slotsPerDay"]
+    max_slots = params["numDays"] * spd
+    capacity = {"LT": params["ltPool"], "LAB": params["labPool"]}
+
+    all_groups = [tuple(g) for g in sc.cac_nhom_hoc_chung(data)]
+    grouped = {sid for g in all_groups for sid in g}
+
+    # Only include a movable section if its whole hoc_chung group is movable & on one slot.
+    movable = set()
+    for group in all_groups:
+        if any(sid in schedulable_targets for sid in group):
+            continue
+        if all(_is_movable_auto(data, sid, overrides, visible_slots) for sid in group):
+            slots = {visible_slots[sid] for sid in group}
+            if len(slots) == 1:
+                movable.update(group)
+    for sid in sections:
+        if sid not in grouped and sid not in schedulable_targets:
+            if _is_movable_auto(data, sid, overrides, visible_slots):
+                movable.add(sid)
+
+    if not movable:
+        return None
+
+    active_sids = schedulable_targets | movable
+    all_groups.extend((sid,) for sid in sorted(active_sids - grouped))
+
+    representative = sc.dai_dien_hoc_chung(data)
+    teacher_fixed, campus_fixed, room_fixed, lesson_fixed, session_teachers, fixed_times = (
+        _build_fixed_resources(data, visible_slots, active_sids)
+    )
+
+    model = cp_model.CpModel()
+    teacher_use = defaultdict(list)
+    room_use = defaultdict(list)
+    campus_use = defaultdict(list)
+    variables = {}
+    decisions = []
+    objective = []
+
+    n_all = len(active_sids) + 1
+    w_excel = n_all * max_slots
+    w_stay = n_all * w_excel
+    w_count = n_all * w_stay
+
+    for group in all_groups:
+        members = tuple(sid for sid in group if sid in active_sids)
+        if not members:
+            continue
+        is_movable_group = all(sid in movable for sid in members)
+        sid0 = members[0]
+        section0 = sections[sid0]
+        duration = section0["duration"]
+        room = section0["room_type"]
+
+        # Never split a target group whose peer is locked without a valid time.
+        if not is_movable_group and any(
+            base_reasons.get(x) == "LOCKED_WITHOUT_TIME"
+            or (sections[x].get("chot") and not _valid_time(data, sections[x], (visible_slots or {}).get(x)))
+            for x in group
+        ):
+            continue
+
+        campuses = {sc.khu_vuc(sections[x]) for x in group} - {None, ""}
+        if len(campuses) > 1:
+            if is_movable_group:
+                return None
+            continue
+        campus = next(iter(campuses), None)
+
+        fixed_member_slots = {
+            visible_slots[x]
+            for x in group
+            if x not in active_sids and _valid_time(data, sections[x], (visible_slots or {}).get(x))
+        }
+        if len(fixed_member_slots) > 1:
+            continue
+
+        anchor_slot = next(iter(fixed_member_slots), None)
+        rep = representative.get(sid0, sid0)
+        anchor_teachers = (
+            {tid for (k, tid) in session_teachers if k == (rep, anchor_slot)}
+            if anchor_slot is not None
+            else set()
+        )
+        current_slot = visible_slots[sid0] if is_movable_group else None
+
+        member_starts = {}
+        failed = False
+        for x in members:
+            starts, fail = _candidate_slots_for_section(
+                data,
+                sections[x],
+                mode,
+                anchor_slot=anchor_slot,
+                exempt_teachers=anchor_teachers,
+                enforce_blocks_on_anchor=False,
+            )
+            if is_movable_group:
+                # Preserve VJU invariant: an existing auto section may always stay at its current slot
+                # even when manual_teacher_windows excludes its own teaching periods.
+                starts = set(starts) | {current_slot}
+            elif fail is not None:
+                failed = True
+                break
+            member_starts[x] = starts
+
+        if failed:
+            continue
+
+        common_slots = sorted(set.intersection(*member_starts.values()))
+        if not common_slots:
+            if is_movable_group:
+                return None
+            continue
+
+        tids = set().union(*(teacher_ids(sections[x]) for x in members))
+        flags = []
+        feasible_starts = []
+        for slot in common_slots:
+            key = (rep, slot)
+            periods = range(slot, slot + duration)
+            day = slot // spd
+            if any(
+                teacher_fixed[tid, q] > int((key, tid) in session_teachers)
+                for tid in tids
+                for q in periods
+            ):
+                continue
+            if campus and any(campus_fixed[tid, day] - {campus} for tid in tids):
+                continue
+            new_room = key not in lesson_fixed
+            if new_room and any(room_fixed[room, q] >= capacity[room] for q in periods):
+                continue
+
+            flag = model.NewBoolVar(f"rot_{sid0}_{slot}")
+            flags.append(flag)
+            feasible_starts.append(slot)
+            decisions.append((flag, slot, members, is_movable_group))
+
+            needed_teachers = {tid for tid in tids if (key, tid) not in session_teachers}
+            for tid in needed_teachers:
+                for q in periods:
+                    teacher_use[tid, q].append(flag)
+                if campus:
+                    campus_use[tid, day, campus].append(flag)
+            if new_room:
+                for q in periods:
+                    room_use[room, q].append(flag)
+
+            stays = len(members) if (is_movable_group and slot == current_slot) else 0
+            keeps_excel = sum(sections[x].get("excel_preferred_slot") == slot for x in members)
+            weight = len(members) * w_count + stays * w_stay + keeps_excel * w_excel + (max_slots - slot)
+            objective.append(weight * flag)
+
+        if not flags:
+            if is_movable_group:
+                return None
+            continue
+
+        if is_movable_group:
+            # Never drop a previously scheduled auto section to make room for a new one.
+            present = model.NewBoolVar(f"rot_placed_{sid0}")
+            model.Add(present == 1)
+            model.Add(sum(flags) == 1)
+            start = model.NewIntVarFromDomain(
+                cp_model.Domain.FromValues(feasible_starts), f"rot_start_{sid0}"
+            )
+            for flag, slot, _m, _mv in decisions[-len(flags):]:
+                model.Add(start == slot).OnlyEnforceIf(flag)
+            for x in members:
+                variables[x] = (start, present, sections[x]["duration"], feasible_starts)
+        else:
+            present = model.NewBoolVar(f"rot_placed_{sid0}")
+            start = model.NewIntVarFromDomain(
+                cp_model.Domain.FromValues(feasible_starts), f"rot_start_{sid0}"
+            )
+            model.Add(sum(flags) == present)
+            for flag, slot, _m, _mv in decisions[-len(flags):]:
+                model.Add(start == slot).OnlyEnforceIf(flag)
+            for x in members:
+                variables[x] = (start, present, sections[x]["duration"], feasible_starts)
+
+    for flags in teacher_use.values():
+        model.AddAtMostOne(flags)
+    for (room, period), flags in room_use.items():
+        model.Add(sum(flags) <= max(0, capacity[room] - room_fixed[room, period]))
+    campuses_by_day = defaultdict(list)
+    for (tid, day, campus), flags in campus_use.items():
+        used = model.NewBoolVar(f"rot_campus_{tid}_{day}_{campus}")
+        model.AddMaxEquality(used, flags)
+        campuses_by_day[tid, day].append(used)
+    for flags in campuses_by_day.values():
+        model.AddAtMostOne(flags)
+
+    pairs = cac_cap_can_ne(data)
+    for violation in sc._rang_buoc_nhom_sinh_vien(model, pairs, variables, fixed_times):
+        model.Add(violation == 0)
+
+    if not objective:
+        return None
+
+    model.Maximize(sum(objective))
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = time_limit
+    solver.parameters.num_search_workers = 4
+    status = solver.Solve(model)
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return None
+
+    scheduled = []
+    rearranged = []
+    for flag, slot, members, is_movable_group in decisions:
+        if not solver.Value(flag):
+            continue
+        for sid in members:
+            s = sections[sid]
+            day, p_start, p_end, label = _format_time_label(slot, s["duration"], spd)
+            if is_movable_group:
+                old_slot = visible_slots[sid]
+                if slot != old_slot:
+                    _od, _op1, _op2, old_label = _format_time_label(old_slot, s["duration"], spd)
+                    rearranged.append({
+                        "sectionId": sid,
+                        "classCode": s.get("class_code"),
+                        "courseName": s.get("course_name"),
+                        "oldSlot": old_slot,
+                        "oldTimeLabel": old_label,
+                        "slot": slot,
+                        "day": day,
+                        "periodStart": p_start,
+                        "periodEnd": p_end,
+                        "timeLabel": label,
+                    })
+            else:
+                scheduled.append({
+                    "sectionId": sid,
+                    "classCode": s.get("class_code"),
+                    "courseName": s.get("course_name"),
+                    "slot": slot,
+                    "day": day,
+                    "periodStart": p_start,
+                    "periodEnd": p_end,
+                    "timeLabel": label,
+                })
+
+    if len(scheduled) <= phase1_scheduled_count:
+        return None
+
+    scheduled.sort(key=lambda item: item["sectionId"])
+    rearranged.sort(key=lambda item: item["sectionId"])
+    scheduled_ids = {item["sectionId"] for item in scheduled}
+    unresolved = [
+        {
+            "sectionId": sid,
+            "classCode": sections[sid].get("class_code"),
+            "courseName": sections[sid].get("course_name"),
+            "reason": base_reasons.get(sid, "CONFLICT_OR_TIMEOUT"),
+        }
+        for sid in targets
+        if sid not in scheduled_ids
+    ]
+    return {
+        "mode": mode,
+        "status": solver.StatusName(status),
+        "total": len(targets),
+        "scheduledCount": len(scheduled),
+        "scheduled": scheduled,
+        "rearrangedCount": len(rearranged),
+        "rearranged": rearranged,
+        "unresolved": unresolved,
+    }
+
+
 def auto_schedule_times(
     data,
     visible_slots,
@@ -256,10 +574,14 @@ def auto_schedule_times(
     section_ids=None,
     mode="confirmed",
     time_limit=10,
+    allow_rearrange=True,
 ):
-    """Pure gap-filling CP-SAT solver for eligible unscheduled sections.
+    """Pure gap-filling CP-SAT solver with optional auto-rotation fallback.
 
-    Never mutates `data`. Keeps all fixed, locked, and overridden slots intact.
+    Phase 1 fills empty slots without moving any existing section.
+    If any target remains blocked by CONFLICT_OR_TIMEOUT and `allow_rearrange`
+    is True, Phase 2 rotates unlocked `time_source == 'auto'` sections (keeping
+    all locked/manual/overridden sections intact and never dropping a class).
     """
     if mode not in ("confirmed", "test"):
         raise ValueError("Chế độ xếp giờ không hợp lệ.")
@@ -278,6 +600,8 @@ def auto_schedule_times(
             "total": 0,
             "scheduledCount": 0,
             "scheduled": [],
+            "rearrangedCount": 0,
+            "rearranged": [],
             "unresolved": [],
         }
 
@@ -490,11 +814,29 @@ def auto_schedule_times(
         for sid in targets
         if sid not in scheduled_ids
     ]
+
+    if allow_rearrange and any(item["reason"] == "CONFLICT_OR_TIMEOUT" for item in unresolved):
+        rearranged_report = _solve_with_rearrange(
+            data,
+            visible_slots,
+            overrides,
+            targets,
+            schedulable_targets,
+            reasons,
+            len(scheduled),
+            mode,
+            time_limit,
+        )
+        if rearranged_report is not None:
+            return rearranged_report
+
     return {
         "mode": mode,
         "status": status_name,
         "total": len(targets),
         "scheduledCount": len(scheduled),
         "scheduled": scheduled,
+        "rearrangedCount": 0,
+        "rearranged": [],
         "unresolved": unresolved,
     }

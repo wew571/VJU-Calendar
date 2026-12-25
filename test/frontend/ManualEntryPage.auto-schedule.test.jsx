@@ -159,6 +159,34 @@ describe("Tự động xếp giờ trên Dữ liệu học phần", () => {
     expect(screen.getByText(/VJU2009-1 · Giảng viên chưa khai giờ rảnh đã xác nhận/)).toBeInTheDocument();
   });
 
+  it("hiện danh sách các lớp tự xếp đã được xoay lại khi backend tự điều chỉnh", async () => {
+    app.autoScheduleTimes = vi.fn().mockResolvedValue({
+      autoSchedule: {
+        mode: "confirmed",
+        total: 1,
+        scheduledCount: 1,
+        scheduled: [{ sectionId: 10, classCode: "VJU2007-1", timeLabel: "Thứ 2, tiết 2-3" }],
+        rearrangedCount: 1,
+        rearranged: [{
+          sectionId: 9,
+          classCode: "VJU2009-1",
+          oldTimeLabel: "Thứ 2, tiết 2-3",
+          timeLabel: "Thứ 2, tiết 4-5",
+        }],
+        unresolved: [],
+      },
+    });
+    const user = userEvent.setup();
+    render(<ManualEntryPage role="assistant" />);
+
+    await user.click(screen.getByRole("button", { name: "Tự động xếp giờ (3)" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận" }));
+
+    expect(await screen.findByText(/Đã tự động xoay lại 1 lớp tự xếp khác/)).toBeInTheDocument();
+    expect(screen.getByText(/VJU2009-1: Thứ 2, tiết 2-3 → Thứ 2, tiết 4-5/)).toBeInTheDocument();
+  });
+
   it("không hiện nút xếp giờ tự động cho vai trò không có quyền quản lý dữ liệu", () => {
     render(<ManualEntryPage role="viewer" />);
     expect(screen.queryByRole("button", { name: /Tự động xếp giờ/ })).not.toBeInTheDocument();

@@ -15,6 +15,8 @@ from domain.luoi import dong_bo_ket_qua, slot_dang_hien
 from domain.pinning import ghim_theo_gio_form, lan_gio_sang_nhom
 from domain.sections import don_ma_lop_sau_xoa, id_moi, kiem_tra_gioi_han_nhap_tay, validate_section_body
 from domain.teacher_assignment import assign_unassigned
+from domain.auto_repair import dataset_fingerprint, plan_auto_repair_draft, summarize_conflicts
+from domain.imported_conflict_repair import is_import_lock
 from domain.time_auto_schedule import auto_schedule_times, is_section_slot_valid
 from domain.time_rules import apply_section_time
 from snapshot import PersistenceError, save_snapshot
@@ -230,9 +232,14 @@ def api_auto_schedule_times(data):
     )
     extra["autoSchedule"] = schedule_report
 
-    if schedule_report["scheduled"]:
+    if schedule_report["scheduled"] or schedule_report.get("rearranged"):
         changed_sids.extend(
-            _apply_scheduled_times(working, schedule_report["scheduled"], working_overrides, working_bo_ghim)
+            _apply_scheduled_times(
+                working,
+                [*schedule_report["scheduled"], *schedule_report.get("rearranged", [])],
+                working_overrides,
+                working_bo_ghim,
+            )
         )
 
     if not changed_sids:
@@ -248,6 +255,131 @@ def api_auto_schedule_times(data):
     except Exception as exc:
         return loi(f"Không thể lưu xếp giờ tự động: {exc}", 409)
     return tra_du_lieu(working, **extra)
+
+
+@bp.get("/api/manual/sections/conflicts")
+@can_du_lieu
+def api_section_conflicts(data):
+    """Read-only conflict summary for warning banner on Manual Entry."""
+    visible = _visible_slots_map(data, STATE["overrides"])
+    summary = summarize_conflicts(data, visible)
+    draft = STATE.get("auto_repair_draft")
+    if draft and draft.get("owner") == g.current_user["id"]:
+        if draft.get("baseFingerprint") == dataset_fingerprint(data, STATE["overrides"]):
+            return {"conflicts": summary, "draft": draft["payload"]}
+        STATE.pop("auto_repair_draft", None)
+    return {"conflicts": summary, "draft": None}
+
+
+@bp.post("/api/manual/sections/auto-repair/preview")
+@can_du_lieu
+def api_auto_repair_preview(data):
+    """Build a non-destructive repair draft. Never mutates data or DB."""
+    body = request.get_json(silent=True)
+    if body is None:
+        body = {}
+    if not isinstance(body, dict):
+        return loi("Nội dung yêu cầu không hợp lệ.")
+    mode = body.get("mode", "confirmed")
+    if mode not in ("confirmed", "test"):
+        return loi("Chế độ sửa tự động không hợp lệ.")
+
+    visible = _visible_slots_map(data, STATE["overrides"])
+    draft = plan_auto_repair_draft(data, visible, overrides=STATE["overrides"], mode=mode)
+    STATE["auto_repair_draft"] = {
+        "owner": g.current_user["id"],
+        "draftId": draft["draftId"],
+        "baseFingerprint": draft["baseFingerprint"],
+        "payload": draft,
+    }
+    return {"draft": draft}
+
+
+@bp.post("/api/manual/sections/auto-repair/confirm")
+@can_du_lieu
+def api_auto_repair_confirm(data):
+    """Commit the user-approved auto-repair draft atomically into DB."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not body.get("draftId"):
+        return loi("Thiếu mã bản tạm cần xác nhận.")
+    clear_waiting = body.get("clearWaiting", False)
+    if not isinstance(clear_waiting, bool):
+        return loi("Tùy chọn clearWaiting phải là true hoặc false.")
+
+    stored = STATE.get("auto_repair_draft")
+    if not stored or stored.get("draftId") != body["draftId"]:
+        return loi("Không tìm thấy bản tạm hoặc bản tạm đã hết hạn. Hãy dựng lại bản tạm.", 409)
+    if stored.get("owner") != g.current_user["id"]:
+        return loi("Bản tạm này thuộc tài khoản khác.", 403)
+    if stored.get("baseFingerprint") != dataset_fingerprint(data, STATE["overrides"]):
+        STATE.pop("auto_repair_draft", None)
+        return loi("Dữ liệu đã thay đổi sau khi dựng bản tạm. Hãy dựng lại bản tạm mới.", 409)
+
+    draft = stored["payload"]
+    previous = _snapshot_state()
+    working = copy.deepcopy(data)
+    working_overrides = copy.deepcopy(previous["overrides"])
+    working_bo_ghim = set(previous["bo_ghim"])
+    changed_sids = []
+
+    # 1. Clear import lock on moved sections before applying their new auto times
+    to_apply = [*draft.get("moved", []), *draft.get("scheduled", [])]
+    for item in to_apply:
+        sid = item["sectionId"]
+        sec = working["sections"].get(sid)
+        if sec is not None and is_import_lock(sec):
+            sec.pop("chot", None)
+    if to_apply:
+        changed_sids.extend(_apply_scheduled_times(working, to_apply, working_overrides, working_bo_ghim))
+
+    # 2. Optionally move unsolvable previously-placed import/auto sections to waiting
+    if clear_waiting:
+        for item in draft.get("waiting", []):
+            if not item.get("wasPlaced"):
+                continue
+            sid = item["sectionId"]
+            sec = working["sections"].get(sid)
+            if sec is None:
+                continue
+            if sec.get("chot") and not is_import_lock(sec):
+                continue
+            t = working["teachers"].get((sec.get("teacher_ids") or [sec["teacher_id"]])[0])
+            if t is None:
+                continue
+            sec.pop("chot", None)
+            apply_section_time(working, sid, t, sec["duration"], None)
+            sec["time_source"] = "auto"
+            working_overrides.pop(sid, None)
+            working_bo_ghim.discard(sid)
+            changed_sids.append(sid)
+
+    if not changed_sids:
+        STATE.pop("auto_repair_draft", None)
+        return tra_du_lieu(data, appliedRepair=draft, conflicts=summarize_conflicts(data, _visible_slots_map(data, STATE["overrides"])))
+
+    try:
+        _commit_working_state(
+            previous, working, working_overrides, working_bo_ghim,
+            changed_sids, reset_solver_meta=True,
+        )
+        STATE.pop("auto_repair_draft", None)
+    except PersistenceError:
+        raise
+    except Exception as exc:
+        return loi(f"Không thể ghi bản tạm vào database: {exc}", 409)
+
+    conflicts_after = summarize_conflicts(working, _visible_slots_map(working, working_overrides))
+    return tra_du_lieu(working, appliedRepair=draft, conflicts=conflicts_after)
+
+
+@bp.post("/api/manual/sections/auto-repair/discard")
+@can_du_lieu
+def api_auto_repair_discard(data):
+    """Discard pending repair draft without touching DB."""
+    stored = STATE.get("auto_repair_draft")
+    if stored and stored.get("owner") == g.current_user["id"]:
+        STATE.pop("auto_repair_draft", None)
+    return {"ok": True}
 
 
 @bp.post("/api/manual/section")
@@ -293,8 +425,15 @@ def api_manual_add_section(data):
                 section_ids=[sid], mode=schedule_mode,
             )
             extra["autoSchedule"] = report
-            if report["scheduled"]:
-                changed.extend(_apply_scheduled_times(working, report["scheduled"], working_overrides, working_bo_ghim))
+            if report["scheduled"] or report.get("rearranged"):
+                changed.extend(
+                    _apply_scheduled_times(
+                        working,
+                        [*report["scheduled"], *report.get("rearranged", [])],
+                        working_overrides,
+                        working_bo_ghim,
+                    )
+                )
         try:
             _commit_working_state(
                 previous, working, working_overrides, working_bo_ghim,
@@ -419,12 +558,19 @@ def api_manual_update_section(data, section_id):
             section_ids=[section_id], mode=schedule_mode,
         )
         changed = [section_id, *cleared_peers]
-        if report["scheduled"]:
-            changed.extend(_apply_scheduled_times(working, report["scheduled"], working_overrides, working_bo_ghim))
+        if report["scheduled"] or report.get("rearranged"):
+            changed.extend(
+                _apply_scheduled_times(
+                    working,
+                    [*report["scheduled"], *report.get("rearranged", [])],
+                    working_overrides,
+                    working_bo_ghim,
+                )
+            )
         try:
             _commit_working_state(
                 previous, working, working_overrides, working_bo_ghim,
-                changed, reset_solver_meta=bool(report["scheduled"]),
+                changed, reset_solver_meta=bool(report["scheduled"] or report.get("rearranged")),
             )
         except PersistenceError:
             raise
@@ -503,8 +649,15 @@ def api_manual_update_section(data, section_id):
             section_ids=[section_id], mode=schedule_mode,
         )
         changed = [section_id, *cleared_peers]
-        if report["scheduled"]:
-            changed.extend(_apply_scheduled_times(working, report["scheduled"], working_overrides, working_bo_ghim))
+        if report["scheduled"] or report.get("rearranged"):
+            changed.extend(
+                _apply_scheduled_times(
+                    working,
+                    [*report["scheduled"], *report.get("rearranged", [])],
+                    working_overrides,
+                    working_bo_ghim,
+                )
+            )
         try:
             _commit_working_state(
                 previous, working, working_overrides, working_bo_ghim,

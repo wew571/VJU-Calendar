@@ -70,7 +70,8 @@ export default function ManualEntryPage({
   onFocusHandled, onReturnToCheck,
 }) {
   const { data, loading, initManual, doClearManualTimes, doBoChotSection,
-          doBoHocChung, doBoQua, assignUnassignedTeachers, autoScheduleTimes } = useAppData();
+          doBoHocChung, doBoQua, assignUnassignedTeachers, autoScheduleTimes,
+          getSectionConflicts, previewAutoRepair, confirmAutoRepair, discardAutoRepair } = useAppData();
   const canEdit = role !== "viewer";
   const canAssign = Boolean(getRoleDefinition(role).canManageData);
   const testerMode = useTesterMode();
@@ -116,9 +117,111 @@ export default function ManualEntryPage({
   const [scheduling, setScheduling] = useState(false);
   const [scheduleError, setScheduleError] = useState(null);
   const [timeScheduleReport, setTimeScheduleReport] = useState(null);
+  const [conflicts, setConflicts] = useState(null);
+  const [repairWarnOpen, setRepairWarnOpen] = useState(false);
+  const [repairTestMode, setRepairTestMode] = useState(testerMode);
+  const [repairDraft, setRepairDraft] = useState(null);
+  const [repairDraftOpen, setRepairDraftOpen] = useState(false);
+  const [clearWaiting, setClearWaiting] = useState(false);
+  const [repairing, setRepairing] = useState(false);
+  const [repairError, setRepairError] = useState(null);
+  const [repairCommittedNote, setRepairCommittedNote] = useState(null);
 
   const isManualMode = data?.sourceLabel === "Nhập liệu thủ công";
   const classes = data?.classes || [];
+
+  useEffect(() => {
+    setRepairTestMode(testerMode);
+  }, [testerMode]);
+
+  useEffect(() => {
+    if (!canAssign || !getSectionConflicts || classes.length === 0) {
+      setConflicts(null);
+      return;
+    }
+    let cancelled = false;
+    getSectionConflicts()
+      .then((res) => {
+        if (cancelled) return;
+        setConflicts(res?.conflicts ?? null);
+        setRepairDraft(res?.draft ?? null);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [canAssign, getSectionConflicts, data]);
+
+  const handleBuildRepairDraft = async () => {
+    if (repairing || !previewAutoRepair) return;
+    setRepairing(true);
+    setRepairError(null);
+    setRepairCommittedNote(null);
+    try {
+      const res = await previewAutoRepair(repairTestMode ? "test" : "confirmed");
+      setRepairDraft(res?.draft ?? null);
+      setClearWaiting(false);
+      setRepairWarnOpen(false);
+      setRepairDraftOpen(true);
+    } catch (error) {
+      setRepairError(error.message);
+    } finally {
+      setRepairing(false);
+    }
+  };
+
+  const handleConfirmRepairDraft = async () => {
+    if (repairing || !repairDraft || !confirmAutoRepair) return;
+    setRepairing(true);
+    setRepairError(null);
+    try {
+      const res = await confirmAutoRepair(repairDraft.draftId, clearWaiting);
+      const d = res?.appliedRepair ?? repairDraft;
+      setConflicts(res?.conflicts ?? null);
+      setRepairDraft(null);
+      setRepairDraftOpen(false);
+      setClearWaiting(false);
+      setRepairCommittedNote(
+        `Đã ghi bản sửa tự động vào database: đổi giờ ${d.movedCount} lớp, xếp mới ${d.scheduledCount} lớp`
+        + (clearWaiting && d.waiting?.some((w) => w.wasPlaced)
+          ? `, đưa ${d.waiting.filter((w) => w.wasPlaced).length} lớp chưa gỡ được về chờ xếp.`
+          : "."),
+      );
+    } catch (error) {
+      setRepairError(error.message);
+    } finally {
+      setRepairing(false);
+    }
+  };
+
+  const handleDiscardRepairDraft = async () => {
+    if (repairing || !discardAutoRepair) return;
+    setRepairing(true);
+    setRepairError(null);
+    try {
+      await discardAutoRepair();
+      setRepairDraft(null);
+      setRepairDraftOpen(false);
+      setClearWaiting(false);
+    } catch (error) {
+      setRepairError(error.message);
+    } finally {
+      setRepairing(false);
+    }
+  };
+
+  const draftWasPlacedWaiting = (repairDraft?.waiting || []).filter((w) => w.wasPlaced);
+  const draftAfterConflicts = repairDraft
+    ? (clearWaiting ? repairDraft.afterConflicts : (repairDraft.afterConflictsKeepPlaced || repairDraft.afterConflicts))
+    : null;
+  const formatConflictParts = (c) => {
+    if (!c) return "";
+    const parts = [];
+    if (c.teachers) parts.push(`${c.teachers} trùng giảng viên`);
+    if (c.students) parts.push(`${c.students} trùng nhóm sinh viên`);
+    if (c.campuses) parts.push(`${c.campuses} lệch cơ sở`);
+    if (c.rooms) parts.push(`${c.rooms} trùng phòng`);
+    if (c.blockIssues) parts.push(`${c.blockIssues} lệch khối/ngày`);
+    return parts.join(" · ");
+  };
   const placeholderIds = new Set((data?.teachers || []).filter((t) => t.isPlaceholder).map((t) => t.id));
   const unassignedIds = classes
     .filter((c) => {
@@ -582,6 +685,65 @@ export default function ManualEntryPage({
           </Notice>
         )}
 
+        {canAssign && (conflicts?.hasIssues || repairDraft) && (
+          <Notice tone="amber" icon={TriangleAlert}>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                {conflicts?.hasIssues ? (
+                  <>
+                    <strong>Phát hiện {conflicts.total} xung đột/cảnh báo</strong> ({formatConflictParts(conflicts)}).{" "}
+                  </>
+                ) : null}
+                {repairDraft ? (
+                  <span>Đang có <strong>bản tạm sửa tự động</strong> chờ xác nhận (chưa ghi vào database).</span>
+                ) : (
+                  <span>Có thể chạy sửa tự động để dựng bản tạm trước khi ghi vào database.</span>
+                )}
+              </span>
+              {repairDraft ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={loading || repairing}
+                    onClick={() => { setRepairError(null); setRepairDraftOpen(true); }}
+                  >
+                    <Wand2 className="size-4" />
+                    Xem bản tạm
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={loading || repairing}
+                    onClick={handleDiscardRepairDraft}
+                  >
+                    Huỷ bản tạm
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={loading || repairing || !previewAutoRepair}
+                  onClick={() => { setRepairError(null); setRepairWarnOpen(true); }}
+                >
+                  <Wand2 className="size-4" />
+                  Sửa tự động
+                </Button>
+              )}
+            </span>
+          </Notice>
+        )}
+
+        {repairCommittedNote && (
+          <Notice tone="emerald">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>{repairCommittedNote}</span>
+              <Button variant="ghost" size="sm" onClick={() => setRepairCommittedNote(null)}>Đóng</Button>
+            </span>
+          </Notice>
+        )}
+
         {assignmentReport && (
           <Notice tone={assignmentReport.unresolved.length ? "amber" : "slate"}>
             <div className="space-y-2">
@@ -606,6 +768,16 @@ export default function ManualEntryPage({
                 {(timeScheduleReport.scheduled || []).map((item) => (
                   <div key={item.sectionId}>
                     {item.classCode || item.courseName} → {item.timeLabel}
+                  </div>
+                ))}
+                {timeScheduleReport.rearrangedCount > 0 && (
+                  <div className="pt-1 font-medium">
+                    Đã tự động xoay lại {timeScheduleReport.rearrangedCount} lớp tự xếp khác:
+                  </div>
+                )}
+                {(timeScheduleReport.rearranged || []).map((item) => (
+                  <div key={`rot-${item.sectionId}`}>
+                    {item.classCode || item.courseName}: {item.oldTimeLabel} → {item.timeLabel}
                   </div>
                 ))}
                 {(timeScheduleReport.unresolved || []).map((item) => (
@@ -670,6 +842,184 @@ export default function ManualEntryPage({
       )}
 
       <ImportExcelDialog open={importOpen} onOpenChange={setImportOpen} />
+      <Dialog open={repairWarnOpen} onOpenChange={(open) => !repairing && setRepairWarnOpen(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cảnh báo trước khi sửa tự động</DialogTitle>
+            <DialogDescription>
+              Hệ thống sẽ KHÔNG ghi thẳng vào database mà chỉ dựng một bản tạm để bạn kiểm tra và xác nhận.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <div className="rounded-md border p-3 space-y-1">
+              <div className="font-medium">Sẽ bỏ qua / giữ nguyên:</div>
+              <ul className="list-disc pl-5 text-muted-foreground space-y-0.5">
+                <li>Lớp người dùng đã chốt lịch tay</li>
+                <li>Lớp đã ghim tay trên lưới</li>
+                <li>Lớp có giờ nhập thủ công</li>
+                <li>Lớp do đơn vị khác điều phối (đang bỏ qua)</li>
+              </ul>
+            </div>
+            <div className="rounded-md border border-amber-300 bg-amber-50/60 p-3 space-y-1">
+              <div className="font-medium">Có thể bị đổi giờ / ghi đè trong bản tạm:</div>
+              <ul className="list-disc pl-5 text-muted-foreground space-y-0.5">
+                <li>Lớp có giờ chốt từ file Excel (<code>chot.tuFile</code>)</li>
+                <li>Lớp do hệ thống tự xếp giờ trước đó</li>
+                <li>Các lớp đang chờ xếp có đủ điều kiện giờ rảnh</li>
+              </ul>
+            </div>
+            <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={repairTestMode}
+                disabled={repairing}
+                onChange={(e) => setRepairTestMode(e.target.checked)}
+              />
+              <span>Dùng cả giờ rảnh sinh tự động (kiểm thử) khi tìm khung giờ thay thế.</span>
+            </label>
+            {repairError && <Notice tone="red">{repairError}</Notice>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" type="button" disabled={repairing} onClick={() => setRepairWarnOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="button" disabled={repairing} onClick={handleBuildRepairDraft}>
+              {repairing ? "Đang dựng bản tạm…" : "Dựng bản tạm"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={repairDraftOpen && Boolean(repairDraft)} onOpenChange={(open) => !repairing && setRepairDraftOpen(open)}>
+        <DialogContent className="max-h-[85vh] sm:max-w-3xl gap-0 overflow-hidden p-0">
+          <DialogHeader className="border-b px-6 py-4">
+            <DialogTitle>Bản tạm sửa tự động (chưa ghi vào database)</DialogTitle>
+            <DialogDescription>
+              Trạng thái bộ giải: {repairDraft?.status} · Chế độ: {repairDraft?.mode === "test" ? "Kiểm thử (gồm giờ rảnh tự sinh)" : "Chính thức (giờ rảnh đã xác nhận)"}.
+              Hãy đối chiếu trước khi xác nhận ghi.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] space-y-4 overflow-y-auto px-6 py-4 text-sm">
+            {repairDraft && (
+              <>
+                <div className="overflow-x-auto rounded-md border">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-muted/50">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Chỉ số</th>
+                        <th className="px-3 py-2 font-medium">Trước</th>
+                        <th className="px-3 py-2 font-medium">Sau (bản tạm)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {[
+                        ["Trùng giảng viên", repairDraft.beforeConflicts?.teachers, draftAfterConflicts?.teachers],
+                        ["Trùng nhóm sinh viên", repairDraft.beforeConflicts?.students, draftAfterConflicts?.students],
+                        ["Lệch cơ sở trong ngày", repairDraft.beforeConflicts?.campuses, draftAfterConflicts?.campuses],
+                        ["Trùng phòng", repairDraft.beforeConflicts?.rooms, draftAfterConflicts?.rooms],
+                        ["Lệch khối ca / ngày", repairDraft.beforeConflicts?.blockIssues, draftAfterConflicts?.blockIssues],
+                        ["Tổng cảnh báo", repairDraft.beforeConflicts?.total, draftAfterConflicts?.total],
+                      ].map(([label, before, after]) => (
+                        <tr key={label}>
+                          <td className="px-3 py-1.5">{label}</td>
+                          <td className="px-3 py-1.5 tabular-nums">{before ?? 0}</td>
+                          <td className="px-3 py-1.5 font-medium tabular-nums">{after ?? 0}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {repairDraft.movedCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">Đổi giờ ({repairDraft.movedCount} lớp):</div>
+                    <div className="max-h-36 overflow-y-auto rounded-md border p-2 text-xs space-y-1">
+                      {repairDraft.moved.map((item) => (
+                        <div key={`mv-${item.sectionId}`}>
+                          <strong>{item.classCode || item.courseName}</strong>
+                          {item.wasImportLock ? " [từ file]" : " [tự xếp]"}: {item.oldTimeLabel} → <strong>{item.timeLabel}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {repairDraft.scheduledCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">Xếp mới từ danh sách chờ ({repairDraft.scheduledCount} lớp):</div>
+                    <div className="max-h-36 overflow-y-auto rounded-md border p-2 text-xs space-y-1">
+                      {repairDraft.scheduled.map((item) => (
+                        <div key={`sc-${item.sectionId}`}>
+                          <strong>{item.classCode || item.courseName}</strong> → {item.timeLabel}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {repairDraft.waitingCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">
+                      Chưa xếp được ({repairDraft.waitingCount} lớp
+                      {draftWasPlacedWaiting.length > 0 ? `, gồm ${draftWasPlacedWaiting.length} lớp đang có giờ cũ` : ""}):
+                    </div>
+                    <div className="max-h-36 overflow-y-auto rounded-md border p-2 text-xs space-y-1">
+                      {repairDraft.waiting.map((item) => (
+                        <div key={`wt-${item.sectionId}`}>
+                          <strong>{item.classCode || item.courseName}</strong>
+                          {item.wasPlaced ? ` [đang ở ${item.oldTimeLabel}]` : ""} · {TIME_SCHEDULE_REASONS[item.reason] || item.reason}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {repairDraft.skippedCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">Bỏ qua / giữ nguyên ({repairDraft.skippedCount} lớp):</div>
+                    <div className="max-h-28 overflow-y-auto rounded-md border p-2 text-xs space-y-1">
+                      {repairDraft.skipped.map((item) => (
+                        <div key={`sk-${item.sectionId}`}>
+                          <strong>{item.classCode || item.courseName}</strong> · {item.reason}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {draftWasPlacedWaiting.length > 0 && (
+                  <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50/60 p-3 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={clearWaiting}
+                      disabled={repairing}
+                      onChange={(e) => setClearWaiting(e.target.checked)}
+                    />
+                    <span>
+                      Cho phép tạm đưa <strong>{draftWasPlacedWaiting.length} lớp chưa gỡ được</strong> về trạng thái chờ xếp
+                      (nếu không bật, các lớp này giữ nguyên giờ cũ và vẫn có thể còn xung đột như bảng trên).
+                    </span>
+                  </label>
+                )}
+
+                {repairError && <Notice tone="red">{repairError}</Notice>}
+              </>
+            )}
+          </div>
+          <DialogFooter className="border-t px-6 py-3">
+            <Button variant="outline" type="button" disabled={repairing} onClick={handleDiscardRepairDraft}>
+              Huỷ bản tạm
+            </Button>
+            <Button variant="ghost" type="button" disabled={repairing} onClick={() => setRepairDraftOpen(false)}>
+              Đóng xem sau
+            </Button>
+            <Button type="button" disabled={repairing || !repairDraft?.canConfirm} onClick={handleConfirmRepairDraft}>
+              {repairing ? "Đang ghi…" : "Xác nhận ghi vào database"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={assignOpen} onOpenChange={(open) => !assigning && setAssignOpen(open)}>
         <DialogContent>
           <DialogHeader>

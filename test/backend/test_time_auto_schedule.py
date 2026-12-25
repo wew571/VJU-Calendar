@@ -303,3 +303,85 @@ def test_is_section_slot_valid_detects_conflicts_and_valid_slots():
 
     # Invalid session block (slot 0 = p1-2 in Hòa Lạc) -> invalid
     assert is_section_slot_valid(data, 1, 0, {1: 0, 2: 1}, mode="confirmed") is False
+
+
+def test_auto_rearrange_rotates_unlocked_auto_section_to_fit_blocked_target():
+    data = _base_data()
+    # Teacher 1 can teach Mon p2-3 (1) and Mon p4-5 (3)
+    data["manual_teacher_windows"][1] = [1, 2, 3, 4]
+    # Teacher 3 can ONLY teach Mon p2-3 (1)
+    data["manual_teacher_windows"][3] = [1, 2]
+
+    # Section 1 (teacher 1, BCSE/K68) was previously AUTO-scheduled at slot 1 (unlocked)
+    _add_section(data, 1, teacher_ids=[1], course_id=0, program=0, cohort="K68", slot=1, time_assumed=False)
+    data["sections"][1]["time_source"] = "auto"
+
+    # Section 2 (teacher 3, BCSE/K68) is unscheduled; its ONLY valid slot (1) clashes with Section 1's students
+    _add_section(data, 2, teacher_ids=[3], course_id=1, program=0, cohort="K68", time_assumed=True)
+
+    # Gap-fill alone cannot place Section 2
+    no_rot = auto_schedule_times(data, {1: 1}, mode="confirmed", allow_rearrange=False)
+    assert no_rot["scheduledCount"] == 0
+    assert no_rot["rearrangedCount"] == 0
+    assert no_rot["unresolved"][0]["reason"] == "CONFLICT_OR_TIMEOUT"
+
+    # With auto-rearrange enabled: Section 1 rotates 1 -> 3 and Section 2 lands on 1
+    rot = auto_schedule_times(data, {1: 1}, mode="confirmed")
+    assert rot["scheduledCount"] == 1
+    assert rot["scheduled"][0]["sectionId"] == 2
+    assert rot["scheduled"][0]["slot"] == 1
+    assert rot["rearrangedCount"] == 1
+    assert rot["rearranged"][0]["sectionId"] == 1
+    assert rot["rearranged"][0]["oldSlot"] == 1
+    assert rot["rearranged"][0]["slot"] == 3
+    assert rot["unresolved"] == []
+
+
+def test_auto_rearrange_never_moves_locked_fixed_or_overridden_sections():
+    for variant in ("fixed", "chot", "override"):
+        data = _base_data()
+        data["manual_teacher_windows"][1] = [1, 2, 3, 4]
+        data["manual_teacher_windows"][3] = [1, 2]
+        _add_section(data, 1, teacher_ids=[1], course_id=0, program=0, cohort="K68", slot=1, time_assumed=False)
+        overrides = {}
+        if variant == "fixed":
+            data["sections"][1]["time_source"] = "fixed"
+        elif variant == "chot":
+            data["sections"][1]["time_source"] = "auto"
+            data["sections"][1]["chot"] = {"by": "TK"}
+        else:
+            data["sections"][1]["time_source"] = "auto"
+            overrides = {1: {"slot": 1, "reason": "ghim tay"}}
+
+        _add_section(data, 2, teacher_ids=[3], course_id=1, program=0, cohort="K68", time_assumed=True)
+        report = auto_schedule_times(data, {1: 1}, overrides=overrides, mode="confirmed")
+        assert report["scheduledCount"] == 0, variant
+        assert report["rearrangedCount"] == 0, variant
+        assert report["unresolved"][0]["reason"] == "CONFLICT_OR_TIMEOUT", variant
+
+
+def test_auto_rearrange_rotates_shared_session_atomically_without_splitting():
+    data = _base_data()
+    data["params"]["ltPool"] = 1
+    # Teacher 1 & 2 (auto hoc_chung pair) both free at Mon p2-3 (1) and Mon p4-5 (3)
+    data["manual_teacher_windows"][1] = [1, 2, 3, 4]
+    data["teachers"][2]["availability_source"] = "declared"
+    data["manual_teacher_windows"][2] = [1, 2, 3, 4]
+    # Teacher 3 ONLY free at Mon p2-3 (1)
+    data["manual_teacher_windows"][3] = [1, 2]
+
+    _add_section(data, 1, teacher_ids=[1], course_id=0, program=0, cohort="K68", slot=1, time_assumed=False)
+    _add_section(data, 2, teacher_ids=[2], course_id=1, program=1, cohort="K68", slot=1, time_assumed=False)
+    data["sections"][1]["time_source"] = "auto"
+    data["sections"][2]["time_source"] = "auto"
+    data["hoc_chung"] = [{"id": 1, "sectionIds": [1, 2]}]
+
+    # Target section 3 needs slot 1 (LT pool=1 is occupied by hoc_chung pair 1+2)
+    _add_section(data, 3, teacher_ids=[3], course_id=2, program=0, cohort="K69", time_assumed=True)
+
+    report = auto_schedule_times(data, {1: 1, 2: 1}, mode="confirmed")
+    assert report["scheduledCount"] == 1
+    assert report["scheduled"][0]["sectionId"] == 3
+    assert report["scheduled"][0]["slot"] == 1
+    assert report["rearrangedCount"] == 2
+    assert {r["sectionId"]: r["slot"] for r in report["rearranged"]} == {1: 3, 2: 3}

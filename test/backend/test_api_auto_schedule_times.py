@@ -357,3 +357,47 @@ def test_patch_revalidate_preserves_manual_override_pin_and_overridden_peers(set
     assert STATE["data"]["sections"][1]["original_slot"] == 1
     assert STATE["overrides"][1]["slot"] == 1
     assert STATE["overrides"][1]["reason"] == "Giáo vụ ghim tay"
+
+
+def test_auto_schedule_times_persists_rearranged_auto_section_atomically(setup_api):
+    client, data = setup_api
+    # Teacher 1: Mon p2-3 (1) & Mon p4-5 (3); Teacher 2 declared: Mon p2-3 (1) ONLY
+    data["manual_teacher_windows"][1] = [1, 2, 3, 4]
+    data["teachers"][2]["availability_source"] = "declared"
+    data["manual_teacher_windows"][2] = [1, 2]
+
+    # Place section 1 (auto, unlocked, BCSE/K68) at slot 1
+    sec1 = data["sections"][1]
+    sec1.update(
+        teacher_id=1, teacher_ids=[1], program=0, program_ids=[0], program_raw="BCSE", cohort="K68",
+        day=0, period_start=2, period_end=3, original_slot=1, time_assumed=False, time_source="auto",
+    )
+    data["submissions"][1] = [1]
+
+    # Section 2 (teacher 2, BCSE/K68) is unscheduled and ONLY fits at slot 1
+    sec2 = data["sections"][2]
+    sec2.update(
+        teacher_id=2, teacher_ids=[2], program=0, program_ids=[0], program_raw="BCSE", cohort="K68",
+        day=None, period_start=None, period_end=None, original_slot=None, time_assumed=True, time_source="auto",
+    )
+    data["submissions"][2] = [1]
+
+    res = client.post(
+        "/api/manual/sections/auto-schedule-times",
+        json={"mode": "confirmed", "sectionIds": [2]},
+    )
+    assert res.status_code == 200, res.get_json()
+    rep = res.get_json()["autoSchedule"]
+    assert rep["scheduledCount"] == 1
+    assert rep["scheduled"][0]["sectionId"] == 2
+    assert rep["scheduled"][0]["slot"] == 1
+    assert rep["rearrangedCount"] == 1
+    assert rep["rearranged"][0]["sectionId"] == 1
+    assert rep["rearranged"][0]["slot"] == 3
+
+    with client.application.app_context():
+        saved = load_data_from_db()["data"]
+    assert saved["sections"]["1"]["original_slot"] == 3
+    assert saved["sections"]["1"]["time_source"] == "auto"
+    assert saved["sections"]["2"]["original_slot"] == 1
+    assert saved["sections"]["2"]["time_source"] == "auto"

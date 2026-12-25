@@ -436,6 +436,43 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, apDungPhanHoi]);
 
+  const getSectionConflicts = useCallback(() => scheduler.getSectionConflicts(), []);
+
+  const previewAutoRepair = useCallback((mode = "confirmed") => runAction(
+    () => scheduler.previewAutoRepair(mode),
+    {
+      messageFn: (res) => {
+        const d = res?.draft;
+        return d
+          ? `Đã dựng bản tạm sửa tự động (${d.movedCount} đổi giờ, ${d.scheduledCount} xếp mới, ${d.waitingCount} chờ xếp) — chưa ghi vào database.`
+          : "Đã dựng bản tạm sửa tự động.";
+      },
+      errorPrefix: "Không dựng được bản tạm",
+    },
+  ), [runAction]);
+
+  const confirmAutoRepair = useCallback((draftId, clearWaiting = false) => runAction(
+    () => scheduler.confirmAutoRepair(draftId, clearWaiting),
+    {
+      onSuccess: apDungPhanHoi,
+      messageFn: (res) => {
+        const d = res?.appliedRepair;
+        return d
+          ? `Đã ghi bản sửa tự động vào database (${d.movedCount} đổi giờ, ${d.scheduledCount} xếp mới).`
+          : "Đã ghi bản sửa tự động vào database.";
+      },
+      errorPrefix: "Ghi bản tạm thất bại",
+    },
+  ), [runAction, apDungPhanHoi]);
+
+  const discardAutoRepair = useCallback(() => runAction(
+    () => scheduler.discardAutoRepair(),
+    {
+      messageFn: () => "Đã huỷ bản tạm sửa tự động — database không đổi.",
+      errorPrefix: "Không huỷ được bản tạm",
+    },
+  ), [runAction]);
+
   const addManualCourse = useCallback((payload) => runAction(
     () => scheduler.addManualCourse(payload),
     {
@@ -580,6 +617,7 @@ export function AppDataProvider({ children }) {
     addManualTeacher, updateManualTeacher, generateTeacherAvailability, generateAllTeacherAvailability,
     addManualCourse, updateManualCourse,
     addManualSection, updateManualSection, deleteManualSection, doClearManualTimes, assignUnassignedTeachers, autoScheduleTimes,
+    getSectionConflicts, previewAutoRepair, confirmAutoRepair, discardAutoRepair,
     doHocChung, doBoHocChung, doHoanTac, doBoQua,
   };
 
