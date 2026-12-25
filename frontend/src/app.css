@@ -366,7 +366,7 @@
   .teacher-edit-dialog {
     border-color: rgb(var(--g-w) / 66%);
     background:
-      linear-gradient(135deg, rgb(var(--g-w) / 25%), rgb(var(--g-t1) / 18%), rgb(var(--g-t2) / 14%));
+      linear-gradient(135deg, rgb(var(--g-w) / 90%), rgb(var(--g-t1) / 86%), rgb(var(--g-t2) / 82%));
     box-shadow: 0 24px 64px rgb(15 23 42 / 20%), inset 1px 1px 0 rgb(var(--g-w) / 72%);
     -webkit-backdrop-filter: blur(14px) saturate(165%);
     backdrop-filter: blur(14px) saturate(165%);

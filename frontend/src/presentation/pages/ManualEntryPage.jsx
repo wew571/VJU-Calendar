@@ -209,6 +209,13 @@ export default function ManualEntryPage({
   };
 
   const draftWasPlacedWaiting = (repairDraft?.waiting || []).filter((w) => w.wasPlaced);
+  const canApplyDraft = Boolean(
+    repairDraft && (
+      repairDraft.movedCount > 0
+      || repairDraft.scheduledCount > 0
+      || (clearWaiting && draftWasPlacedWaiting.length > 0)
+    ),
+  );
   const draftAfterConflicts = repairDraft
     ? (clearWaiting ? repairDraft.afterConflicts : (repairDraft.afterConflictsKeepPlaced || repairDraft.afterConflicts))
     : null;
@@ -713,7 +720,7 @@ export default function ManualEntryPage({
                   </Button>
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="outline"
                     disabled={loading || repairing}
                     onClick={handleDiscardRepairDraft}
                   >
@@ -860,7 +867,7 @@ export default function ManualEntryPage({
                 <li>Lớp do đơn vị khác điều phối (đang bỏ qua)</li>
               </ul>
             </div>
-            <div className="rounded-md border border-amber-300 bg-amber-50/60 p-3 space-y-1">
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-1">
               <div className="font-medium">Có thể bị đổi giờ / ghi đè trong bản tạm:</div>
               <ul className="list-disc pl-5 text-muted-foreground space-y-0.5">
                 <li>Lớp có giờ chốt từ file Excel (<code>chot.tuFile</code>)</li>
@@ -891,20 +898,22 @@ export default function ManualEntryPage({
         </DialogContent>
       </Dialog>
       <Dialog open={repairDraftOpen && Boolean(repairDraft)} onOpenChange={(open) => !repairing && setRepairDraftOpen(open)}>
-        <DialogContent className="max-h-[85vh] sm:max-w-3xl gap-0 overflow-hidden p-0">
+        <DialogContent className="max-h-[88vh] sm:max-w-3xl gap-0 overflow-hidden p-0">
           <DialogHeader className="border-b px-6 py-4">
             <DialogTitle>Bản tạm sửa tự động (chưa ghi vào database)</DialogTitle>
             <DialogDescription>
-              Trạng thái bộ giải: {repairDraft?.status} · Chế độ: {repairDraft?.mode === "test" ? "Kiểm thử (gồm giờ rảnh tự sinh)" : "Chính thức (giờ rảnh đã xác nhận)"}.
-              Hãy đối chiếu trước khi xác nhận ghi.
+              Trạng thái bộ giải: {repairDraft?.status} · Chế độ: {repairDraft?.mode === "test" ? "Kiểm thử (gồm giờ rảnh tự sinh)" : "Chính thức (giờ rảnh đã xác nhận)"}.{" "}
+              {repairDraft?.canConfirm
+                ? "Hãy đối chiếu trước khi xác nhận ghi."
+                : "Không có thay đổi mới nào để áp dụng — bạn có thể đóng hoặc huỷ bản tạm."}
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-[60vh] space-y-4 overflow-y-auto px-6 py-4 text-sm">
+          <div className="max-h-[64vh] space-y-4 overflow-y-auto px-6 py-4 text-sm">
             {repairDraft && (
               <>
-                <div className="overflow-x-auto rounded-md border">
+                <div className="overflow-x-auto rounded-md border bg-background">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-muted/50">
+                    <thead className="bg-muted/60">
                       <tr>
                         <th className="px-3 py-2 font-medium">Chỉ số</th>
                         <th className="px-3 py-2 font-medium">Trước</th>
@@ -930,65 +939,8 @@ export default function ManualEntryPage({
                   </table>
                 </div>
 
-                {repairDraft.movedCount > 0 && (
-                  <div className="space-y-1">
-                    <div className="font-medium">Đổi giờ ({repairDraft.movedCount} lớp):</div>
-                    <div className="max-h-36 overflow-y-auto rounded-md border p-2 text-xs space-y-1">
-                      {repairDraft.moved.map((item) => (
-                        <div key={`mv-${item.sectionId}`}>
-                          <strong>{item.classCode || item.courseName}</strong>
-                          {item.wasImportLock ? " [từ file]" : " [tự xếp]"}: {item.oldTimeLabel} → <strong>{item.timeLabel}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {repairDraft.scheduledCount > 0 && (
-                  <div className="space-y-1">
-                    <div className="font-medium">Xếp mới từ danh sách chờ ({repairDraft.scheduledCount} lớp):</div>
-                    <div className="max-h-36 overflow-y-auto rounded-md border p-2 text-xs space-y-1">
-                      {repairDraft.scheduled.map((item) => (
-                        <div key={`sc-${item.sectionId}`}>
-                          <strong>{item.classCode || item.courseName}</strong> → {item.timeLabel}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {repairDraft.waitingCount > 0 && (
-                  <div className="space-y-1">
-                    <div className="font-medium">
-                      Chưa xếp được ({repairDraft.waitingCount} lớp
-                      {draftWasPlacedWaiting.length > 0 ? `, gồm ${draftWasPlacedWaiting.length} lớp đang có giờ cũ` : ""}):
-                    </div>
-                    <div className="max-h-36 overflow-y-auto rounded-md border p-2 text-xs space-y-1">
-                      {repairDraft.waiting.map((item) => (
-                        <div key={`wt-${item.sectionId}`}>
-                          <strong>{item.classCode || item.courseName}</strong>
-                          {item.wasPlaced ? ` [đang ở ${item.oldTimeLabel}]` : ""} · {TIME_SCHEDULE_REASONS[item.reason] || item.reason}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {repairDraft.skippedCount > 0 && (
-                  <div className="space-y-1">
-                    <div className="font-medium">Bỏ qua / giữ nguyên ({repairDraft.skippedCount} lớp):</div>
-                    <div className="max-h-28 overflow-y-auto rounded-md border p-2 text-xs space-y-1">
-                      {repairDraft.skipped.map((item) => (
-                        <div key={`sk-${item.sectionId}`}>
-                          <strong>{item.classCode || item.courseName}</strong> · {item.reason}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {draftWasPlacedWaiting.length > 0 && (
-                  <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50/60 p-3 text-xs cursor-pointer">
+                  <label className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs cursor-pointer">
                     <input
                       type="checkbox"
                       className="mt-0.5"
@@ -1003,18 +955,79 @@ export default function ManualEntryPage({
                   </label>
                 )}
 
+                {repairDraft.movedCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">Đổi giờ ({repairDraft.movedCount} lớp):</div>
+                    <div className="rounded-md border bg-background p-2.5 text-xs space-y-1">
+                      {repairDraft.moved.map((item) => (
+                        <div key={`mv-${item.sectionId}`} className="truncate" title={`${item.classCode || ""} ${item.courseName || ""}`}>
+                          <span className="text-muted-foreground tabular-nums">#{item.sectionId}</span>{" "}
+                          <strong>{item.classCode || item.courseName}</strong>
+                          {item.wasImportLock ? " [từ file]" : " [tự xếp]"}: {item.oldTimeLabel} → <strong>{item.timeLabel}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {repairDraft.scheduledCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">Xếp mới từ danh sách chờ ({repairDraft.scheduledCount} lớp):</div>
+                    <div className="rounded-md border bg-background p-2.5 text-xs space-y-1">
+                      {repairDraft.scheduled.map((item) => (
+                        <div key={`sc-${item.sectionId}`} className="truncate" title={`${item.classCode || ""} ${item.courseName || ""}`}>
+                          <span className="text-muted-foreground tabular-nums">#{item.sectionId}</span>{" "}
+                          <strong>{item.classCode || item.courseName}</strong> → {item.timeLabel}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {repairDraft.waitingCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">
+                      Chưa xếp được ({repairDraft.waitingCount} lớp
+                      {draftWasPlacedWaiting.length > 0 ? `, gồm ${draftWasPlacedWaiting.length} lớp đang có giờ cũ` : ""}):
+                    </div>
+                    <div className="rounded-md border bg-background p-2.5 text-xs space-y-1">
+                      {repairDraft.waiting.map((item) => (
+                        <div key={`wt-${item.sectionId}`} className="truncate" title={`${item.classCode || ""} ${item.courseName || ""}`}>
+                          <span className="text-muted-foreground tabular-nums">#{item.sectionId}</span>{" "}
+                          <strong>{item.classCode || item.courseName}</strong>
+                          {item.wasPlaced ? ` [đang ở ${item.oldTimeLabel}]` : ""} · {TIME_SCHEDULE_REASONS[item.reason] || item.reason}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {repairDraft.skippedCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">Bỏ qua / giữ nguyên ({repairDraft.skippedCount} lớp):</div>
+                    <div className="rounded-md border bg-background p-2.5 text-xs space-y-1">
+                      {repairDraft.skipped.map((item) => (
+                        <div key={`sk-${item.sectionId}`} className="truncate" title={`${item.classCode || ""} ${item.courseName || ""}`}>
+                          <span className="text-muted-foreground tabular-nums">#{item.sectionId}</span>{" "}
+                          <strong>{item.classCode || item.courseName}</strong> · {item.reason}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {repairError && <Notice tone="red">{repairError}</Notice>}
               </>
             )}
           </div>
-          <DialogFooter className="border-t px-6 py-3">
+          <DialogFooter className="border-t bg-background px-6 py-3">
             <Button variant="outline" type="button" disabled={repairing} onClick={handleDiscardRepairDraft}>
               Huỷ bản tạm
             </Button>
             <Button variant="ghost" type="button" disabled={repairing} onClick={() => setRepairDraftOpen(false)}>
               Đóng xem sau
             </Button>
-            <Button type="button" disabled={repairing || !repairDraft?.canConfirm} onClick={handleConfirmRepairDraft}>
+            <Button type="button" disabled={repairing || !canApplyDraft} onClick={handleConfirmRepairDraft}>
               {repairing ? "Đang ghi…" : "Xác nhận ghi vào database"}
             </Button>
           </DialogFooter>

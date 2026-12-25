@@ -58,6 +58,8 @@ NHAN_LUU_Y = {
     "so_tiet_khong_doc_duoc": "Ô “Số tiết” có ghi nhưng không đọc ra một con số (vd “2 hoặc 3”) "
                               "— đã bỏ qua ô đó và suy ra như dòng bỏ trống. Sửa thành một số "
                               "nguyên rồi nạp lại nếu muốn dùng đúng giá trị",
+    "so_tiet_qua_ngan": "Buổi học quá ngắn (chỉ 1 tiết) — có thể bị nhập nhầm Tiết đầu/Tiết cuối; "
+                        "hệ thống vẫn GIỮ NGUYÊN theo file để bạn rà lại",
     "so_tiet_doan": "Dòng không ghi giờ, và ô “Số tiết” cũng bỏ trống, nên không biết mỗi buổi dạy "
                     "mấy tiết — hệ thống "
                     "tạm suy ra từ các lớp khác cùng học phần, hoặc từ số giờ dạy cả kỳ. "

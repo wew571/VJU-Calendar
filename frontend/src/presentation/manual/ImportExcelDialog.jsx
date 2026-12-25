@@ -238,7 +238,7 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
             {loading ? "Đang nạp…" : "Gộp thêm vào dữ liệu hiện có"}
           </Button>
           <Button variant="destructive" disabled={loading || !preview?.importId} onClick={() => handleCommit("replace")}>
-            {loading ? "Đang nạp…" : `Xóa dữ liệu cũ và nạp ${s?.soLopDungDuoc ?? ""} lớp`}
+            {loading ? "Đang nạp…" : s?.soLopDungDuoc != null ? `Xóa dữ liệu cũ và nạp ${s.soLopDungDuoc} lớp` : "Xóa dữ liệu cũ và nạp"}
           </Button>
         </DialogFooter>
       </DialogContent>
