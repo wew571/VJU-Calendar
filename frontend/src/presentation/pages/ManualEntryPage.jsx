@@ -120,6 +120,8 @@ export default function ManualEntryPage({
   const [conflicts, setConflicts] = useState(null);
   const [repairWarnOpen, setRepairWarnOpen] = useState(false);
   const [repairTestMode, setRepairTestMode] = useState(testerMode);
+  const [repairAssignMissing, setRepairAssignMissing] = useState(false);
+  const [repairFallbackGuest, setRepairFallbackGuest] = useState(false);
   const [repairDraft, setRepairDraft] = useState(null);
   const [repairDraftOpen, setRepairDraftOpen] = useState(false);
   const [clearWaiting, setClearWaiting] = useState(false);
@@ -156,7 +158,12 @@ export default function ManualEntryPage({
     setRepairError(null);
     setRepairCommittedNote(null);
     try {
-      const res = await previewAutoRepair(repairTestMode ? "test" : "confirmed");
+      const res = await previewAutoRepair({
+        mode: repairTestMode ? "test" : "confirmed",
+        assignMissingTeachers: repairAssignMissing,
+        fallbackGuestTeachers: repairFallbackGuest,
+        timeLimitSeconds: 30,
+      });
       setRepairDraft(res?.draft ?? null);
       setClearWaiting(false);
       setRepairWarnOpen(false);
@@ -180,7 +187,9 @@ export default function ManualEntryPage({
       setRepairDraftOpen(false);
       setClearWaiting(false);
       setRepairCommittedNote(
-        `Đã ghi bản sửa tự động vào database: đổi giờ ${d.movedCount} lớp, xếp mới ${d.scheduledCount} lớp`
+        `Đã ghi bản sửa tự động vào database: `
+        + (d.teacherChangeCount ? `đổi GV ${d.teacherChangeCount} lớp, ` : "")
+        + `đổi giờ ${d.movedCount} lớp, xếp mới ${d.scheduledCount} lớp`
         + (clearWaiting && d.waiting?.some((w) => w.wasPlaced)
           ? `, đưa ${d.waiting.filter((w) => w.wasPlaced).length} lớp chưa gỡ được về chờ xếp.`
           : "."),
@@ -211,7 +220,8 @@ export default function ManualEntryPage({
   const draftWasPlacedWaiting = (repairDraft?.waiting || []).filter((w) => w.wasPlaced);
   const canApplyDraft = Boolean(
     repairDraft && (
-      repairDraft.movedCount > 0
+      repairDraft.teacherChangeCount > 0
+      || repairDraft.movedCount > 0
       || repairDraft.scheduledCount > 0
       || (clearWaiting && draftWasPlacedWaiting.length > 0)
     ),
@@ -875,16 +885,39 @@ export default function ManualEntryPage({
                 <li>Các lớp đang chờ xếp có đủ điều kiện giờ rảnh</li>
               </ul>
             </div>
-            <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={repairTestMode}
-                disabled={repairing}
-                onChange={(e) => setRepairTestMode(e.target.checked)}
-              />
-              <span>Dùng cả giờ rảnh sinh tự động (kiểm thử) khi tìm khung giờ thay thế.</span>
-            </label>
+            <div className="space-y-2 rounded-md border p-3">
+              <div className="font-medium text-xs">Tùy chọn luồng tự động (chỉ áp dụng trên bản tạm):</div>
+              <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={repairAssignMissing}
+                  disabled={repairing}
+                  onChange={(e) => setRepairAssignMissing(e.target.checked)}
+                />
+                <span>Tự động phân công giảng viên cho lớp còn trống trước khi xoay giờ.</span>
+              </label>
+              <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={repairFallbackGuest}
+                  disabled={repairing}
+                  onChange={(e) => setRepairFallbackGuest(e.target.checked)}
+                />
+                <span>Fallback sang giảng viên thỉnh giảng cho các lớp cơ hữu còn kẹt xung đột.</span>
+              </label>
+              <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={repairTestMode}
+                  disabled={repairing}
+                  onChange={(e) => setRepairTestMode(e.target.checked)}
+                />
+                <span>Dùng cả giờ rảnh sinh tự động và ứng viên cùng học phần / CTĐT (kiểm thử).</span>
+              </label>
+            </div>
             {repairError && <Notice tone="red">{repairError}</Notice>}
           </div>
           <DialogFooter>
@@ -902,7 +935,9 @@ export default function ManualEntryPage({
           <DialogHeader className="border-b px-6 py-4">
             <DialogTitle>Bản tạm sửa tự động (chưa ghi vào database)</DialogTitle>
             <DialogDescription>
-              Trạng thái bộ giải: {repairDraft?.status} · Chế độ: {repairDraft?.mode === "test" ? "Kiểm thử (gồm giờ rảnh tự sinh)" : "Chính thức (giờ rảnh đã xác nhận)"}.{" "}
+              Trạng thái bộ giải: {repairDraft?.status}
+              {repairDraft?.attempts != null ? ` · ${repairDraft.attempts} lượt/${repairDraft.elapsedSeconds ?? 0}s (giới hạn ${repairDraft.timeLimitSeconds ?? 30}s)` : ""}
+              {" · "}Chế độ: {repairDraft?.mode === "test" ? "Kiểm thử" : "Chính thức"}.{" "}
               {repairDraft?.canConfirm
                 ? "Hãy đối chiếu trước khi xác nhận ghi."
                 : "Không có thay đổi mới nào để áp dụng — bạn có thể đóng hoặc huỷ bản tạm."}
@@ -911,6 +946,12 @@ export default function ManualEntryPage({
           <div className="max-h-[64vh] space-y-4 overflow-y-auto px-6 py-4 text-sm">
             {repairDraft && (
               <>
+                {repairDraft.timeoutMessage && (
+                  <Notice tone="amber" icon={TriangleAlert}>
+                    {repairDraft.timeoutMessage}
+                  </Notice>
+                )}
+
                 <div className="overflow-x-auto rounded-md border bg-background">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-muted/60">
@@ -953,6 +994,22 @@ export default function ManualEntryPage({
                       (nếu không bật, các lớp này giữ nguyên giờ cũ và vẫn có thể còn xung đột như bảng trên).
                     </span>
                   </label>
+                )}
+
+                {repairDraft.teacherChangeCount > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-medium">Đổi / phân công giảng viên ({repairDraft.teacherChangeCount} lớp):</div>
+                    <div className="rounded-md border bg-background p-2.5 text-xs space-y-1">
+                      {repairDraft.teacherChanges.map((item) => (
+                        <div key={`tc-${item.sectionId}-${item.reason}`} className="truncate" title={`${item.classCode || ""} ${item.courseName || ""}`}>
+                          <span className="text-muted-foreground tabular-nums">#{item.sectionId}</span>{" "}
+                          <strong>{item.classCode || item.courseName}</strong>
+                          {item.reason === "fallback_guest" ? " [fallback TG]" : " [phân công GV]"}:{" "}
+                          {item.oldTeacherName || "Chưa phân công"} → <strong>{item.newTeacherName}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
                 {repairDraft.movedCount > 0 && (

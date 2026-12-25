@@ -191,3 +191,71 @@ def test_confirm_commits_atomically_to_db(repair_env, clear_waiting, expected_te
         saved = load_data_from_db()["data"]
     assert saved["sections"][str(moved_id)]["original_slot"] == 13
     assert saved["sections"][str(waiting_id)]["original_slot"] == expected_w_slot
+
+
+def test_full_flow_assign_missing_and_fallback_guest_draft_only(repair_env):
+    client, data = repair_env
+    # Add placeholder teacher (0), eligible GUEST teacher (2), and missing-teacher section (4)
+    data["teachers"][0] = {"id": 0, "name": "Chua phan cong", "type": "GUEST", "placeholder": True}
+    data["teachers"][2] = {
+        "id": 2, "name": "GV Thinh Giang", "type": "GUEST",
+        "availability_source": "declared", "programs": ["ECE"],
+    }
+    data["manual_teacher_windows"][2] = [1, 2, 13, 14, 25, 26]
+    # Approve GV Thinh Giang as fallback for sections 2 & 3 (and course/program for test mode)
+    data["sections"][2]["replacement_teacher_ids"] = [2]
+    data["sections"][3]["replacement_teacher_ids"] = [2]
+    data["sections"][4] = {
+        "id": 4, "teacher_id": 0, "teacher_ids": [0], "teacher_type": "GUEST",
+        "course_id": 0, "course_name": "Course 1", "class_code": "ECE101-2",
+        "program": 0, "program_ids": [0], "program_raw": "ECE", "cohort": "K68",
+        "duration": 2, "room_type": "LT", "day": None, "period_start": None, "period_end": None,
+        "original_slot": None, "time_assumed": True, "time_source": "auto",
+        "replacement_teacher_ids": [2],
+        "location": "Hòa Lạc", "teaching_mode": "Trực tiếp",
+    }
+    data["submissions"][4] = []
+
+    # Invalid timeLimitSeconds rejected
+    assert client.post(
+        "/api/manual/sections/auto-repair/preview",
+        json={"timeLimitSeconds": 2},
+    ).status_code == 400
+
+    before = copy.deepcopy(STATE["data"])
+    res = client.post(
+        "/api/manual/sections/auto-repair/preview",
+        json={
+            "mode": "confirmed",
+            "assignMissingTeachers": True,
+            "fallbackGuestTeachers": True,
+        },
+    )
+    assert res.status_code == 200, res.get_json()
+    draft = res.get_json()["draft"]
+    assert draft["timeLimitSeconds"] == 30
+    assert draft["attempts"] >= 1
+    assert draft["afterConflicts"]["teachers"] == 0
+    assert draft["afterConflicts"]["campuses"] == 0
+
+    reasons = {tc["sectionId"]: tc["reason"] for tc in draft["teacherChanges"]}
+    assert reasons.get(4) == "assign_missing"
+    assert any(r == "fallback_guest" for r in reasons.values())
+
+    # Preview must NEVER mutate STATE["data"]
+    assert STATE["data"] == before
+
+    cf = client.post(
+        "/api/manual/sections/auto-repair/confirm",
+        json={"draftId": draft["draftId"], "clearWaiting": False},
+    )
+    assert cf.status_code == 200, cf.get_json()
+    assert STATE["data"]["sections"][4]["teacher_id"] == 2
+    assert STATE["data"]["sections"][4]["original_slot"] is not None
+    assert cf.get_json()["conflicts"]["teachers"] == 0
+
+    with client.application.app_context():
+        saved = load_data_from_db()["data"]
+    assert saved["sections"]["4"]["teacher_id"] == 2
+    assert saved["sections"]["4"]["original_slot"] is not None
+

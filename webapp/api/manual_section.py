@@ -283,9 +283,24 @@ def api_auto_repair_preview(data):
     mode = body.get("mode", "confirmed")
     if mode not in ("confirmed", "test"):
         return loi("Chế độ sửa tự động không hợp lệ.")
+    assign_missing = body.get("assignMissingTeachers", False)
+    fallback_guest = body.get("fallbackGuestTeachers", False)
+    time_limit = body.get("timeLimitSeconds", 30)
+    if not isinstance(assign_missing, bool) or not isinstance(fallback_guest, bool):
+        return loi("Tùy chọn phân công / fallback giảng viên phải là true hoặc false.")
+    if isinstance(time_limit, bool) or not isinstance(time_limit, int) or not (5 <= time_limit <= 60):
+        return loi("Giới hạn thời gian phải từ 5 đến 60 giây.")
 
     visible = _visible_slots_map(data, STATE["overrides"])
-    draft = plan_auto_repair_draft(data, visible, overrides=STATE["overrides"], mode=mode)
+    draft = plan_auto_repair_draft(
+        data,
+        visible,
+        overrides=STATE["overrides"],
+        mode=mode,
+        time_limit=time_limit,
+        assign_missing_teachers=assign_missing,
+        fallback_guest_teachers=fallback_guest,
+    )
     STATE["auto_repair_draft"] = {
         "owner": g.current_user["id"],
         "draftId": draft["draftId"],
@@ -321,8 +336,30 @@ def api_auto_repair_confirm(data):
     working_overrides = copy.deepcopy(previous["overrides"])
     working_bo_ghim = set(previous["bo_ghim"])
     changed_sids = []
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
-    # 1. Clear import lock on moved sections before applying their new auto times
+    # 1. Apply approved lecturer assignments/fallbacks first (preserving slots until step 2)
+    for tc in draft.get("teacherChanges", []):
+        sid = tc["sectionId"]
+        tid = tc["newTeacherId"]
+        sec = working["sections"].get(sid)
+        teacher = working["teachers"].get(tid)
+        if sec is None or teacher is None:
+            continue
+        sec["teacher_id"], sec["teacher_ids"] = tid, [tid]
+        sec["teacher_type"] = teacher["type"]
+        sec["replacement_teacher_ids"] = [
+            cand for cand in sec.get("replacement_teacher_ids", [])
+            if cand != tid and cand in working["teachers"]
+            and working["teachers"][cand].get("type") == teacher["type"]
+        ]
+        sec["availability_assumed"] = False
+        working.setdefault("teacher_assignment_history", []).append({
+            **tc, "mode": draft.get("mode"), "savedAt": now, "savedBy": g.current_user["username"],
+        })
+        changed_sids.append(sid)
+
+    # 2. Clear import lock on moved sections before applying their new auto times
     to_apply = [*draft.get("moved", []), *draft.get("scheduled", [])]
     for item in to_apply:
         sid = item["sectionId"]
@@ -332,7 +369,7 @@ def api_auto_repair_confirm(data):
     if to_apply:
         changed_sids.extend(_apply_scheduled_times(working, to_apply, working_overrides, working_bo_ghim))
 
-    # 2. Optionally move unsolvable previously-placed import/auto sections to waiting
+    # 3. Optionally move unsolvable previously-placed import/auto sections to waiting
     if clear_waiting:
         for item in draft.get("waiting", []):
             if not item.get("wasPlaced"):
@@ -360,7 +397,7 @@ def api_auto_repair_confirm(data):
     try:
         _commit_working_state(
             previous, working, working_overrides, working_bo_ghim,
-            changed_sids, reset_solver_meta=True,
+            list(dict.fromkeys(changed_sids)), reset_solver_meta=True,
         )
         STATE.pop("auto_repair_draft", None)
     except PersistenceError:

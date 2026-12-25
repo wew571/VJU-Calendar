@@ -1,15 +1,21 @@
 # -*- coding: utf-8 -*-
 """Draft-only auto-repair planner for imported/auto-scheduled timetable conflicts.
 
-Never mutates `data` or writes to the database. Produces a preview draft that
-moves ONLY unlocked `chot.tuFile` (import-locked) and `time_source == 'auto'`
-sections, plus fills eligible unscheduled sections. Manually locked (`chot`
-without `tuFile`), `manual`, and overridden sections are never moved.
+Never mutates `data` or writes to the database. Supports optional full-flow
+stages on an isolated deepcopy:
+  1. Auto-assign missing lecturers (`assign_unassigned`)
+  2. Multi-start CP-SAT time repair with random seeds (default 30s budget)
+  3. Optional fallback to GUEST lecturers for stuck RESIDENT sections
+
+Manually locked (`chot` without `tuFile`), `manual`, and real overridden
+sections are never moved or reassigned.
 """
 
 from collections import Counter, defaultdict
+import copy
 import hashlib
 import json
+from time import monotonic
 import uuid
 
 from ortools.sat.python import cp_model
@@ -19,8 +25,13 @@ from domain.availability import valid_starts_from_slots
 from domain.bo_qua import la_don_vi_dieu_phoi
 from domain.imported_conflict_repair import is_import_lock
 from domain.nhom_sinh_vien import cac_cap_can_ne
+from domain.teacher_assignment import assign_unassigned
 from domain.teacher_replacement import _conflicts, _other_conflicts, teacher_ids
+from domain.teachers import chuong_trinh_theo_gv
 from domain.time_auto_schedule import _format_time_label, _valid_time
+
+DEFAULT_TIME_LIMIT_SECONDS = 30
+MAX_MULTI_START_ATTEMPTS = 6
 
 
 def dataset_fingerprint(data, overrides=None):
@@ -131,109 +142,72 @@ def _classify_section(data, sid, overrides, visible_slots):
     return "manual_time"
 
 
-def plan_auto_repair_draft(
+def _set_working_teacher(working, sid, tid):
+    sec = working["sections"][sid]
+    teacher = working["teachers"][tid]
+    sec["teacher_id"] = tid
+    sec["teacher_ids"] = [tid]
+    sec["teacher_type"] = teacher["type"]
+
+
+def _apply_stage_assign_missing(working, working_visible, working_overrides, mode, time_limit):
+    """Run existing `assign_unassigned` on the deepcopy and return teacher changes."""
+    fixed_slots = {}
+    for sid, sec in working["sections"].items():
+        if not sc.khoa_phai_xep(sec) or la_don_vi_dieu_phoi(working, sec):
+            continue
+        cls = _classify_section(working, sid, working_overrides, working_visible)
+        if cls in ("manual_lock", "override", "manual_time") and working_visible.get(sid) is not None:
+            fixed_slots[sid] = working_visible[sid]
+        elif is_import_lock(sec) and working_visible.get(sid) is not None:
+            fixed_slots[sid] = working_visible[sid]
+
+    report = assign_unassigned(working, working_visible, fixed_slots, mode=mode, time_limit=max(1, time_limit))
+    changes = []
+    for item in report.get("assignments", []):
+        sid = item["sectionId"]
+        new_tid = item["teacherId"]
+        sec = working["sections"][sid]
+        old_tid = sec["teacher_id"]
+        old_t = working["teachers"].get(old_tid, {})
+        new_t = working["teachers"].get(new_tid, {})
+        _set_working_teacher(working, sid, new_tid)
+        changes.append({
+            "sectionId": sid,
+            "classCode": sec.get("class_code"),
+            "courseName": sec.get("course_name"),
+            "oldTeacherId": old_tid,
+            "oldTeacherName": old_t.get("name"),
+            "newTeacherId": new_tid,
+            "newTeacherName": new_t.get("name"),
+            "newTeacherType": new_t.get("type"),
+            "reason": "assign_missing",
+            "tier": item.get("tier"),
+        })
+    return changes
+
+
+def _solve_time_model(
     data,
     visible_slots,
-    overrides=None,
-    mode="confirmed",
-    time_limit=15,
+    groups,
+    movable_sids,
+    target_sids,
+    active_sids,
+    accepted_sources,
+    pairs,
+    *,
+    seed=0,
+    time_limit=10,
 ):
-    """Build a non-destructive repair preview draft using CP-SAT.
-
-    Moves ONLY unlocked `chot.tuFile` and `time_source == 'auto'` sections
-    (keeping `chot` manual locks, `manual` times, and `overrides` fixed), and
-    attempts to place eligible unscheduled sections.
-    """
-    if mode not in ("confirmed", "test"):
-        raise ValueError("Chế độ sửa tự động không hợp lệ.")
-
+    """Build and solve one CP-SAT attempt with the given random seed."""
     sections = data["sections"]
     teachers = data["teachers"]
     params = data["params"]
     spd = params["slotsPerDay"]
     max_slots = params["numDays"] * spd
     capacity = {"LT": params["ltPool"], "LAB": params["labPool"]}
-    accepted_sources = {"declared", "generated"} if mode == "test" else {"declared"}
 
-    before_occ = _active_occupancy(data, visible_slots)
-    pairs = cac_cap_can_ne(data)
-    before_summary = summarize_conflicts(data, visible_slots)
-
-    # Classify every section
-    kinds = {sid: _classify_section(data, sid, overrides, visible_slots) for sid in sections}
-    groups = [tuple(sorted(g)) for g in sc.cac_nhom_hoc_chung(data)]
-    grouped = {sid for g in groups for sid in g}
-    groups.extend((sid,) for sid in sorted(set(sections) - grouped))
-
-    movable_sids = set()
-    target_sids = set()
-    skipped = []
-    skip_reasons = {
-        "manual_lock": "Người dùng đã chốt tay",
-        "override": "Đã ghim tay trên lưới",
-        "manual_time": "Giờ nhập thủ công",
-    }
-
-    for group in groups:
-        g_kinds = {sid: kinds[sid] for sid in group}
-        if all(k == "external" for k in g_kinds.values()):
-            continue
-        if any(k in ("manual_lock", "override", "manual_time") for k in g_kinds.values()):
-            for sid in group:
-                k = g_kinds[sid]
-                if k in skip_reasons:
-                    skipped.append({
-                        "sectionId": sid,
-                        "classCode": sections[sid].get("class_code"),
-                        "courseName": sections[sid].get("course_name"),
-                        "reason": skip_reasons[k],
-                    })
-                elif k == "movable":
-                    skipped.append({
-                        "sectionId": sid,
-                        "classCode": sections[sid].get("class_code"),
-                        "courseName": sections[sid].get("course_name"),
-                        "reason": "Học chung với lớp đã chốt/ghim tay",
-                    })
-            continue
-        # Only move/schedule if all active members are movable or unscheduled
-        active = [sid for sid in group if g_kinds[sid] in ("movable", "unscheduled")]
-        if not active:
-            continue
-        slots = {visible_slots.get(sid) for sid in active if g_kinds[sid] == "movable"}
-        if len(slots) > 1:
-            for sid in active:
-                skipped.append({
-                    "sectionId": sid,
-                    "classCode": sections[sid].get("class_code"),
-                    "courseName": sections[sid].get("course_name"),
-                    "reason": "Nhóm học chung đang lệch giờ nhau",
-                })
-            continue
-        for sid in active:
-            if g_kinds[sid] == "movable":
-                movable_sids.add(sid)
-            else:
-                target_sids.add(sid)
-
-    active_sids = movable_sids | target_sids
-    if not active_sids:
-        return {
-            "draftId": uuid.uuid4().hex[:12],
-            "mode": mode,
-            "status": "NO_TARGETS",
-            "baseFingerprint": dataset_fingerprint(data, overrides),
-            "beforeConflicts": before_summary,
-            "afterConflicts": before_summary,
-            "afterConflictsKeepPlaced": before_summary,
-            "movedCount": 0, "moved": [],
-            "scheduledCount": 0, "scheduled": [],
-            "waitingCount": 0, "waiting": [],
-            "skippedCount": len(skipped), "skipped": skipped,
-            "canConfirm": False,
-        }
-
-    # Build fixed obstacle reservations from all non-active sections with valid visible slots
     representative = sc.dai_dien_hoc_chung(data)
     teacher_fixed = Counter()
     room_fixed = Counter()
@@ -306,7 +280,6 @@ def plan_auto_repair_draft(
             tids = teacher_ids(sx)
             opts = set()
             if x in movable_sids and current_slot is not None:
-                # Always allow staying at the imported/auto slot (even if teacher free form omits it)
                 opts.add(current_slot)
             if any(teachers.get(tid, {}).get("placeholder") for tid in tids):
                 if not opts:
@@ -400,7 +373,6 @@ def plan_auto_repair_draft(
         for x in members:
             variables[x] = (start, present, sections[x]["duration"], feasible_starts)
 
-    # Hard constraints: zero teacher double-booking, room pool overflow, or same-day campus split
     for flags in teacher_use.values():
         model.AddAtMostOne(flags)
     for (room, period), flags in room_use.items():
@@ -413,53 +385,312 @@ def plan_auto_repair_draft(
     for flags in campuses_by_day.values():
         model.AddAtMostOne(flags)
 
-    # Soft student-group non-overlap (prefer zero clashes without dropping classes needlessly)
     violations = sc._rang_buoc_nhom_sinh_vien(model, pairs, variables, fixed_times)
     if violations:
         objective.append(-w_student_ok * sum(violations))
 
     if not objective:
-        return {
-            "draftId": uuid.uuid4().hex[:12],
-            "mode": mode,
-            "status": "NO_CANDIDATES",
-            "baseFingerprint": dataset_fingerprint(data, overrides),
-            "beforeConflicts": before_summary,
-            "afterConflicts": before_summary,
-            "afterConflictsKeepPlaced": before_summary,
-            "movedCount": 0, "moved": [],
-            "scheduledCount": 0, "scheduled": [],
-            "waitingCount": len(active_sids),
-            "waiting": [
-                {
-                    "sectionId": sid,
-                    "classCode": sections[sid].get("class_code"),
-                    "courseName": sections[sid].get("course_name"),
-                    "reason": reasons.get(sid, "CONFLICT_OR_TIMEOUT"),
-                    "wasPlaced": sid in movable_sids,
-                }
-                for sid in sorted(active_sids)
-            ],
-            "skippedCount": len(skipped), "skipped": skipped,
-            "canConfirm": False,
-        }
+        return "NO_CANDIDATES", None, reasons
 
     model.Maximize(sum(objective))
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = time_limit
+    solver.parameters.max_time_in_seconds = max(0.5, float(time_limit))
     solver.parameters.num_search_workers = 4
+    solver.parameters.random_seed = int(seed)
+    if seed > 0:
+        solver.parameters.randomize_search = True
     status = solver.Solve(model)
     status_name = solver.StatusName(status)
-
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return status_name, None, reasons
+
+    placed_map = {}
+    for flag, slot, members in decisions:
+        if solver.Value(flag):
+            for sid in members:
+                placed_map[sid] = slot
+    return status_name, placed_map, reasons
+
+
+def _solution_score(data, visible_slots, active_sids, movable_sids, placed_map):
+    """Lower tuple is better: hard conflicts, student clashes, dropped placed, waiting, moved."""
+    after_vis = dict(visible_slots or {})
+    moved_count = 0
+    waiting_placed = 0
+    waiting_total = 0
+    for sid in active_sids:
+        slot = placed_map.get(sid)
+        if slot is None:
+            after_vis[sid] = None
+            waiting_total += 1
+            if sid in movable_sids:
+                waiting_placed += 1
+        else:
+            after_vis[sid] = slot
+            if sid in movable_sids and slot != visible_slots[sid]:
+                moved_count += 1
+    summary = summarize_conflicts(data, after_vis)
+    hard = summary["teachers"] + summary["campuses"] + summary["rooms"] + summary["blockIssues"]
+    return (hard, summary["students"], waiting_placed, waiting_total, moved_count), summary
+
+
+def _apply_stage_fallback_guest(
+    working,
+    working_visible,
+    placed_map,
+    active_sids,
+    movable_sids,
+    accepted_sources,
+    mode,
+    pairs,
+):
+    """Fallback stuck/unplaced RESIDENT sections to eligible GUEST lecturers (deepcopy only)."""
+    sections = working["sections"]
+    teachers = working["teachers"]
+    params = working["params"]
+    spd = params["slotsPerDay"]
+    capacity = {"LT": params["ltPool"], "LAB": params["labPool"]}
+
+    shared = {sid for group in sc.cac_nhom_hoc_chung(working) for sid in group}
+    by_course = defaultdict(set)
+    for sec in sections.values():
+        if sec.get("course_id") is not None:
+            by_course[sec["course_id"]].update(teacher_ids(sec))
+    teacher_programs = chuong_trinh_theo_gv(working)
+
+    # Current occupancy from placed_map + non-active visible slots
+    current_vis = dict(working_visible or {})
+    for sid in active_sids:
+        current_vis[sid] = placed_map.get(sid)
+
+    occ = _active_occupancy(working, current_vis)
+    t_busy = set()
+    c_days = defaultdict(set)
+    room_load = Counter()
+    existing_load = Counter()
+    for sid, (tids, slot) in occ.items():
+        sec = sections[sid]
+        campus = sc.khu_vuc(sec)
+        for tid in tids:
+            if not teachers.get(tid, {}).get("placeholder"):
+                existing_load[tid] += sec["duration"]
+                t_busy.update((tid, q) for q in range(slot, slot + sec["duration"]))
+                if campus:
+                    c_days[tid, slot // spd].add(campus)
+        for q in range(slot, slot + sec["duration"]):
+            room_load[sec["room_type"], q] += 1
+
+    # Target only active unplaced RESIDENT sections (single lecturer, non-shared)
+    targets = [
+        sid for sid in sorted(active_sids)
+        if sid not in placed_map
+        and sid not in shared
+        and len(teacher_ids(sections[sid])) == 1
+        and not teachers.get(sections[sid]["teacher_id"], {}).get("placeholder")
+        and sections[sid].get("teacher_type") == "RESIDENT"
+    ]
+    if not targets:
+        return []
+
+    student_neighbors = defaultdict(set)
+    for a, b in pairs:
+        student_neighbors[a].add(b)
+        student_neighbors[b].add(a)
+
+    changes = []
+    for sid in targets:
+        sec = sections[sid]
+        old_tid = sec["teacher_id"]
+        old_t = teachers[old_tid]
+        duration = sec["duration"]
+        campus = sc.khu_vuc(sec)
+        blocks = sc.khoi_ca_hoc(sec)
+        programs = {p.lower() for p in sc.section_program_names(working, sec)}
+
+        # Candidate GUEST lecturers ordered by tier then workload
+        tiers = {}
+        for tid in sec.get("replacement_teacher_ids", []):
+            if tid in teachers and teachers[tid].get("type") == "GUEST" and not teachers[tid].get("placeholder"):
+                tiers[tid] = 0
+        if mode == "test":
+            for tid in by_course[sec.get("course_id")]:
+                if tid in teachers and teachers[tid].get("type") == "GUEST" and not teachers[tid].get("placeholder"):
+                    tiers.setdefault(tid, 1)
+            for tid, progs in teacher_programs.items():
+                if tid in teachers and teachers[tid].get("type") == "GUEST" and not teachers[tid].get("placeholder"):
+                    if programs & {p.lower() for p in progs}:
+                        tiers.setdefault(tid, 2)
+
+        old_slot = working_visible.get(sid) if sid in movable_sids else None
+        best = None  # (student_clash, tier, load, not_same_slot, slot, tid)
+        for tid, tier in sorted(tiers.items(), key=lambda kv: (kv[1], existing_load[kv[0]], kv[0])):
+            if teachers[tid].get("availability_source") not in accepted_sources:
+                continue
+            windows = working.get("manual_teacher_windows", {}).get(tid, [])
+            starts = set(valid_starts_from_slots(windows, duration, spd))
+            starts &= set(sc.valid_starts(params["numDays"], spd, duration, "GUEST"))
+            if blocks:
+                starts = {s for s in starts if sc._gon_trong_khoi(s, duration, spd, blocks)}
+            for slot in sorted(starts):
+                periods = range(slot, slot + duration)
+                day = slot // spd
+                if any((tid, q) in t_busy for q in periods):
+                    continue
+                if campus and (c_days[tid, day] - {campus}):
+                    continue
+                if any(room_load[sec["room_type"], q] >= capacity[sec["room_type"]] for q in periods):
+                    continue
+                s_clash = sum(
+                    1 for other in student_neighbors[sid]
+                    if current_vis.get(other) is not None
+                    and slot < current_vis[other] + sections[other]["duration"]
+                    and current_vis[other] < slot + duration
+                )
+                key = (s_clash, tier, existing_load[tid], 0 if slot == old_slot else 1, slot, tid)
+                if best is None or key < best:
+                    best = key
+                if s_clash == 0 and tier == 0 and slot == old_slot:
+                    break
+
+        if best is None:
+            continue
+        _s_clash, tier, _load, _not_same, new_slot, new_tid = best
+        new_t = teachers[new_tid]
+        _set_working_teacher(working, sid, new_tid)
+        placed_map[sid] = new_slot
+        current_vis[sid] = new_slot
+        periods = range(new_slot, new_slot + duration)
+        t_busy.update((new_tid, q) for q in periods)
+        if campus:
+            c_days[new_tid, new_slot // spd].add(campus)
+        for q in periods:
+            room_load[sec["room_type"], q] += 1
+        existing_load[new_tid] += duration
+        changes.append({
+            "sectionId": sid,
+            "classCode": sec.get("class_code"),
+            "courseName": sec.get("course_name"),
+            "oldTeacherId": old_tid,
+            "oldTeacherName": old_t.get("name"),
+            "newTeacherId": new_tid,
+            "newTeacherName": new_t.get("name"),
+            "newTeacherType": "GUEST",
+            "reason": "fallback_guest",
+            "tier": tier,
+        })
+    return changes
+
+
+def plan_auto_repair_draft(
+    data,
+    visible_slots,
+    overrides=None,
+    mode="confirmed",
+    time_limit=DEFAULT_TIME_LIMIT_SECONDS,
+    assign_missing_teachers=False,
+    fallback_guest_teachers=False,
+):
+    """Build a non-destructive repair preview draft using multi-start CP-SAT.
+
+    Moves ONLY unlocked `chot.tuFile` and `time_source == 'auto'` sections
+    (keeping `chot` manual locks, `manual` times, and real `overrides` fixed).
+    Optionally assigns missing lecturers first and/or falls back stuck RESIDENT
+    sections to eligible GUEST lecturers — all strictly on an isolated deepcopy.
+    """
+    if mode not in ("confirmed", "test"):
+        raise ValueError("Chế độ sửa tự động không hợp lệ.")
+    time_limit = max(5, min(60, int(time_limit)))
+    start_time = monotonic()
+    deadline = start_time + time_limit
+
+    working = copy.deepcopy(data)
+    working_overrides = copy.deepcopy(overrides or {})
+    working_visible = dict(visible_slots or {})
+    base_fp = dataset_fingerprint(data, overrides)
+    before_summary = summarize_conflicts(data, visible_slots)
+    accepted_sources = {"declared", "generated"} if mode == "test" else {"declared"}
+    pairs = cac_cap_can_ne(working)
+
+    # Stage 1 (optional): auto-assign missing lecturers on the isolated deepcopy
+    teacher_changes = []
+    if assign_missing_teachers:
+        assign_budget = max(2, min(8, (deadline - monotonic()) * 0.25))
+        teacher_changes.extend(
+            _apply_stage_assign_missing(working, working_visible, working_overrides, mode, assign_budget)
+        )
+
+    sections = working["sections"]
+    spd = working["params"]["slotsPerDay"]
+    kinds = {sid: _classify_section(working, sid, working_overrides, working_visible) for sid in sections}
+    groups = [tuple(sorted(g)) for g in sc.cac_nhom_hoc_chung(working)]
+    grouped = {sid for g in groups for sid in g}
+    groups.extend((sid,) for sid in sorted(set(sections) - grouped))
+
+    movable_sids = set()
+    target_sids = set()
+    skipped = []
+    skip_reasons = {
+        "manual_lock": "Người dùng đã chốt tay",
+        "override": "Đã ghim tay trên lưới",
+        "manual_time": "Giờ nhập thủ công",
+    }
+
+    for group in groups:
+        g_kinds = {sid: kinds[sid] for sid in group}
+        if all(k == "external" for k in g_kinds.values()):
+            continue
+        if any(k in ("manual_lock", "override", "manual_time") for k in g_kinds.values()):
+            for sid in group:
+                k = g_kinds[sid]
+                if k in skip_reasons:
+                    skipped.append({
+                        "sectionId": sid,
+                        "classCode": sections[sid].get("class_code"),
+                        "courseName": sections[sid].get("course_name"),
+                        "reason": skip_reasons[k],
+                    })
+                elif k == "movable":
+                    skipped.append({
+                        "sectionId": sid,
+                        "classCode": sections[sid].get("class_code"),
+                        "courseName": sections[sid].get("course_name"),
+                        "reason": "Học chung với lớp đã chốt/ghim tay",
+                    })
+            continue
+        active = [sid for sid in group if g_kinds[sid] in ("movable", "unscheduled")]
+        if not active:
+            continue
+        slots = {working_visible.get(sid) for sid in active if g_kinds[sid] == "movable"}
+        if len(slots) > 1:
+            for sid in active:
+                skipped.append({
+                    "sectionId": sid,
+                    "classCode": sections[sid].get("class_code"),
+                    "courseName": sections[sid].get("course_name"),
+                    "reason": "Nhóm học chung đang lệch giờ nhau",
+                })
+            continue
+        for sid in active:
+            if g_kinds[sid] == "movable":
+                movable_sids.add(sid)
+            else:
+                target_sids.add(sid)
+
+    active_sids = movable_sids | target_sids
+    if not active_sids and not teacher_changes:
         return {
             "draftId": uuid.uuid4().hex[:12],
             "mode": mode,
-            "status": status_name,
-            "baseFingerprint": dataset_fingerprint(data, overrides),
+            "status": "NO_TARGETS",
+            "baseFingerprint": base_fp,
+            "timeLimitSeconds": time_limit,
+            "elapsedSeconds": round(monotonic() - start_time, 2),
+            "attempts": 0,
+            "timeoutMessage": None,
             "beforeConflicts": before_summary,
             "afterConflicts": before_summary,
             "afterConflictsKeepPlaced": before_summary,
+            "teacherChangeCount": 0, "teacherChanges": [],
             "movedCount": 0, "moved": [],
             "scheduledCount": 0, "scheduled": [],
             "waitingCount": 0, "waiting": [],
@@ -467,30 +698,72 @@ def plan_auto_repair_draft(
             "canConfirm": False,
         }
 
-    placed_map = {}
-    for flag, slot, members in decisions:
-        if solver.Value(flag):
-            for sid in members:
-                placed_map[sid] = slot
+    # Stage 2: multi-start CP-SAT with random_seed within the remaining budget
+    best_placed = None
+    best_score = None
+    best_status = "NO_CANDIDATES"
+    best_reasons = {}
+    attempts = 0
+    for seed in range(MAX_MULTI_START_ATTEMPTS):
+        remaining = deadline - monotonic()
+        if attempts > 0 and remaining < 1.0:
+            break
+        per_attempt = min(max(1.5, remaining), 10.0) if seed < MAX_MULTI_START_ATTEMPTS - 1 else max(1.0, remaining)
+        attempts += 1
+        status_name, placed_map, reasons = _solve_time_model(
+            working, working_visible, groups, movable_sids, target_sids,
+            active_sids, accepted_sources, pairs, seed=seed, time_limit=per_attempt,
+        )
+        if best_reasons == {}:
+            best_reasons = reasons
+        if status_name == "NO_CANDIDATES":
+            best_status = status_name
+            best_reasons = reasons
+            break
+        if placed_map is None:
+            if best_placed is None:
+                best_status = status_name
+            continue
+        score, summary = _solution_score(working, working_visible, active_sids, movable_sids, placed_map)
+        if best_score is None or score < best_score:
+            best_score = score
+            best_placed = placed_map
+            best_status = status_name
+            best_reasons = reasons
+        # Early exit once completely clean
+        if score[0] == 0 and score[1] == 0 and score[3] == 0:
+            break
+
+    if best_placed is None:
+        best_placed = {}
+
+    # Stage 3 (optional): fallback stuck/unplaced RESIDENT sections to GUEST lecturers
+    if fallback_guest_teachers:
+        teacher_changes.extend(
+            _apply_stage_fallback_guest(
+                working, working_visible, best_placed, active_sids,
+                movable_sids, accepted_sources, mode, pairs,
+            )
+        )
 
     moved = []
     scheduled = []
     waiting = []
-    after_visible = dict(visible_slots or {})
-    after_visible_keep = dict(visible_slots or {})
+    after_visible = dict(working_visible)
+    after_visible_keep = dict(working_visible)
 
     for sid in sorted(active_sids):
         sec = sections[sid]
-        new_slot = placed_map.get(sid)
+        new_slot = best_placed.get(sid)
         if new_slot is None:
             after_visible[sid] = None
             waiting.append({
                 "sectionId": sid,
                 "classCode": sec.get("class_code"),
                 "courseName": sec.get("course_name"),
-                "reason": reasons.get(sid, "CONFLICT_OR_TIMEOUT"),
+                "reason": best_reasons.get(sid, "CONFLICT_OR_TIMEOUT"),
                 "wasPlaced": sid in movable_sids,
-                "oldTimeLabel": _format_time_label(visible_slots[sid], sec["duration"], spd)[3] if sid in movable_sids else None,
+                "oldTimeLabel": _format_time_label(working_visible[sid], sec["duration"], spd)[3] if sid in movable_sids else None,
             })
             continue
 
@@ -498,7 +771,7 @@ def plan_auto_repair_draft(
         after_visible_keep[sid] = new_slot
         day, p_start, p_end, label = _format_time_label(new_slot, sec["duration"], spd)
         if sid in movable_sids:
-            old_slot = visible_slots[sid]
+            old_slot = working_visible[sid]
             if new_slot != old_slot:
                 _od, _op1, _op2, old_label = _format_time_label(old_slot, sec["duration"], spd)
                 moved.append({
@@ -526,18 +799,37 @@ def plan_auto_repair_draft(
                 "timeLabel": label,
             })
 
-    after_summary = summarize_conflicts(data, after_visible)
-    after_keep_summary = summarize_conflicts(data, after_visible_keep)
-    can_confirm = bool(moved or scheduled or any(w["wasPlaced"] for w in waiting))
+    after_summary = summarize_conflicts(working, after_visible)
+    after_keep_summary = summarize_conflicts(working, after_visible_keep)
+    elapsed = round(monotonic() - start_time, 2)
+    can_confirm = bool(teacher_changes or moved or scheduled or any(w["wasPlaced"] for w in waiting))
+
+    timeout_msg = None
+    if best_status in ("UNKNOWN", "NO_CANDIDATES") and not best_placed and not teacher_changes:
+        timeout_msg = (
+            f"Đã thử {attempts} lượt trong {elapsed}s (giới hạn {time_limit}s) "
+            "nhưng không tìm được phương án phù hợp. Hãy kiểm tra giờ rảnh giảng viên hoặc bật thêm tùy chọn phân công/fallback."
+        )
+    elif elapsed >= time_limit * 0.95 and (after_summary["total"] > 0 or waiting):
+        timeout_msg = (
+            f"Đã chạm giới hạn {time_limit}s sau {attempts} lượt thử (giữ nghiệm tốt nhất): "
+            f"vẫn còn {after_summary['total']} xung đột và {len(waiting)} lớp chưa xếp được."
+        )
 
     return {
         "draftId": uuid.uuid4().hex[:12],
         "mode": mode,
-        "status": status_name,
-        "baseFingerprint": dataset_fingerprint(data, overrides),
+        "status": best_status,
+        "baseFingerprint": base_fp,
+        "timeLimitSeconds": time_limit,
+        "elapsedSeconds": elapsed,
+        "attempts": attempts,
+        "timeoutMessage": timeout_msg,
         "beforeConflicts": before_summary,
         "afterConflicts": after_summary,
         "afterConflictsKeepPlaced": after_keep_summary,
+        "teacherChangeCount": len(teacher_changes),
+        "teacherChanges": teacher_changes,
         "movedCount": len(moved),
         "moved": moved,
         "scheduledCount": len(scheduled),

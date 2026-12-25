@@ -438,14 +438,14 @@ export function AppDataProvider({ children }) {
 
   const getSectionConflicts = useCallback(() => scheduler.getSectionConflicts(), []);
 
-  const previewAutoRepair = useCallback((mode = "confirmed") => runAction(
-    () => scheduler.previewAutoRepair(mode),
+  const previewAutoRepair = useCallback((options = "confirmed") => runAction(
+    () => scheduler.previewAutoRepair(options),
     {
       messageFn: (res) => {
         const d = res?.draft;
-        return d
-          ? `Đã dựng bản tạm sửa tự động (${d.movedCount} đổi giờ, ${d.scheduledCount} xếp mới, ${d.waitingCount} chờ xếp) — chưa ghi vào database.`
-          : "Đã dựng bản tạm sửa tự động.";
+        if (!d) return "Đã dựng bản tạm sửa tự động.";
+        const gv = d.teacherChangeCount ? `${d.teacherChangeCount} đổi GV, ` : "";
+        return `Đã dựng bản tạm sửa tự động (${gv}${d.movedCount} đổi giờ, ${d.scheduledCount} xếp mới, ${d.waitingCount} chờ xếp, ${d.attempts ?? 1} lượt/${d.elapsedSeconds ?? 0}s) — chưa ghi vào database.`;
       },
       errorPrefix: "Không dựng được bản tạm",
     },
@@ -457,9 +457,9 @@ export function AppDataProvider({ children }) {
       onSuccess: apDungPhanHoi,
       messageFn: (res) => {
         const d = res?.appliedRepair;
-        return d
-          ? `Đã ghi bản sửa tự động vào database (${d.movedCount} đổi giờ, ${d.scheduledCount} xếp mới).`
-          : "Đã ghi bản sửa tự động vào database.";
+        if (!d) return "Đã ghi bản sửa tự động vào database.";
+        const gv = d.teacherChangeCount ? `${d.teacherChangeCount} đổi GV, ` : "";
+        return `Đã ghi bản sửa tự động vào database (${gv}${d.movedCount} đổi giờ, ${d.scheduledCount} xếp mới).`;
       },
       errorPrefix: "Ghi bản tạm thất bại",
     },

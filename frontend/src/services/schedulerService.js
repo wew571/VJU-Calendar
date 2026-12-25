@@ -62,8 +62,11 @@ export const addManualSection = (payload) => apiPost("/api/manual/section", payl
 export const assignUnassignedTeachers = (mode = "confirmed") => apiPost("/api/manual/sections/assign-unassigned", { mode });
 export const autoScheduleTimes = (payload = {}) => apiPost("/api/manual/sections/auto-schedule-times", payload);
 export const getSectionConflicts = () => apiGet("/api/manual/sections/conflicts");
-export const previewAutoRepair = (mode = "confirmed") =>
-  apiPost("/api/manual/sections/auto-repair/preview", { mode });
+export const previewAutoRepair = (options = "confirmed") =>
+  apiPost(
+    "/api/manual/sections/auto-repair/preview",
+    typeof options === "string" ? { mode: options } : options,
+  );
 export const confirmAutoRepair = (draftId, clearWaiting = false) =>
   apiPost("/api/manual/sections/auto-repair/confirm", { draftId, clearWaiting });
 export const discardAutoRepair = () => apiPost("/api/manual/sections/auto-repair/discard", {});
