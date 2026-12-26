@@ -185,7 +185,7 @@ def build_manual_data_from_rows(rows):
         # Gom ca hai nguon CHAC CHAN: gio that trong file, va cot "Số tiết" giao vu
         # ghi. Dong nao co mot trong hai thi cac dong khac cung hoc phan suy theo.
         n = r["duration"] or r.get("soTiet")
-        if n:
+        if n and (not r.get("soTiet") or r["soTiet"] == n):
             so_tiet_da_biet.setdefault(_khoa_hoc_phan(r), []).append(n)
 
     # --- Lop ---
@@ -193,6 +193,7 @@ def build_manual_data_from_rows(rows):
     for idx, r in enumerate(rows):
         tkey = (f"__chua_phan_cong_{idx}" if r.get("chuaPhanCong")
                 else fate_import.khoa_gv(r["teacherName"]))
+        resolution = resolve_duration(r, so_tiet_da_biet, data["params"]["duration"])
         body = {
             # Ca nhom trong MOT danh sach, vai tro ngang nhau (nguoi dau la nguoi
             # ghi dau tien trong o ten cua file).
@@ -205,8 +206,7 @@ def build_manual_data_from_rows(rows):
             # Thu tu: gio THAT trong file (tiet cuoi - tiet dau + 1) > cot "Số
             # tiết" giao vu ghi > suy ra. Gio that thang vi no la lich da chot
             # voi giang vien; cot "Số tiết" la y dinh, con gio la thuc te.
-            "duration": (r["duration"] or r.get("soTiet")
-                         or doan_so_tiet(r, so_tiet_da_biet, data["params"]["duration"])),
+            "duration": resolution["duration"],
             "classCode": r["classCode"], "program": r["program"],
             "ltCredits": r["ltCredits"], "thCredits": r["thCredits"],
             "cohort": r["cohort"], "expectedStudents": r["expectedStudents"],
@@ -266,11 +266,12 @@ def build_manual_data_from_rows(rows):
         data["sections"][sid] = {"id": sid, **fields}
         if r.get("timeSourceInfo"):
             data["sections"][sid]["excel_time_info"] = r["timeSourceInfo"]
-        if not (r["duration"] or r.get("soTiet")):
-            # So tiet nay la DOAN, khong phai doc duoc tu file - xem doan_so_tiet().
-            # Ghi co len lop de man hinh noi ro; moi lan giao vu luu lai lop qua
-            # form (validate_section_body dung lai fields tu dau) la co tu mat,
-            # dung nghia "nguoi that da xac nhan so tiet nay".
+        data["sections"][sid].update(duration_source=resolution["durationSource"],
+                                     duration_review=resolution["needsReview"])
+        if resolution["conflict"]:
+            canh_bao.append({"row": r["excelRow"], "kind": "duration_conflict",
+                             "detail": f"Các nguồn số tiết khác nhau. Đang dùng {duration} tiết."})
+        if resolution["durationAssumed"]:
             data["sections"][sid]["duration_assumed"] = True
             so_tiet_doan.add(sid)
         apply_section_time(data, sid, teacher, duration, time_info)
@@ -323,7 +324,32 @@ SO_TIET_TOI_THIEU = 2
 
 
 def _khoa_hoc_phan(r):
-    return (r["courseCode"].strip().lower(), r["courseName"].strip().lower())
+    return (r["courseCode"].strip().lower(), r["courseName"].strip().lower(), bool(r.get("thCredits")))
+
+
+def resolve_duration(row, known_durations, default=2):
+    """Never infer a shorter meeting from a historic schedule to make it fit."""
+    info = row.get("timeSourceInfo") or {}
+    peers = known_durations.get(_khoa_hoc_phan(row), [])
+    explicit, fixed = row.get("soTiet"), row.get("duration")
+    if fixed:
+        duration, source = fixed, "structured"
+    elif explicit:
+        duration, source = explicit, "explicit"
+    elif peers and len(set(peers)) == 1:
+        duration, source = peers[0], "peer"
+    elif info.get("count", 1) == 1 and (row.get("teachingHoursLt") or row.get("teachingHoursTh")):
+        duration, source = doan_so_tiet(row, {}, default), "semester"
+    else:
+        duration, source = max(SO_TIET_TOI_THIEU, default), "default"
+    hints = info.get("hints") or []
+    conflict = bool(fixed and explicit and fixed != explicit)
+    if len(hints) == info.get("count", 1):
+        _, start, end = hints[info.get("index", 0)]
+        conflict |= end - start + 1 != duration
+    assumed = source not in ("structured", "explicit")
+    return {"duration": duration, "durationSource": source, "durationAssumed": assumed,
+            "needsReview": assumed or conflict or duration < SO_TIET_TOI_THIEU, "conflict": conflict}
 
 
 def doan_so_tiet(r, so_tiet_da_biet, mac_dinh):

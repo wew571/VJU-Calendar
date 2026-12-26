@@ -539,6 +539,9 @@ def api_manual_update_section(data, section_id):
     if err:
         return loi(err)
 
+    if duration != current.get("duration") or (current.get("time_assumed") and time_info is not None):
+        fields.update(duration_assumed=False, duration_review=False, duration_source="manual")
+
     # HOC CHUNG: sua so tiet/loai phong/giai doan cua MOT thanh vien lam nhom khong
     # con la mot buoi day - tu choi, bat tach nhom truoc (xem kiem_tra_sua_lop).
     pha_nhom = kiem_tra_sua_lop(data, section_id, fields)

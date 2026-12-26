@@ -172,6 +172,9 @@ def build_classes_list(data):
             # True = so tiet moi buoi la HE THONG SUY RA, chua ai xac nhan. Bang
             # "Du lieu hoc phan" danh dau de giao vu biet cho nao can kiem lai.
             "durationAssumed": bool(s.get("duration_assumed")),
+            "durationSource": s.get("duration_source"),
+            "durationNeedsReview": bool(s.get("duration_review") or s.get("duration_assumed")),
+            "excelTimeInfo": s.get("excel_time_info"),
             # HOC CHUNG: lop nay la MOT buoi cung voi cac lop nao (xem
             # domain/hoc_chung.py). None = khong hoc chung. Frontend dung de bo
             # qua bao "trung giang vien" va de gop the tren luoi.

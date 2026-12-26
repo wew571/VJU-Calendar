@@ -248,7 +248,19 @@ export default function SectionTable({
               <td>{c.programLabel || "—"}</td>
               <td>{c.expectedStudents ?? "—"}</td>
               <td>{dayNumber(c.day)}</td>
-              <td>{c.periodStart != null && c.periodEnd != null ? `${c.periodStart} - ${c.periodEnd}` : "—"}</td>
+              <td>
+                {c.periodStart != null && c.periodEnd != null ? `${c.periodStart} - ${c.periodEnd}` : "—"}
+                {c.durationNeedsReview && (
+                  <div title={({
+                    peer: "Theo lớp cùng học phần và loại phòng",
+                    semester: "Ước tính từ tổng giờ học kỳ",
+                    structured: "Theo tiết đầu và cuối trong Excel",
+                    explicit: "Theo cột Số tiết",
+                  })[c.durationSource] || "Thời lượng mặc định"}>
+                    {c.durationAssumed ? "Ước tính" : "Kiểm tra"} {c.duration} tiết
+                  </div>
+                )}
+              </td>
               {/* MOI GIANG VIEN MOT DONG trong o - dung nhu file Excel goc
                   ghi ca nhom trong mot o. Hien hoc ham/vi va ho ten cua tung
                   nguoi, bam vao TUNG dong -> mo ngan sua CHINH nguoi do

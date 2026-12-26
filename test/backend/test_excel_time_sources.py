@@ -26,11 +26,17 @@ def test_two_meetings_from_real_workbook_layout(tmp_path):
     book = openpyxl.Workbook()
     sheet = book.active
     sheet.append(["Mã học phần", "Tên học phần", "Mã lớp học phần", "Họ và tên",
-                  "Thời gian (Thứ, Tiết)", "Thứ", "Tiết đầu", "Tiết cuối", "Số SV"])
-    sheet.append(["A", "Toán", "A1", "An", "Thứ 3, tiết 2-4", "5\n7 (online)", "2\n4", "5\n6", 50])
+                  "Thời gian (Thứ, Tiết)", "Thứ", "Tiết đầu", "Tiết cuối", "Số SV", "CTĐT"])
+    sheet.append(["A", "Toán", "A1", "An", "Thứ 3, tiết 2-4", "5\n7 (online)", "2\n4", "5\n6", 50, "ECE"])
     path = tmp_path / "meetings.xlsx"
     book.save(path)
     result, err = fi.read_rows(path)
     assert not err
     assert result["columns"]["timeText"] == "E"
     assert [(r["day"], r["teachingMode"]) for r in result["rows"]] == [(3, ""), (5, "Online")]
+
+    from domain.excel_rows import build_manual_data_from_rows
+    data, errors, _ = build_manual_data_from_rows(result["rows"])
+    assert not errors
+    assert [(x["class_code"], x["program_raw"]) for x in data["sections"].values()] == [
+        ("A1", "ECE"), ("A1", "ECE")]
