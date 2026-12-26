@@ -8,6 +8,7 @@ from flask import Blueprint, g, request
 
 import scheduler_core as sc
 from api.common import can_du_lieu, loi, tra_du_lieu
+from domain.availability_plan import build_test_domains, finish_simulation
 from domain.bo_qua import la_don_vi_dieu_phoi
 from domain.chot import khoa_vi_da_chot
 from domain.hoc_chung import don_nhom_hong, kiem_tra_sua_lop, thanh_vien
@@ -206,6 +207,14 @@ def api_auto_schedule_times(data):
     changed_sids = []
     extra = {}
 
+    domains = {}
+    if assign_teachers and mode == "test" and section_ids is None:
+        domains = build_test_domains(working, _visible_slots_map(working, working_overrides),
+                                     working["teachers"])
+        for tid, slots in domains.items():
+            working["teachers"][tid]["availability_source"] = "generated"
+            working["manual_teacher_windows"][tid] = slots
+
     if assign_teachers:
         visible_for_assign = _visible_slots_map(working, working_overrides)
         fixed = {}
@@ -229,6 +238,7 @@ def api_auto_schedule_times(data):
         overrides=working_overrides,
         section_ids=section_ids,
         mode=mode,
+        coverage_first=bool(domains),
     )
     extra["autoSchedule"] = schedule_report
 
@@ -241,6 +251,13 @@ def api_auto_schedule_times(data):
                 working_bo_ghim,
             )
         )
+
+    if domains:
+        try:
+            extra["generatedTeacherCount"] = finish_simulation(
+                data, working, domains, changed_sids, _visible_slots_map(working, working_overrides))
+        except ValueError as exc:
+            return loi(str(exc), 409)
 
     if not changed_sids:
         return tra_du_lieu(data, **extra)

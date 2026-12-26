@@ -206,6 +206,8 @@ def api_manual_generate_availability(data, teacher_id):
     if teacher is None:
         return loi(f"Không tìm thấy giảng viên id={teacher_id}.")
 
+    if teacher.get("availability_source") == "declared":
+        return loi("Giờ đã xác nhận được giữ nguyên khi sinh giờ kiểm thử.", 409)
     slots = generate_teacher_availability(data, teacher_id)
 
     data.setdefault("manual_teacher_windows", {})[teacher_id] = slots
@@ -225,6 +227,7 @@ def api_manual_generate_all_availability(data):
     teacher_ids = sorted(
         teacher_id for teacher_id, teacher in data["teachers"].items()
         if not teacher.get("placeholder") and teacher.get("type") in ("GUEST", "RESIDENT")
+        and teacher.get("availability_source") != "declared"
     )
     if not teacher_ids:
         return loi("Không có giảng viên thật nào để khai giờ rảnh.")

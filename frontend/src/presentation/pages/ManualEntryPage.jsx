@@ -1111,7 +1111,7 @@ export default function ManualEntryPage({
             <DialogTitle>{testerMode ? "Tự động phân công & xếp giờ?" : "Tự động xếp giờ?"}</DialogTitle>
             <DialogDescription>
               {testerMode
-                ? `Chế độ kiểm thử sẽ xử lý một lượt trên toàn bộ dữ liệu: tự động phân công giảng viên cho ${unassignedCount} lớp còn trống (ưu tiên cùng học phần rồi cùng CTĐT) và tự động xếp bù giờ cho các lớp chưa có giờ (hiện có ${allUnscheduledIds.length} lớp chờ xếp), sử dụng cả giờ rảnh sinh tự động và giữ nguyên giờ đã cố định / đã chốt. Kết quả cần được rà soát chuyên môn trước khi sử dụng chính thức.`
+                ? `Chế độ kiểm thử sẽ xử lý một lượt trên toàn bộ dữ liệu: tự động phân công giảng viên cho ${unassignedCount} lớp còn trống (ưu tiên cùng học phần rồi cùng CTĐT) và tự động xếp bù giờ cho các lớp chưa có giờ (hiện có ${allUnscheduledIds.length} lớp chờ xếp), giữ nguyên giờ đã cố định / đã chốt. Hệ thống tạo lại giờ kiểm thử theo lịch tìm được cho giảng viên liên quan và giữ nguyên giờ đã khai. Kết quả cần được rà soát chuyên môn trước khi sử dụng chính thức.`
                 : `Hệ thống sẽ tìm khung giờ trống không xung đột và lưu thẳng vào bảng cho ${visibleUnscheduledIds.length} lớp chưa có giờ đang hiển thị, giữ nguyên toàn bộ giờ đã cố định / đã chốt và chỉ sử dụng giờ rảnh đã xác nhận của giảng viên.`}
             </DialogDescription>
           </DialogHeader>

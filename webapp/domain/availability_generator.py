@@ -133,6 +133,8 @@ def generate_teacher_availability(data, teacher_id, rng=None, config=None):
     params = data["params"]
     num_days = min(params["numDays"], sc.max_day_index(teacher_type) + 1)
 
+    if config["calendar"]["slotsPerDay"] != params["slotsPerDay"]:
+        config = {**config, "calendar": {**config["calendar"], "slotsPerDay": params["slotsPerDay"]}}
     teaching = teaching_slots_of(data, teacher_id)
 
     result = set()

@@ -575,6 +575,7 @@ def auto_schedule_times(
     mode="confirmed",
     time_limit=10,
     allow_rearrange=True,
+    coverage_first=False,
 ):
     """Pure gap-filling CP-SAT solver with optional auto-rotation fallback.
 
@@ -741,7 +742,8 @@ def auto_schedule_times(
 
             keeps_excel = sum(sections[x].get("excel_preferred_slot") == slot for x in members)
             weight = len(members) * w_count + keeps_excel * w_excel + (max_slots - slot)
-            objective.append(weight * flag)
+            # For simulated windows only the coverage witness matters.
+            objective.append((len(members) if coverage_first else weight) * flag)
 
         if not flags:
             for x in members:
