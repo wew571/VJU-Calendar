@@ -113,6 +113,8 @@ export default function ManualEntryPage({
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState(null);
   const [assignmentReport, setAssignmentReport] = useState(null);
+  const [previewMoves, setPreviewMoves] = useState(false);
+  const [excelPreview, setExcelPreview] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   const [scheduleError, setScheduleError] = useState(null);
@@ -338,6 +340,15 @@ export default function ManualEntryPage({
     () => visible.filter(isUnscheduledSection).map((c) => c.sectionId),
     [visible],
   );
+  const closeSchedule = () => {
+    if (scheduling) return;
+    if (excelPreview) {
+      autoScheduleTimes({ discardExcelMoves: excelPreview.id }).catch(() => {});
+    }
+    setExcelPreview(null);
+    setPreviewMoves(false);
+    setScheduleOpen(false);
+  };
   const handleAutoSchedule = async () => {
     if (scheduling) return;
     setScheduling(true);
@@ -346,7 +357,14 @@ export default function ManualEntryPage({
       const payload = testerMode
         ? { mode: "test", assignTeachers: true }
         : { mode: "confirmed", sectionIds: visibleUnscheduledIds };
-      const result = await autoScheduleTimes(payload);
+      if (testerMode && previewMoves) payload.previewExcelMoves = true;
+      const result = await autoScheduleTimes(excelPreview ? { confirmExcelMoves: excelPreview.id } : payload);
+      if (result?.excelPreview) {
+        setExcelPreview(result.excelPreview);
+        return;
+      }
+      setExcelPreview(null);
+      setPreviewMoves(false);
       if (testerMode && result?.autoAssignment?.total > 0) {
         setAssignmentReport(result.autoAssignment);
       }
@@ -789,7 +807,9 @@ export default function ManualEntryPage({
                 ))}
                 {timeScheduleReport.rearrangedCount > 0 && (
                   <div className="pt-1 font-medium">
-                    Đã tự động xoay lại {timeScheduleReport.rearrangedCount} lớp tự xếp khác:
+                    {timeScheduleReport.additionalCount
+                      ? `Đã đổi giờ ${timeScheduleReport.rearrangedCount} lớp Excel theo đề xuất đã duyệt`
+                      : `Đã tự động xoay lại ${timeScheduleReport.rearrangedCount} lớp tự xếp khác:`}
                   </div>
                 )}
                 {(timeScheduleReport.rearranged || []).map((item) => (
@@ -1105,21 +1125,47 @@ export default function ManualEntryPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog open={scheduleOpen} onOpenChange={(open) => !scheduling && setScheduleOpen(open)}>
+      <Dialog open={scheduleOpen} onOpenChange={(open) => { if (!open) closeSchedule(); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{testerMode ? "Tự động phân công & xếp giờ?" : "Tự động xếp giờ?"}</DialogTitle>
             <DialogDescription>
-              {testerMode
+              {excelPreview
+                ? "Chưa ghi dữ liệu. Lưu đề xuất sẽ áp dụng phân công, giờ mới và các thay đổi dưới đây."
+                : previewMoves && testerMode
+                ? "Tìm lịch cho toàn bộ dữ liệu kiểm thử. Có thể đề xuất đổi giờ nhập từ Excel, giữ nguyên chốt tay và giờ đã khai."
+                : testerMode
                 ? `Chế độ kiểm thử sẽ xử lý một lượt trên toàn bộ dữ liệu: tự động phân công giảng viên cho ${unassignedCount} lớp còn trống (ưu tiên cùng học phần rồi cùng CTĐT) và tự động xếp bù giờ cho các lớp chưa có giờ (hiện có ${allUnscheduledIds.length} lớp chờ xếp), giữ nguyên giờ đã cố định / đã chốt. Hệ thống tạo lại giờ kiểm thử theo lịch tìm được cho giảng viên liên quan và giữ nguyên giờ đã khai. Kết quả cần được rà soát chuyên môn trước khi sử dụng chính thức.`
                 : `Hệ thống sẽ tìm khung giờ trống không xung đột và lưu thẳng vào bảng cho ${visibleUnscheduledIds.length} lớp chưa có giờ đang hiển thị, giữ nguyên toàn bộ giờ đã cố định / đã chốt và chỉ sử dụng giờ rảnh đã xác nhận của giảng viên.`}
             </DialogDescription>
           </DialogHeader>
+          {testerMode && !excelPreview && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={previewMoves} disabled={scheduling}
+                onChange={(event) => setPreviewMoves(event.target.checked)} />
+              Xem trước đề xuất đổi giờ Excel nếu còn lớp chưa xếp được
+            </label>
+          )}
+          {excelPreview && (
+            <div className="max-h-64 space-y-2 overflow-auto text-sm">
+              <p>Xếp được {excelPreview.autoSchedule.scheduledCount}/{excelPreview.autoSchedule.total} lớp chờ.
+                {" "}Đổi giờ Excel giúp xếp thêm {excelPreview.autoSchedule.additionalCount || 0} lớp.</p>
+              {(excelPreview.autoSchedule.rearranged || []).map((item) => (
+                <p key={item.sectionId}>{item.classCode || item.courseName} · {item.oldTimeLabel} → {item.timeLabel}</p>
+              ))}
+              {(excelPreview.autoAssignment?.assignments || []).map((item) => (
+                <p key={item.sectionId}>{item.classCode || item.courseName} · {item.teacherName}</p>
+              ))}
+              {(excelPreview.autoSchedule.scheduled || []).map((item) => (
+                <p key={item.sectionId}>{item.classCode || item.courseName} · {item.timeLabel}</p>
+              ))}
+            </div>
+          )}
           {scheduleError && <Notice tone="red">{scheduleError}</Notice>}
           <DialogFooter>
-            <Button variant="outline" type="button" disabled={scheduling} onClick={() => setScheduleOpen(false)}>Hủy</Button>
+            <Button variant="outline" type="button" disabled={scheduling} onClick={closeSchedule}>Hủy</Button>
             <Button type="button" disabled={scheduling} onClick={handleAutoSchedule}>
-              {scheduling ? "Đang xếp lịch…" : "Xác nhận"}
+              {scheduling ? "Đang xếp lịch…" : excelPreview ? "Lưu đề xuất" : previewMoves ? "Xem trước" : "Xác nhận"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -230,7 +230,7 @@ def api_manual_generate_all_availability(data):
         and teacher.get("availability_source") != "declared"
     )
     if not teacher_ids:
-        return loi("Không có giảng viên thật nào để khai giờ rảnh.")
+        return loi("Không có giảng viên nào đủ điều kiện sinh giờ kiểm thử.")
 
     generated = {
         teacher_id: generate_teacher_availability(data, teacher_id)

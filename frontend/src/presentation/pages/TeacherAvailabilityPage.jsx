@@ -355,9 +355,9 @@ export default function TeacherAvailabilityPage({ role, teacherId, assignedProgr
           <DialogHeader>
             <DialogTitle>Khai toàn bộ giờ rảnh?</DialogTitle>
             <DialogDescription>
-              Hệ thống sẽ sinh lại giờ rảnh cho <strong>{all.length} giảng viên</strong> thuộc cả hai
+              Hệ thống sẽ rà soát <strong>{all.length} giảng viên</strong> thuộc cả hai
               loại cơ hữu và thỉnh giảng, không phụ thuộc tab, từ khóa tìm kiếm hay bộ lọc đơn vị.
-              Toàn bộ giờ rảnh đã khai sẽ bị thay bằng kết quả mới. Giờ đang dạy và lịch đã chốt
+              Chỉ sinh giờ kiểm thử cho người chưa xác nhận. Giờ đã khai, giờ đang dạy và lịch đã chốt
               được giữ nguyên.
             </DialogDescription>
           </DialogHeader>

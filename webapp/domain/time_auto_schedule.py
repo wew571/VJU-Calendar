@@ -6,6 +6,9 @@ locked, and manually overridden sections completely untouched.
 """
 
 from collections import Counter, defaultdict
+from time import monotonic
+
+from domain.schedule_repair_scope import repair_candidates
 
 from ortools.sat.python import cp_model
 
@@ -283,12 +286,13 @@ def _solve_with_rearrange(
     phase1_scheduled_count,
     mode,
     time_limit,
+    excel_scope=None,
 ):
-    """Phase 2 fallback: rotate unlocked time_source=='auto' sections so blocked targets can fit.
+    """Rotate unlocked auto sections or a restricted Excel preview scope.
 
     Guarantees:
       - Every originally placed movable auto section stays placed (never dropped).
-      - No locked (chot/tuFile), manual, or overridden section is ever moved.
+      - Only an explicit preview can open file locks. Manual locks stay fixed.
       - Strictly fewer moves via lexicographic objective (placed > stay > excel > earlier).
     """
     sections = data["sections"]
@@ -314,6 +318,8 @@ def _solve_with_rearrange(
             if _is_movable_auto(data, sid, overrides, visible_slots):
                 movable.add(sid)
 
+    if excel_scope is not None:
+        movable = set(excel_scope)
     if not movable:
         return None
 
@@ -446,6 +452,9 @@ def _solve_with_rearrange(
             stays = len(members) if (is_movable_group and slot == current_slot) else 0
             keeps_excel = sum(sections[x].get("excel_preferred_slot") == slot for x in members)
             weight = len(members) * w_count + stays * w_stay + keeps_excel * w_excel + (max_slots - slot)
+            if excel_scope is not None:
+                # One more target outweighs keeping every open reservation.
+                weight = stays if is_movable_group else len(members) * (len(movable) + 1)
             objective.append(weight * flag)
 
         if not flags:
@@ -576,6 +585,7 @@ def auto_schedule_times(
     time_limit=10,
     allow_rearrange=True,
     coverage_first=False,
+    allow_excel_moves=False,
 ):
     """Pure gap-filling CP-SAT solver with optional auto-rotation fallback.
 
@@ -587,6 +597,7 @@ def auto_schedule_times(
     if mode not in ("confirmed", "test"):
         raise ValueError("Chế độ xếp giờ không hợp lệ.")
 
+    deadline = monotonic() + time_limit
     sections = data["sections"]
     params = data["params"]
     spd = params["slotsPerDay"]
@@ -781,7 +792,8 @@ def auto_schedule_times(
     if objective:
         model.Maximize(sum(objective))
         solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = time_limit
+        solver.parameters.max_time_in_seconds = (
+            max(0, deadline - monotonic()) / 2 if allow_excel_moves else time_limit)
         solver.parameters.num_search_workers = 4
         status = solver.Solve(model)
         status_name = solver.StatusName(status)
@@ -817,7 +829,31 @@ def auto_schedule_times(
         if sid not in scheduled_ids
     ]
 
-    if allow_rearrange and any(item["reason"] == "CONFLICT_OR_TIMEOUT" for item in unresolved):
+    if allow_excel_moves:
+        blocked = {item["sectionId"] for item in unresolved if item["reason"] == "CONFLICT_OR_TIMEOUT"}
+        scope = set(sections if section_ids is None else section_ids) & sections.keys()
+        best = None
+        seen = set()
+        for candidates in repair_candidates(data, blocked, scope, overrides, visible_slots):
+            remaining = deadline - monotonic()
+            if remaining <= 0 or frozenset(candidates) in seen:
+                continue
+            seen.add(frozenset(candidates))
+            proposal = _solve_with_rearrange(
+                data, visible_slots, overrides, targets, schedulable_targets, reasons,
+                len(scheduled), mode, remaining, excel_scope=candidates)
+            if proposal and (not best or (proposal["scheduledCount"], -proposal["rearrangedCount"])
+                             > (best["scheduledCount"], -best["rearrangedCount"])):
+                best = proposal
+                best["openedCount"] = len(candidates)
+                best["additionalCount"] = best["scheduledCount"] - len(scheduled)
+                best["blockedIds"] = sorted(blocked)
+                if best["scheduledCount"] == len(targets) and best["rearrangedCount"] <= 1:
+                    break
+        if best:
+            return best
+
+    if not allow_excel_moves and allow_rearrange and any(item["reason"] == "CONFLICT_OR_TIMEOUT" for item in unresolved):
         rearranged_report = _solve_with_rearrange(
             data,
             visible_slots,

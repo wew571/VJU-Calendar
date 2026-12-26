@@ -496,8 +496,10 @@ def parse_time_sources(row, columns, excel_row):
     parts = [[_num(v) for v in re.split(r"[\n,;/]", field)] if field else [] for field in fields]
     days, starts, ends = parts
     meetings = []
+    repeat_review = False
     if any(parts):
         if len(days) > 1 and len(starts) == len(ends) == 1:
+            repeat_review = True
             starts, ends = starts * len(days), ends * len(days)
             warn("Nhiều ngày cùng một khoảng tiết. Kiểm tra các buổi trước khi nhập.")
         if len(days) == 1 and len(starts) == len(ends) > 1:
@@ -519,7 +521,8 @@ def parse_time_sources(row, columns, excel_row):
         if not hints or hints != meetings:
             actual = _sessions_label(meetings) if meetings else "chưa có giờ"
             warn(f"Giờ dạng chữ “{text}” chỉ để đối chiếu. Giờ nhập theo cột thứ, tiết là {actual}.")
-    return {"online": online, "meetings": meetings, "preferredMeetings": hints, "sourceCells": cells,
+    return {"repeatReview": repeat_review and bool(meetings), "hasStructured": any(parts),
+            "online": online, "meetings": meetings, "preferredMeetings": hints, "sourceCells": cells,
             "warnings": warnings}
 
 
@@ -746,7 +749,7 @@ def read_rows(source):
             gio_rieng = source["meetings"]
             gio_lop_tren = [(rows[i]["day"], rows[i]["periodStart"], rows[i]["periodEnd"])
                             for i in chi_so_lop_truoc]
-            if (not gio_rieng and not source["warnings"]) or gio_rieng == gio_lop_tren:
+            if (not gio_rieng and not source["hasStructured"]) or gio_rieng == gio_lop_tren:
                 ten_them = _gop_gv_phu(rows, chi_so_lop_truoc, row, col, teacher_cell)
                 warnings.append({
                     "row": excel_row, "kind": "gv_dong_giang_dong_rieng",
@@ -882,9 +885,10 @@ def read_rows(source):
         for index, (day, p_start, p_end) in enumerate(sessions):
             rows.append({
                 **base,
-                "teachingMode": "Online" if day is not None and source["online"][index] else base["teachingMode"],
+                "teachingMode": "Online đồng bộ" if day is not None and source["online"][index] else base["teachingMode"],
                 "timeSourceInfo": {"sheet": sheet_name, "row": excel_row, "index": index,
                                    "count": len(sessions), "cells": source["sourceCells"],
+                                   "repeatReview": source["repeatReview"],
                                    "hints": source["preferredMeetings"]},
                 "day": day,
                 "periodStart": p_start,

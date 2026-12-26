@@ -3,6 +3,8 @@
 
 import copy
 import datetime
+import uuid
+from time import monotonic
 
 from flask import Blueprint, g, request
 
@@ -193,6 +195,25 @@ def api_auto_schedule_times(data):
     assign_teachers = body.get("assignTeachers", False)
     if not isinstance(assign_teachers, bool):
         return loi("Tùy chọn phân công giảng viên không hợp lệ.")
+    preview = body.get("previewExcelMoves", False)
+    if not isinstance(preview, bool):
+        return loi("Tùy chọn xem trước phải là true hoặc false.")
+    if "confirmExcelMoves" in body or "discardExcelMoves" in body:
+        draft = STATE.get("excel_time_draft")
+        token = body.get("confirmExcelMoves", body.get("discardExcelMoves"))
+        if not draft or draft["id"] != token or draft["owner"] != g.current_user["id"]:
+            return loi("Đề xuất không tồn tại hoặc đã hết hạn.", 409)
+        STATE.pop("excel_time_draft", None)
+        if "discardExcelMoves" in body:
+            return {"discarded": True}
+        previous = _snapshot_state()
+        if monotonic() > draft["expires"] or previous != draft["before"]:
+            return loi("Dữ liệu đã thay đổi hoặc đề xuất đã hết hạn. Hãy xem trước lại.", 409)
+        if draft["changed"]:
+            _commit_working_state(previous, draft["working"], draft["overrides"], draft["pins"],
+                                  draft["changed"], reset_solver_meta=True)
+        return tra_du_lieu(STATE["data"], **draft["extra"])
+
     raw_ids = body.get("sectionIds")
     section_ids = None
     if raw_ids is not None:
@@ -239,8 +260,21 @@ def api_auto_schedule_times(data):
         section_ids=section_ids,
         mode=mode,
         coverage_first=bool(domains),
+        allow_excel_moves=preview,
     )
     extra["autoSchedule"] = schedule_report
+    if preview:
+        for move in schedule_report["rearranged"]:
+            sec = working["sections"][move["sectionId"]]
+            if not is_import_lock(sec):
+                return loi("Không thể đổi giờ lớp đã chốt thủ công.", 409)
+            move["reason"] = "Mở thêm khung giờ cho các lớp đang chờ"
+            sec.setdefault("excel_preferred_slot", move["oldSlot"])
+            sec["chot"] = {"by": g.current_user["username"],
+                           "at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                           "note": "Đã xác nhận đổi giờ từ Excel",
+                           "truoc": {"day": sec.get("day"), "periodStart": sec.get("period_start"),
+                                     "periodEnd": sec.get("period_end"), "timeAssumed": False}}
 
     if schedule_report["scheduled"] or schedule_report.get("rearranged"):
         changed_sids.extend(
@@ -252,12 +286,26 @@ def api_auto_schedule_times(data):
             )
         )
 
+    if preview:
+        for move in schedule_report["rearranged"]:
+            sid = move["sectionId"]
+            working_overrides[sid] = {"slot": move["slot"], "reason": "Đã chốt lịch lớp học phần"}
+
     if domains:
         try:
             extra["generatedTeacherCount"] = finish_simulation(
                 data, working, domains, changed_sids, _visible_slots_map(working, working_overrides))
         except ValueError as exc:
             return loi(str(exc), 409)
+
+    if preview:
+        token = uuid.uuid4().hex
+        STATE["excel_time_draft"] = {
+            "id": token, "owner": g.current_user["id"], "expires": monotonic() + 600,
+            "before": copy.deepcopy(previous), "working": working, "changed": changed_sids,
+            "overrides": working_overrides, "pins": working_bo_ghim, "extra": extra,
+        }
+        return {"excelPreview": {"id": token, **extra}}
 
     if not changed_sids:
         return tra_du_lieu(data, **extra)

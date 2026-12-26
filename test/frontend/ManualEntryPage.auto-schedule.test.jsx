@@ -192,4 +192,23 @@ describe("Tự động xếp giờ trên Dữ liệu học phần", () => {
     expect(screen.queryByRole("button", { name: /Tự động xếp giờ/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Tự động phân công/ })).not.toBeInTheDocument();
   });
+
+  it("xem trước đổi giờ Excel rồi mới xác nhận đúng đề xuất", async () => {
+    setTesterMode(true);
+    app.autoScheduleTimes = vi.fn().mockResolvedValueOnce({
+      excelPreview: { id: "draft1", autoSchedule: {
+        total: 3, scheduledCount: 3, additionalCount: 1,
+        rearranged: [{ sectionId: 11, classCode: "M11", oldTimeLabel: "T2", timeLabel: "T4" }],
+      } },
+    }).mockResolvedValueOnce({});
+    const user = userEvent.setup();
+    render(<ManualEntryPage role="assistant" />);
+    await user.click(screen.getByRole("button", { name: /Tự động phân công & xếp giờ/ }));
+    await user.click(screen.getByRole("checkbox", { name: /đổi giờ Excel/ }));
+    await user.click(screen.getByRole("button", { name: "Xem trước" }));
+    expect(app.autoScheduleTimes).toHaveBeenCalledWith({ mode: "test", assignTeachers: true, previewExcelMoves: true });
+    expect(await screen.findByText(/M11.*T2 → T4/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Lưu đề xuất" }));
+    expect(app.autoScheduleTimes).toHaveBeenLastCalledWith({ confirmExcelMoves: "draft1" });
+  });
 });

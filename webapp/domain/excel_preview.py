@@ -106,6 +106,11 @@ def build_import_preview_response(result, data, loi, canh_bao_gv, file_name):
     return {
         "fileName": file_name,
         "summary": summary,
+        "repeatReview": [
+            {"row": r["excelRow"], "classCode": r["classCode"], "day": r["day"],
+             "start": r["periodStart"], "end": r["periodEnd"]}
+            for r in result["rows"] if (r.get("timeSourceInfo") or {}).get("repeatReview")
+        ],
         # Gom theo LOAI, khong cat top-20: so nhom it (2-3) nen gui het duoc, ma
         # nguoi dung doc mot cai la biet ngay co bao nhieu kieu dong bi bo va moi
         # kieu bao nhieu dong.

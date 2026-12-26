@@ -10,6 +10,7 @@ def test_multiple_days_repeat_single_range_and_warn():
     assert result["meetings"] == [(0, 11, 13), (1, 11, 13), (2, 11, 13)]
     assert result["preferredMeetings"] == [(6, 6, 8)]
     assert result["sourceCells"]["thu"] == "A8"
+    assert result["repeatReview"]
     assert len(result["warnings"]) >= 2
 
 
@@ -28,15 +29,23 @@ def test_two_meetings_from_real_workbook_layout(tmp_path):
     sheet.append(["Mã học phần", "Tên học phần", "Mã lớp học phần", "Họ và tên",
                   "Thời gian (Thứ, Tiết)", "Thứ", "Tiết đầu", "Tiết cuối", "Số SV", "CTĐT"])
     sheet.append(["A", "Toán", "A1", "An", "Thứ 3, tiết 2-4", "5\n7 (online)", "2\n4", "5\n6", 50, "ECE"])
+    sheet.append([None, None, None, "Bình", "Thứ 3, tiết 2-4"])
     path = tmp_path / "meetings.xlsx"
     book.save(path)
     result, err = fi.read_rows(path)
     assert not err
     assert result["columns"]["timeText"] == "E"
-    assert [(r["day"], r["teachingMode"]) for r in result["rows"]] == [(3, ""), (5, "Online")]
+    assert len(result["rows"]) == 2
+    assert [(r["day"], r["teachingMode"]) for r in result["rows"]] == [(3, ""), (5, "Online đồng bộ")]
 
     from domain.excel_rows import build_manual_data_from_rows
     data, errors, _ = build_manual_data_from_rows(result["rows"])
     assert not errors
     assert [(x["class_code"], x["program_raw"]) for x in data["sections"].values()] == [
         ("A1", "ECE"), ("A1", "ECE")]
+
+
+def test_synchronous_online_reserves_student_time():
+    from domain.nhom_sinh_vien import hoc_truc_tuyen
+    assert not hoc_truc_tuyen({"teaching_mode": "Online đồng bộ"})
+    assert hoc_truc_tuyen({"teaching_mode": "Online"})

@@ -55,7 +55,7 @@ Trực tiếp" thì KHÔNG tính — lớp đó có buổi học thật tại l�
  */
 export function hocTrucTuyen(c) {
   const t = boDau(c?.teachingMode);
-  if (!t || t.includes("truc tiep")) return false;
+  if (!t || t.includes("truc tiep") || t === "online dong bo") return false;
   return t.includes("truc tuyen") || t.includes("online");
 }
 

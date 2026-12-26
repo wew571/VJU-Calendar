@@ -421,8 +421,12 @@ export function AppDataProvider({ children }) {
   const autoScheduleTimes = useCallback((payload = {}) => runAction(
     () => scheduler.autoScheduleTimes(payload),
     {
-      onSuccess: apDungPhanHoi,
+      onSuccess: (res) => {
+        if (!res.excelPreview && !res.discarded) apDungPhanHoi(res);
+      },
       messageFn: (res) => {
+        if (res.excelPreview) return "Đã tạo đề xuất đổi giờ. Chưa lưu dữ liệu.";
+        if (res.discarded) return "Đã hủy đề xuất đổi giờ.";
         const parts = [];
         if (res.autoAssignment) {
           parts.push(`đã phân công ${res.autoAssignment.assignedCount ?? 0}/${res.autoAssignment.total ?? 0} lớp chưa có giảng viên`);

@@ -24,6 +24,7 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
   const { loading, doImportPreview, doImportCommit } = useAppData();
   const inputRef = useRef(null);
   const requestId = useRef(0);
+  const [repeatConfirmed, setRepeatConfirmed] = useState(false);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
@@ -41,6 +42,7 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
     if (!f) return;
     const id = ++requestId.current;
     e.target.value = "";
+    setRepeatConfirmed(false);
     setFile(f);
     setPreview(null);
     setError(null);
@@ -63,6 +65,7 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
   };
 
   const s = preview?.summary;
+  const needsReview = Boolean(preview?.repeatReview?.length) && !repeatConfirmed;
 
   return (
     <Dialog
@@ -213,6 +216,19 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
                 />
               )}
 
+              {preview.repeatReview?.length > 0 && (
+                <Notice tone="amber">
+                  <strong>Một khoảng tiết được ghi cho nhiều ngày</strong>
+                  {preview.repeatReview.map((item, index) => (
+                    <div key={index}>Dòng {item.row} · {item.classCode} · {item.day === 6 ? "CN" : `Thứ ${item.day + 2}`}, tiết {item.start}–{item.end}</div>
+                  ))}
+                  <label>
+                    <input type="checkbox" checked={repeatConfirmed}
+                      onChange={(e) => setRepeatConfirmed(e.target.checked)} />
+                    {" "}Xác nhận nhập tất cả các buổi trên theo cùng khoảng tiết
+                  </label>
+                </Notice>
+              )}
               {preview.mergePreview && (
                 <Notice tone="blue">
                   <strong>Gộp thêm</strong> giữ dữ liệu hiện tại, thêm {preview.mergePreview.soLopThem} buổi
@@ -234,10 +250,10 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
           {/* GOP THEM: de nap file khoa nay roi nap tiep file khoa khac, hoac nap
               lai file da sua ma khong mat cong da chinh. Lop trung (cung ma lop +
               hoc phan + GV + gio) bi bo qua, so luong bao lai sau khi nap. */}
-          <Button variant="outline" disabled={loading || !preview?.importId} onClick={() => handleCommit("merge")}>
+          <Button variant="outline" disabled={loading || !preview?.importId || needsReview} onClick={() => handleCommit("merge")}>
             {loading ? "Đang nạp…" : "Gộp thêm vào dữ liệu hiện có"}
           </Button>
-          <Button variant="destructive" disabled={loading || !preview?.importId} onClick={() => handleCommit("replace")}>
+          <Button variant="destructive" disabled={loading || !preview?.importId || needsReview} onClick={() => handleCommit("replace")}>
             {loading ? "Đang nạp…" : s?.soLopDungDuoc != null ? `Xóa dữ liệu cũ và nạp ${s.soLopDungDuoc} lớp` : "Xóa dữ liệu cũ và nạp"}
           </Button>
         </DialogFooter>
