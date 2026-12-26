@@ -264,6 +264,8 @@ def build_manual_data_from_rows(rows):
             })
         sid = id_moi(data["sections"])
         data["sections"][sid] = {"id": sid, **fields}
+        if r.get("timeSourceInfo"):
+            data["sections"][sid]["excel_time_info"] = r["timeSourceInfo"]
         if not (r["duration"] or r.get("soTiet")):
             # So tiet nay la DOAN, khong phai doc duoc tu file - xem doan_so_tiet().
             # Ghi co len lop de man hinh noi ro; moi lan giao vu luu lai lop qua

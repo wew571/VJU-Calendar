@@ -25,6 +25,7 @@ NHAN_BO_QUA = {
     "o_gv_rong": "Ô giảng viên rỗng sau khi tách tên",
 }
 NHAN_LUU_Y = {
+    "time_sources": "Đối chiếu giờ và số buổi trước khi nhập",
     "chua_phan_cong": "Lớp CHƯA phân công giảng viên — vẫn nạp đủ, ô giảng viên giữ nguyên "
                       "như trong file (hoặc để trống) để gán sau",
     "thieu_ten_hoc_phan": "Dòng không có Tên học phần ở bất kỳ dòng nào phía trên — "
@@ -117,6 +118,7 @@ def build_import_preview_response(result, data, loi, canh_bao_gv, file_name):
         "errors": loi[:20],
         "sampleRows": [
             {
+                "timeSourceInfo": r.get("timeSourceInfo"),
                 "excelRow": r["excelRow"], "courseCode": r["courseCode"],
                 "courseName": r["courseName"], "classCode": r["classCode"],
                 "program": r["program"], "teacherName": r["teacherName"],

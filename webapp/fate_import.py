@@ -204,10 +204,7 @@ _COLUMN_RULES = (
     ("cohort", lambda leaf, path: leaf == "khóa"),
     ("program", lambda leaf, path: leaf == "ctđt"),
     ("expectedStudents", lambda leaf, path: leaf.startswith("số sv")),
-    # KHONG con quy tac cho cot text tu do "Thời gian (Thứ, Tiết)": khoa xac nhan
-    # do la CHO GHI CU cua cac ky truoc, du lieu bo di. Khong doc, khong doi chieu,
-    # khong canh bao - dong nao thieu 3 cot Thu/Tiet dau/Tiet cuoi thi coi nhu chua
-    # co gio, de thuat toan tu xep.
+    ("timeText", lambda leaf, path: re.fullmatch(r"thời gian\s*\(thứ\s*,\s*tiết\)", leaf)),
     ("thu", lambda leaf, path: leaf == "thứ"),
     ("tietDau", lambda leaf, path: leaf == "tiết đầu"),
     ("tietCuoi", lambda leaf, path: leaf == "tiết cuối"),
@@ -473,21 +470,57 @@ def _phan(ds, k):
     return ds[k] if ds and k < len(ds) else ""
 
 
-def _structured_sessions(row, layout, col):
-    """Buoi doc duoc tu 3 cot Thu/Tiet dau/Tiet cuoi, ghep theo VI TRI (xem chi
-    thich chi tiet o read_rows)."""
-    thus = _nums(col(row, "thu"))
-    tds = _nums(col(row, "tietDau"))
-    tcs = _nums(col(row, "tietCuoi"))
-    out = []
-    for k in range(max(len(thus), len(tds), len(tcs))):
-        t = thus[k] if k < len(thus) else (thus[-1] if thus else None)
-        d = tds[k] if k < len(tds) else None
-        e = tcs[k] if k < len(tcs) else None
-        if None in (t, d, e):
-            continue
-        out.append((int(t) - 2, int(d), int(e)))
-    return out
+def parse_time_sources(row, columns, excel_row):
+    """Structured cells define meetings. Legacy free text is for review only."""
+    cells, raw = {}, {}
+    for key in ("thu", "tietDau", "tietCuoi", "timeText"):
+        idx = columns.get(key)
+        if idx is not None and idx < len(row):
+            raw[key] = _text(row[idx])
+            cells[key] = f"{openpyxl.utils.get_column_letter(idx + 1)}{excel_row}"
+    warnings = []
+
+    def warn(message):
+        warnings.append({"row": excel_row, "kind": "time_sources",
+                         "detail": f"{', '.join(cells.values())} — {message}"})
+
+    fields = [raw.get(k, "") for k in ("thu", "tietDau", "tietCuoi")]
+    # A day annotation belongs to its own meeting, not to the whole row.
+    day_tokens = re.split(r"[\n,;/]", fields[0])
+    if (len(day_tokens) > 1 and day_tokens[0].lower().startswith("xếp sau ")
+            and len(day_tokens) - 1 == len(_nums(fields[1])) == len(_nums(fields[2]))):
+        warn(f"Ghi chú trước danh sách ngày: {day_tokens.pop(0)}")
+        fields[0] = "\n".join(day_tokens)
+    online = [bool(re.search(r"\(online\)\s*$", token, re.I)) for token in day_tokens]
+    fields[0] = re.sub(r"(?<=\d)[ \t]*\(online\)", "", fields[0], flags=re.I)
+    parts = [[_num(v) for v in re.split(r"[\n,;/]", field)] if field else [] for field in fields]
+    days, starts, ends = parts
+    meetings = []
+    if any(parts):
+        if len(days) > 1 and len(starts) == len(ends) == 1:
+            starts, ends = starts * len(days), ends * len(days)
+            warn("Nhiều ngày cùng một khoảng tiết. Kiểm tra các buổi trước khi nhập.")
+        if len(days) == 1 and len(starts) == len(ends) > 1:
+            days = days * len(starts)
+        if not (len(days) == len(starts) == len(ends)) or any(not isinstance(n, int) for col in parts for n in col):
+            warn(f"Thiếu hoặc lệch dữ liệu thứ và tiết {fields}. Cần xác nhận.")
+        else:
+            items = [(d - 2, a, b) for d, a, b in zip(days, starts, ends)]
+            meetings = _hop_le(items)
+            online = [online[i % len(online)] for i, item in enumerate(items) if item in meetings]
+            if len(meetings) != len(days):
+                warn(f"Có buổi ngoài phạm vi {fields}. Kiểm tra lại.")
+    text = _chuan(raw.get("timeText"))
+    hints = []
+    if text:
+        for day, start, end in re.findall(
+                r"(?:thứ\s*([2-7])|chủ nhật)\s*,?\s*tiết\s*(\d+)\s*[-–—]\s*(\d+)", text):
+            hints.extend(_hop_le([(int(day or 8)-2, int(start), int(end))]))
+        if not hints or hints != meetings:
+            actual = _sessions_label(meetings) if meetings else "chưa có giờ"
+            warn(f"Giờ dạng chữ “{text}” chỉ để đối chiếu. Giờ nhập theo cột thứ, tiết là {actual}.")
+    return {"online": online, "meetings": meetings, "preferredMeetings": hints, "sourceCells": cells,
+            "warnings": warnings}
 
 
 _DAY_LABELS_VN = list(CONFIG["calendar"]["dayLabels"])
@@ -707,11 +740,13 @@ def read_rows(source):
         # tren. Do tren file that: 19/31 dong ghi lai dung gio lop tren, 12/31 bo
         # trong, KHONG dong nao ghi gio khac - dieu kien nay khong bo sot ma cung
         # khong nuot mot lop that.
+        source = parse_time_sources(row, layout, excel_row)
+        warnings.extend(source["warnings"])
         if not ma_lop_rieng and not ten_hp_rieng and teacher_cell and chi_so_lop_truoc:
-            gio_rieng = _hop_le(_structured_sessions(row, layout, col))
+            gio_rieng = source["meetings"]
             gio_lop_tren = [(rows[i]["day"], rows[i]["periodStart"], rows[i]["periodEnd"])
                             for i in chi_so_lop_truoc]
-            if not gio_rieng or gio_rieng == gio_lop_tren:
+            if (not gio_rieng and not source["warnings"]) or gio_rieng == gio_lop_tren:
                 ten_them = _gop_gv_phu(rows, chi_so_lop_truoc, row, col, teacher_cell)
                 warnings.append({
                     "row": excel_row, "kind": "gv_dong_giang_dong_rieng",
@@ -770,21 +805,14 @@ def read_rows(source):
         orgs = _split_aligned(org_cell, len(names)) if len(names) > 1 else []
 
         # --- Thoi gian ---
-        # CHI LAY COT CAU TRUC (Thu / Tiet dau / Tiet cuoi). Cot text tu do
-        # "Thoi gian (Thu, Tiet)" la CHO GHI CU cua cac ky truoc, khoa xac nhan la
-        # DU LIEU LOI - khong dung lam nguon gio nua, ke ca khi dong do khong co
-        # cot cau truc (luc do lop coi nhu chua co gio, de thuat toan tu xep).
-        #
-        # Ban dau uu tien nguoc lai (text truoc) kem mot co che TU DOAN: neu trong
-        # cung mot hoc phan, mot nguon giu Y NGUYEN gia tri cho moi lop con nguon
-        # kia phan biet tung lop, thi dao uu tien cho nhom do. Bo het - khoa da chot
-        # cot nao dung, khong can he thong doan nua.
-        #
-        # Ghep 3 cot Thu / Tiet dau / Tiet cuoi theo VI TRI: gia tri thu k cua moi
-        # cot thuoc cung mot buoi. Rieng cot Thu hay chi ghi MOT lan roi dung cho
-        # ca hai buoi (vd Thu='2', Tiet dau='2\n6') - lay gia tri cuoi cung da doc.
-        sessions = _hop_le(_structured_sessions(row, layout, col))
-
+        sessions = source["meetings"]
+        if not ma_lop_rieng and ten_hp_rieng and sessions and chi_so_lop_truoc:
+            previous = rows[chi_so_lop_truoc[0]]
+            if (previous["courseName"] == carry["courseName"] and
+                    (previous["day"], previous["periodStart"], previous["periodEnd"]) in sessions):
+                warnings.append({"row": excel_row, "kind": "time_sources",
+                                 "detail": f"Trùng môn và giờ với dòng {previous['excelRow']}. "
+                                           "Giữ riêng để kiểm tra đồng giảng."})
         if not sessions:
             sessions = [(None, None, None)]  # chua co gio -> de thuat toan tu xep
         elif len(sessions) > 1:
@@ -851,9 +879,13 @@ def read_rows(source):
         }
 
         chi_so_lop_truoc = list(range(len(rows), len(rows) + len(sessions)))
-        for day, p_start, p_end in sessions:
+        for index, (day, p_start, p_end) in enumerate(sessions):
             rows.append({
                 **base,
+                "teachingMode": "Online" if day is not None and source["online"][index] else base["teachingMode"],
+                "timeSourceInfo": {"sheet": sheet_name, "row": excel_row, "index": index,
+                                   "count": len(sessions), "cells": source["sourceCells"],
+                                   "hints": source["preferredMeetings"]},
                 "day": day,
                 "periodStart": p_start,
                 "periodEnd": p_end,
