@@ -238,7 +238,8 @@ def build_data_response(data, extra=None):
     #     chua co gio cua ho chi con duoc xep dung vao nhung o DA BI CHIEM ->
     #     khong xep duoc.
     # Nen hai thu di RIENG, luoi hien hai mau khac nhau.
-    dang_day = teaching_slots_by_teacher(data)
+    dang_day = teaching_slots_by_teacher(data, fully_busy=True)
+    any_week = teaching_slots_by_teacher(data)
     ctdt_gv = chuong_trinh_theo_gv(data)
 
     teachers = [
@@ -254,6 +255,7 @@ def build_data_response(data, extra=None):
             # O gio nguoi nay DANG DAY theo cac lop da chot gio (xem dang_day o
             # tren) - de hien tren luoi "Gio co the day" nhu bang chung, khong
             # phai gio da khai.
+            "alternatingTeachingSlots": sorted(any_week.get(t["id"], set()) - dang_day.get(t["id"], set())),
             "teachingSlots": sorted(dang_day.get(t["id"], [])),
             # CTDT cua GV (khai bao tay + suy tu lop dang day) va so phien ban de
             # chong ghi de khi nhieu CTDT cung sua (PATCH gui lai version -> 409).

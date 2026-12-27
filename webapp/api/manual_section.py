@@ -247,17 +247,18 @@ def api_auto_schedule_times(data):
     domains = {}
     scope = set(data["sections"] if section_ids is None else section_ids)
     visible = _visible_slots_map(data, working_overrides)
-    joint = assign_teachers and mode == "test" and section_ids is None
-    if joint:
+    joint = assign_teachers and (mode == "confirmed" or section_ids is None)
+    if joint and mode == "test":
         domains = build_test_domains(working, _visible_slots_map(working, working_overrides),
                                      working["teachers"])
         for tid, slots in domains.items():
             working["teachers"][tid]["availability_source"] = "generated"
             working["manual_teacher_windows"][tid] = slots
 
+    if joint:
         extra.update(plan_joint(
             working, _visible_slots_map(working, working_overrides), overrides=working_overrides,
-            mode=mode, allow_excel_moves=preview,
+            mode=mode, allow_excel_moves=preview, section_ids=section_ids,
         ))
         annotate_waiting(working, visible, extra)
     elif assign_teachers:

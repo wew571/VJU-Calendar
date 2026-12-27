@@ -496,6 +496,7 @@ function NeedsHoursCard({
                         numDays={Math.min(sq.numDays, 6)}
                         slotsPerDay={sq.slotsPerDay}
                         initialSlots={teacher?.availabilitySlots || []}
+                        alternatingTeachingSlots={teacher?.alternatingTeachingSlots || []}
                         teachingSlots={teacher?.teachingSlots || []}
                         saving={loading}
                         onSave={(slots) => onSaveTeacherAvailability(r.teacherId, slots)}

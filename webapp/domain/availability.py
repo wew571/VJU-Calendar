@@ -51,7 +51,7 @@ def loi_gio_ranh_trung_gio_day(data, teacher_id, slots):
     nếu `slots` chứa ô GV đang dạy, ngược lại None."""
     from domain.teachers import teaching_slots_of
 
-    trung = sorted(set(slots) & teaching_slots_of(data, teacher_id))
+    trung = sorted(set(slots) & teaching_slots_of(data, teacher_id, fully_busy=True))
     if not trung:
         return None
     slots_per_day = data["params"]["slotsPerDay"]

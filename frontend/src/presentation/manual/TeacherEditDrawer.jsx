@@ -305,6 +305,7 @@ export default function TeacherEditDrawer({ data, teacher, onClose, mode = "full
                 <SubmissionWindowGrid
                   numDays={numDays} slotsPerDay={slotsPerDay}
                   initialSlots={liveTeacher?.availabilitySlots || []}
+                  alternatingTeachingSlots={liveTeacher?.alternatingTeachingSlots || []}
                   teachingSlots={liveTeacher?.teachingSlots || []}
                   saving={loading}
                   allowEmpty

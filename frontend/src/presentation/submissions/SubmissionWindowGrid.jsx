@@ -45,6 +45,7 @@ export default function SubmissionWindowGrid({
   slotsPerDay,
   initialSlots = [],
   teachingSlots = [],
+  alternatingTeachingSlots = [],
   onSave,
   onCancel,
   onGenerateAvailability,
@@ -208,6 +209,7 @@ export default function SubmissionWindowGrid({
           <span className="availability-glass-available size-3 rounded-[3px] border" aria-hidden="true" />
           Có thể dạy
         </span>
+        {alternatingTeachingSlots.length > 0 && <span>Ô viền cam chỉ có thể khai cho tuần còn trống.</span>}
         {dangDay.size > 0 && (
           <span className="text-muted-foreground inline-flex items-center gap-1.5">
             <span
@@ -264,6 +266,7 @@ export default function SubmissionWindowGrid({
               days={days}
               slotsPerDay={slotsPerDay}
               dangDay={dangDay}
+              alternating={alternatingTeachingSlots}
               cellOn={cellOn}
               locked={locked}
               onTogglePeriod={togglePeriod}
@@ -318,7 +321,7 @@ export default function SubmissionWindowGrid({
   );
 }
 
-function RowCells({ period, days, slotsPerDay, dangDay, cellOn, locked, onTogglePeriod, onToggleCell, onStartDrag, onExtendDrag, lastRow }) {
+function RowCells({ period, days, slotsPerDay, dangDay, alternating, cellOn, locked, onTogglePeriod, onToggleCell, onStartDrag, onExtendDrag, lastRow }) {
   return (
     <>
       <button
@@ -336,6 +339,7 @@ function RowCells({ period, days, slotsPerDay, dangDay, cellOn, locked, onToggle
       </button>
       {days.map((d) => {
         const on = cellOn(d.idx, period);
+        const partial = alternating.includes(d.idx * slotsPerDay + period);
         const day = dangDay?.has(d.idx * slotsPerDay + period);
         return (
           <div
@@ -345,7 +349,7 @@ function RowCells({ period, days, slotsPerDay, dangDay, cellOn, locked, onToggle
             aria-checked={on}
             aria-disabled={day || undefined}
             aria-label={`${d.label} tiết ${period + 1}${day ? " — đang dạy" : ""}`}
-            title={day ? "Đang dạy ở giờ này (lớp đã chốt giờ)" : undefined}
+            title={day ? "Đang dạy ở giờ này (lớp đã chốt giờ)" : partial ? "Đã dạy một trong hai tuần lẻ/chẵn" : undefined}
             onPointerDown={(e) => {
               if (locked || day) return;
               e.preventDefault();
@@ -360,6 +364,7 @@ function RowCells({ period, days, slotsPerDay, dangDay, cellOn, locked, onToggle
             className={cn(
               "availability-glass-cell flex h-7 touch-none items-center justify-center border-l transition-[filter,background-color]",
               !lastRow && "border-b",
+              partial && "ring-2 ring-inset ring-orange-400",
               day
                 ? "availability-glass-teaching"
                 : on

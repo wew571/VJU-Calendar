@@ -257,3 +257,13 @@ describe("Tự động xếp giờ trên Dữ liệu học phần", () => {
     expect(app.autoScheduleTimes).toHaveBeenLastCalledWith({ confirmExcelMoves: "near" });
   });
 });
+
+it("phân công và xếp giờ thật không bật mô phỏng", async () => {
+  const user = userEvent.setup();
+  render(<ManualEntryPage role="assistant" />);
+  await user.click(screen.getByRole("button", { name: "Xếp theo giờ GV đã xác nhận" }));
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("kể cả lớp ngoài bộ lọc");
+  await user.click(within(dialog).getByRole("button", { name: "Xác nhận" }));
+  expect(app.autoScheduleTimes).toHaveBeenCalledWith({ mode: "confirmed", assignTeachers: true });
+});

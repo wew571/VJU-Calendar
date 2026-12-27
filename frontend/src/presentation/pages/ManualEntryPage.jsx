@@ -101,6 +101,7 @@ export default function ManualEntryPage({
   const canEdit = role !== "viewer";
   const canAssign = Boolean(getRoleDefinition(role).canManageData);
   const testerMode = useTesterMode();
+  const [confirmedJoint, setConfirmedJoint] = useState(false);
   const [localViewState, setLocalViewState] = useState(DEFAULT_MANUAL_VIEW_STATE);
   const currentViewState = { ...DEFAULT_MANUAL_VIEW_STATE, ...(viewState ?? localViewState) };
   const updateViewState = (patch) => {
@@ -384,6 +385,7 @@ export default function ManualEntryPage({
     try {
       const payload = testerMode
         ? { mode: "test", assignTeachers: true }
+        : confirmedJoint ? { mode: "confirmed", assignTeachers: true }
         : { mode: "confirmed", sectionIds: visibleUnscheduledIds };
       if (testerMode && previewMoves) payload.previewExcelMoves = true;
       const result = await autoScheduleTimes(excelPreview ? { confirmExcelMoves: excelPreview.id } : payload);
@@ -394,7 +396,7 @@ export default function ManualEntryPage({
       }
       setExcelPreview(null);
       setPreviewMoves(false);
-      setAssignmentReport(testerMode && result?.autoAssignment?.total ? result.autoAssignment : null);
+      setAssignmentReport((testerMode || confirmedJoint) && result?.autoAssignment?.total ? result.autoAssignment : null);
       setTimeScheduleReport(result?.autoSchedule || null);
       setScheduleOpen(false);
     } catch (error) {
@@ -580,7 +582,7 @@ export default function ManualEntryPage({
                 variant="outline"
                 size="sm"
                 disabled={loading || fullAutoCount === 0 || !autoScheduleTimes}
-                onClick={() => { setScheduleError(null); setScheduleOpen(true); }}
+                onClick={() => { setConfirmedJoint(false); setScheduleError(null); setScheduleOpen(true); }}
                 title="Chế độ kiểm thử: phân công giảng viên còn trống và tự động xếp giờ cho toàn bộ dữ liệu trong một lượt"
               >
                 <Wand2 className="size-4" />
@@ -588,6 +590,10 @@ export default function ManualEntryPage({
               </Button>
             ) : (
               <>
+                <Button variant="outline" size="sm" disabled={loading || !fullAutoCount || !autoScheduleTimes}
+                  onClick={() => { setConfirmedJoint(true); setScheduleError(null); setScheduleOpen(true); }}>
+                  Xếp theo giờ GV đã xác nhận
+                </Button>
                 <Button variant="outline" size="sm" disabled={loading || unassignedCount === 0 || !assignUnassignedTeachers}
                   onClick={() => { setAssignError(null); setAssignOpen(true); }}>
                   <Wand2 className="size-4" />
@@ -597,7 +603,7 @@ export default function ManualEntryPage({
                   variant="outline"
                   size="sm"
                   disabled={loading || visibleUnscheduledIds.length === 0 || !autoScheduleTimes}
-                  onClick={() => { setScheduleError(null); setScheduleOpen(true); }}
+                  onClick={() => { setConfirmedJoint(false); setScheduleError(null); setScheduleOpen(true); }}
                   title={`Tự động xếp giờ trống không xung đột cho ${visibleUnscheduledIds.length} lớp chưa có giờ đang hiển thị`}
                 >
                   <CalendarClock className="size-4" />
@@ -1154,7 +1160,7 @@ export default function ManualEntryPage({
       <Dialog open={scheduleOpen} onOpenChange={(open) => { if (!open) closeSchedule(); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{testerMode ? "Tự động phân công & xếp giờ?" : "Tự động xếp giờ?"}</DialogTitle>
+            <DialogTitle>{testerMode || confirmedJoint ? "Tự động phân công & xếp giờ?" : "Tự động xếp giờ?"}</DialogTitle>
             <DialogDescription>
               {excelPreview
                 ? "Chưa ghi dữ liệu. Lưu đề xuất sẽ áp dụng phân công, giờ mới và các thay đổi dưới đây."
@@ -1162,6 +1168,8 @@ export default function ManualEntryPage({
                 ? "Tìm lịch cho toàn bộ dữ liệu kiểm thử. Có thể đề xuất đổi giờ nhập từ Excel, giữ nguyên chốt tay và giờ đã khai."
                 : testerMode
                 ? `Chế độ kiểm thử sẽ xử lý một lượt trên toàn bộ dữ liệu: tự động phân công giảng viên cho ${unassignedCount} lớp còn trống (ưu tiên cùng học phần rồi cùng CTĐT) và tự động xếp bù giờ cho các lớp chưa có giờ (hiện có ${allUnscheduledIds.length} lớp chờ xếp), giữ nguyên giờ đã cố định / đã chốt. Hệ thống tạo lại giờ kiểm thử theo lịch tìm được cho giảng viên liên quan và giữ nguyên giờ đã khai. Kết quả cần được rà soát chuyên môn trước khi sử dụng chính thức.`
+                : confirmedJoint
+                ? "Phân công và xếp giờ trên toàn bộ dữ liệu, kể cả lớp ngoài bộ lọc. Chỉ dùng giảng viên đã được duyệt cho lớp trống và giờ rảnh đã xác nhận. Giữ nguyên giờ đã chốt, không tạo giờ mô phỏng. Kết quả sẽ được lưu ngay."
                 : `Hệ thống sẽ tìm khung giờ trống không xung đột và lưu thẳng vào bảng cho ${visibleUnscheduledIds.length} lớp chưa có giờ đang hiển thị, giữ nguyên toàn bộ giờ đã cố định / đã chốt và chỉ sử dụng giờ rảnh đã xác nhận của giảng viên.`}
             </DialogDescription>
           </DialogHeader>

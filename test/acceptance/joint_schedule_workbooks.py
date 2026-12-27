@@ -35,7 +35,7 @@ def check(path, client):
     post("import/commit", json={"mode": "replace", "importId": info["importId"]})
     original = deepcopy(STATE["data"])
     route = "sections/auto-schedule-times"
-    for scenario in ("fill", "preview", "closer", "rebuild"):
+    for scenario in ("confirmed", "fill", "preview", "closer", "rebuild"):
         preview = scenario in ("preview", "closer")
         data = deepcopy(original)
         STATE.update(data=data, guestResult=None, residentResult=None, overrides={}, bo_ghim=set())
@@ -46,7 +46,7 @@ def check(path, client):
                              period_end=None, chot=None)
         dat_lich_ban_dau(data, "benchmark")
         before = deepcopy(data)
-        result = post(route, json={"assignTeachers": True, "mode": "test",
+        result = post(route, json={"assignTeachers": True, "mode": "confirmed" if scenario == "confirmed" else "test",
                                    "previewExcelMoves": preview})
         if preview:
             assert before == STATE["data"]
@@ -67,7 +67,8 @@ def check(path, client):
         stats = result["jointStats"]
         times, teachers = result["autoSchedule"], result["autoAssignment"]
         summary = times["summary"]
-        assert summary["simulation"] and summary["total"] == stats["total"]
+        assert summary["simulation"] == (scenario != "confirmed")
+        assert summary["total"] == stats["total"]
         assert summary["waiting"] == stats["total"] - stats["completed"]
         for row in times["unresolved"] + teachers["unresolved"]:
             assert row["diagnostic"]["message"] and row["diagnostic"]["suggestion"]
@@ -76,7 +77,13 @@ def check(path, client):
         if preview or scenario == "rebuild":
             assert times["scheduledCount"] == times["total"] > 0
             assert stats["completed"] == stats["total"]
-        assert teachers["assignedCount"] == teachers["total"]
+        if scenario == "confirmed":
+            assert before["manual_teacher_windows"] == after["manual_teacher_windows"]
+            assert before["teachers"] == after["teachers"]
+            for a in teachers["assignments"]:
+                assert a["teacherId"] in before["sections"][a["sectionId"]]["replacement_teacher_ids"]
+        else:
+            assert teachers["assignedCount"] == teachers["total"]
         assert all(not (new - old) for new, old in zip(conflicts(after), conflicts(before)))
         with client.application.app_context():
             db = load_data_from_db()["data"]["sections"]

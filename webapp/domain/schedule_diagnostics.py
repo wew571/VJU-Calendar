@@ -103,7 +103,7 @@ def annotate_waiting(data, visible, reports):
     if not waiting:
         return
     mode = (times or staff)["mode"]
-    if "jointStats" in reports:
+    if mode == "test" and "jointStats" in reports:
         data, _ = _test_context(data, visible, set(data["sections"]))
     sections = data["sections"]
     tiers = _candidate_tiers(data, mode) if staff else {}
@@ -156,6 +156,15 @@ def annotate_waiting(data, visible, reports):
             "jointStats" not in reports and item in staff.get("unresolved", [])) else status)
         info["blockingClasses"] = list(dict.fromkeys(
             sections[j].get("class_code") or f"#{j}" for j in sorted(blocked | competing)))
+        if mode == "confirmed":
+            missing = sorted({t for team in teams for t in team
+                              if not data["teachers"][t].get("placeholder")
+                              and (data["teachers"][t].get("availability_source") != "declared"
+                                   or not data["manual_teacher_windows"].get(t))})
+            info["missingTeacherIds"] = missing
+            if missing:
+                names = ", ".join(data["teachers"][t]["name"] for t in missing)
+                info["suggestion"] += f" Chưa có giờ rảnh đã xác nhận của {names}."
         item["diagnostic"] = info
 
 
@@ -198,7 +207,7 @@ def validate_proposal(before, proposal, scope, *, mode="confirmed", old_slots=No
     errors = set()
     left, right = _rows(before, old_slots or {}), _rows(proposal, new_slots or {})
     slots = {i: v[1] for i, v in left.items()}
-    context = _test_context(before, slots, scope)[0] if joint else before
+    context = _test_context(before, slots, scope)[0] if joint and mode == "test" else before
     pools = _candidate_tiers(context, mode)
     windows = before["manual_teacher_windows"]
     reps = sc.dai_dien_hoc_chung(before)
