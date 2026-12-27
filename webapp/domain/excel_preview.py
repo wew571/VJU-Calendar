@@ -63,6 +63,8 @@ NHAN_LUU_Y = {
                               "nguyên rồi nạp lại nếu muốn dùng đúng giá trị",
     "so_tiet_qua_ngan": "Buổi học quá ngắn (chỉ 1 tiết) — có thể bị nhập nhầm Tiết đầu/Tiết cuối; "
                         "hệ thống vẫn GIỮ NGUYÊN theo file để bạn rà lại",
+    "tu_dong_hoc_chung": "Các lớp ghi rõ “học ghép” / “học chung” trong cột Ghi chú, trùng giảng viên, "
+                         "môn học, giờ học và cơ sở đã được tự động gom thành MỘT buổi học chung",
     "so_tiet_doan": "Dòng không ghi giờ, và ô “Số tiết” cũng bỏ trống, nên không biết mỗi buổi dạy "
                     "mấy tiết — hệ thống "
                     "tạm suy ra từ các lớp khác cùng học phần, hoặc từ số giờ dạy cả kỳ. "

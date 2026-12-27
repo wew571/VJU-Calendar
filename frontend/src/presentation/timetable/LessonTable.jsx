@@ -56,7 +56,7 @@ const COLUMNS = [
   },
 ];
 
-export default function LessonTable({ lessons = [] }) {
+export default function LessonTable({ lessons = [], onOpenManual }) {
   const [sortKey, setSortKey] = useState("time");
   const [sortDir, setSortDir] = useState(1);
 
@@ -145,7 +145,11 @@ export default function LessonTable({ lessons = [] }) {
                 </TableCell>
               </TableRow>
             ) : (
-              <TableRow key={item.lesson.id}>
+              <TableRow
+                key={item.lesson.id}
+                className={onOpenManual && !item.lesson.boQua ? "cursor-pointer hover:bg-muted/50" : undefined}
+                onClick={onOpenManual && !item.lesson.boQua ? () => onOpenManual(item.lesson) : undefined}
+              >
                 {COLUMNS.map((c) => (
                   <TableCell
                     key={c.key}

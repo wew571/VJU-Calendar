@@ -13,6 +13,7 @@ mot lop "Thu 4 tiet 3-4" (spd=13) sau khi gop vao bo spd=15 thanh "Thu 2 tiet 14
 from collections import Counter
 
 import fate_import
+from domain.hoc_chung import auto_group_hoc_chung_from_notes
 from domain.programs import program_ids_cua_lop
 from domain.sections import khoa_lop
 from domain.teachers import dem_lai_so_gv
@@ -167,6 +168,7 @@ def gop_manual_data(cu, moi):
             cu["pending_section_ids"].append(moi_sid)
         bao_cao["soLopThem"] += 1
 
+    auto_group_hoc_chung_from_notes(cu)
     dem_lai_so_gv(cu)
     cu["num_time_assumed"] = sum(1 for s in cu["sections"].values() if s.get("time_assumed"))
     cu["num_availability_assumed"] = sum(

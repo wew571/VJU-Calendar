@@ -250,22 +250,35 @@ function looksDuplicated(a, b) {
 export function filterProblemInbox(inbox, data, filter, phamVi = null) {
   const programs = filter?.programs ?? [];
   const khoas = filter?.khoas ?? [];
-  // Hop thu phai di theo CA bo loc "Xem" lan "chi xem pham vi dang xep", giong het
-  // luoi - khong thi luoi hien 33 buoi cua FTH ma hop thu van ke ca van de cua
-  // chuong trinh khac.
+  const teacherId = filter?.teacherId ? String(filter.teacherId) : "";
+  const onlyTeacherClash = Boolean(filter?.onlyTeacherClash);
   const locTheoPhamVi = Boolean(filter?.chiXemPhamVi && coPhamVi(phamVi));
   const locTheoScope = programs.length > 0;
   const locTheoKhoa = khoas.length > 0;
-  if (!inbox || (!locTheoScope && !locTheoPhamVi && !locTheoKhoa)) return inbox;
+  if (!inbox || (!locTheoScope && !locTheoPhamVi && !locTheoKhoa && !teacherId && !onlyTeacherClash)) return inbox;
 
   const byId = new Map((data?.classes ?? []).map((c) => [c.sectionId, c]));
   const idsPhamVi = locTheoPhamVi ? sectionIdsTrongPhamVi(data, phamVi) : null;
+  const clashedTeacherIds = new Set();
+  if (onlyTeacherClash) {
+    for (const it of inbox.items ?? []) {
+      if (it.type !== PROBLEM_TYPE.CLASH) continue;
+      for (const sid of it.sectionIds ?? []) {
+        const c = byId.get(sid);
+        if (!c) continue;
+        for (const tid of c.teacherIds?.length ? c.teacherIds : [c.teacherId]) {
+          if (tid != null) clashedTeacherIds.add(String(tid));
+        }
+      }
+    }
+  }
   const trongPhamVi = (sid) => {
     const c = byId.get(sid);
     if (!c) return false;
     if (idsPhamVi && !idsPhamVi.has(sid)) return false;
-    // Khoa la o loc doc lap, GIAO voi scope - xem adapters/scheduleView.js.
     if (locTheoKhoa && !khoas.some((k) => (c.cohortParts ?? []).includes(k))) return false;
+    if (teacherId && !(c.teacherIds?.length ? c.teacherIds : [c.teacherId]).map(String).includes(teacherId)) return false;
+    if (onlyTeacherClash && !(c.teacherIds?.length ? c.teacherIds : [c.teacherId]).map(String).some((id) => clashedTeacherIds.has(id))) return false;
     return !locTheoScope || programs.some((p) => (c.programParts ?? []).includes(p));
   };
   const hop = (ids) => (ids ?? []).some(trongPhamVi);
@@ -893,4 +906,85 @@ export function readinessRows(issues) {
     rows.get(sectionId).issues.push(issue);
   }
   return [...rows.values()];
+}
+
+/**
+ * Suggest up to `limit` conflict-free candidate start slots for manually fixing
+ * a conflicted/misplaced section on the timetable grid.
+ * Prefers teacher's reported windows and zero student-group overlap.
+ */
+export function suggestManualSlots(sectionId, data, placedLessons = [], limit = 3) {
+  const sec = (data?.classes ?? []).find((c) => c.sectionId === sectionId);
+  if (!sec || sec.boQua) return [];
+  const numDays = data?.numDays ?? 7;
+  const slotsPerDay = data?.slotsPerDay ?? 12;
+  const duration = sec.duration || 2;
+  const tids = sec.teacherIds?.length ? sec.teacherIds : [sec.teacherId];
+  const teachersById = new Map((data?.teachers ?? []).map((t) => [t.id, t]));
+  const maxDay = Math.min(
+    ...tids.map((id) => (teachersById.get(id)?.type === "RESIDENT" ? 4 : 5)),
+  );
+  const pool = sec.roomType === "LAB" ? (data?.labPool ?? 0) : (data?.ltPool ?? 0);
+  const cungBuoi = taoCungBuoi(data);
+  const campus = sec.khuVuc || "";
+  const blocks = campus ? (data?.khoiCaHoc?.[campus] ?? null) : null;
+  const sub = (data?.submissions ?? []).find((s) => s.sectionId === sectionId);
+  const preferredWindows = new Set(sub?.windowSlots ?? []);
+  const myGroups = new Set(
+    (sec.programParts ?? []).flatMap((p) => (sec.cohortParts ?? []).map((k) => `${p}::${k}`)),
+  );
+  const classById = new Map((data?.classes ?? []).map((c) => [c.sectionId, c]));
+  const currentSlot = placedLessons.find((l) => l.id === sectionId)?.slot ?? null;
+  const others = placedLessons.filter((l) => l.id !== sectionId && l.slot != null && !cungBuoi(sectionId, l.id));
+
+  const ranked = [];
+  for (let day = 0; day <= Math.min(maxDay, numDays - 1); day += 1) {
+    for (let p = 0; p <= slotsPerDay - duration; p += 1) {
+      const slot = day * slotsPerDay + p;
+      if (slot === currentSlot) continue;
+      if (blocks?.length) {
+        const p1 = p + 1;
+        const p2 = p + duration;
+        if (!blocks.some(([a, b]) => p1 >= a && p2 <= b)) continue;
+      }
+      // Hard check: teacher overlap, same-day campus split, room capacity
+      let teacherBusy = false;
+      let campusSplit = false;
+      let roomCount = 0;
+      let studentOverlap = false;
+      for (const o of others) {
+        const oTids = o.teacherIds?.length ? o.teacherIds : [o.teacherId];
+        const sameTeacher = oTids.some((t) => tids.includes(t));
+        const ov = overlaps(slot, duration, o.slot, o.duration || 1);
+        if (sameTeacher && ov) { teacherBusy = true; break; }
+        if (sameTeacher && campus && o.khuVuc && o.khuVuc !== campus && Math.floor(o.slot / slotsPerDay) === day) {
+          campusSplit = true;
+          break;
+        }
+        if (ov && o.roomType === sec.roomType) roomCount += 1;
+        if (ov && myGroups.size > 0 && !studentOverlap) {
+          const oc = classById.get(o.id);
+          if (oc) {
+            for (const op of oc.programParts ?? []) {
+              for (const ok of oc.cohortParts ?? []) {
+                if (myGroups.has(`${op}::${ok}`)) { studentOverlap = true; break; }
+              }
+              if (studentOverlap) break;
+            }
+          }
+        }
+      }
+      if (teacherBusy || campusSplit || (pool > 0 && roomCount >= pool)) continue;
+      const inWindow = preferredWindows.has(slot);
+      ranked.push({
+        slot,
+        label: slotRangeLabel(slot, duration, slotsPerDay),
+        inWindow,
+        studentFree: !studentOverlap,
+        score: (inWindow ? 0 : 2) + (studentOverlap ? 1 : 0),
+      });
+    }
+  }
+  ranked.sort((a, b) => a.score - b.score || a.slot - b.slot);
+  return ranked.slice(0, limit);
 }

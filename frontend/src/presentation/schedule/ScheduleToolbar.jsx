@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download, LayoutGrid, Maximize2, Minimize2, RotateCcw, Rows3, Save, SlidersHorizontal, X } from "lucide-react";
 import { coPhamVi, moTa as moTaPhamVi } from "../../adapters/phamVi";
 import { COLOR_BY_OPTIONS } from "../../adapters/colorGrouping";
+import { FilterSelect } from "@/components/shared/filter-select";
 import { MultiFilterSelect } from "@/components/shared/multi-filter-select";
 import { ListSearch } from "@/components/shared/list-search";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,25 @@ export default function ScheduleToolbar({ f, set, view, mode, phamVi, lockedProg
           options={view.cohorts}
           onChange={(khoas) => setXem({ khoas })}
         />
+        <FilterSelect
+          label="Mọi giảng viên"
+          searchable
+          value={f.teacherId || null}
+          options={view.teacherOptions ?? []}
+          onChange={(v) => setXem({ teacherId: v ?? "" })}
+        />
+        {((view.clashedTeacherCount ?? 0) > 0 || f.onlyTeacherClash) && (
+          <Button
+            type="button"
+            variant={f.onlyTeacherClash ? "destructive" : "outline"}
+            size="sm"
+            aria-pressed={Boolean(f.onlyTeacherClash)}
+            onClick={() => setXem({ onlyTeacherClash: !f.onlyTeacherClash })}
+            title="Lọc nhanh các lớp của những giảng viên đang bị trùng giờ"
+          >
+            GV bị trùng ({view.clashedTeacherCount ?? 0})
+          </Button>
+        )}
 
         <ListSearch
           value={f.search}

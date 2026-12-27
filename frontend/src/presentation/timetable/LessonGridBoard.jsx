@@ -36,11 +36,8 @@ export default function LessonGridBoard({
   // (neu chi truyen id thi lan bam thu hai khong doi gia tri, effect khong chay).
   onMoveLesson, onClearOverride, onTachHocChung, onOpenManual, scrollTarget = null,
 }) {
-  // Keo-tha CHI mo o che do chi tiet (toan man hinh): the ~180px la muc tieu tha
-  // du lon de nham chinh xac; o che do thanh mau thuong (12-20px, co ngay tram
-  // trong toi 14 the/ngay) keo-tha se rat de tha nham hang xom. "Toan man hinh"
-  // da duoc dinh nghia la "ban lam viec" tu truoc, sua tay hop voi khung do.
-  const dragEnabled = detailed && !!onMoveLesson;
+  // Allow drag-and-drop in both normal and fullscreen views when onMoveLesson is provided.
+  const dragEnabled = Boolean(onMoveLesson);
   const [dragOverCell, setDragOverCell] = useState(null); // `${day}-${period}` dang keo qua
   const days = DAY_LABELS.slice(0, numDays);
 

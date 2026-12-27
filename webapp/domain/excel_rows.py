@@ -12,6 +12,7 @@ sua luat o do thi ca hai duong deu doi theo.
 import fate_import
 import scheduler_core as sc
 from domain.excel_trung import bo_dong_nhap_trung
+from domain.hoc_chung import auto_group_hoc_chung_from_notes
 from domain.merge import noi_slots_per_day
 from domain.sections import empty_manual_data, id_moi, validate_section_body
 from domain.teachers import dem_lai_so_gv, loai_gv, phan_tu
@@ -277,6 +278,13 @@ def build_manual_data_from_rows(rows):
             data["sections"][sid]["duration_assumed"] = True
             so_tiet_doan.add(sid)
         apply_section_time(data, sid, teacher, duration, time_info)
+
+    for nhom in auto_group_hoc_chung_from_notes(data):
+        codes = ", ".join(nhom.get("classCodes") or [])
+        canh_bao.append({
+            "row": None, "kind": "tu_dong_hoc_chung",
+            "detail": f"Tự động ghép học chung {len(nhom['sectionIds'])} lớp ({codes}) từ ghi chú trong file",
+        })
 
     dem_lai_so_gv(data)
     data["num_time_assumed"] = sum(1 for s in data["sections"].values() if s.get("time_assumed"))

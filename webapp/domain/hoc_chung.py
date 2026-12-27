@@ -31,9 +31,12 @@ hai man hinh noi hai chuyen khac nhau ve cung mot cap lop:
 """
 
 import datetime
+import re
 
 import scheduler_core as sc
 from domain.time_rules import apply_section_time
+
+_HOC_GHEP_NOTE_RE = re.compile(r"\bhọc\s*(?:ghép|chung)\b", re.IGNORECASE)
 
 
 def cac_nhom(data):
@@ -342,3 +345,53 @@ def tai_lap_theo_ma_lop(data, ds_luu):
             bo_qua.append({"classCodes": ma_ds,
                            "vi_sao": "không tìm được buổi nào có đủ các mã lớp ở cùng giờ"})
     return so, bo_qua
+
+
+def auto_group_hoc_chung_from_notes(data):
+    """Auto-group sections explicitly marked 'học ghép'/'học chung' in Excel notes.
+
+    Only groups ungrouped active sections that share exact teacher(s), normalized
+    course name, fixed slot, duration, room_type, teacher_type, week_pattern, and campus.
+    Returns list of newly created group dicts.
+    """
+    buckets = {}
+    for sid, sec in sorted((data.get("sections") or {}).items()):
+        if not sc.khoa_phai_xep(sec) or nhom_cua(data, sid) is not None:
+            continue
+        note = (sec.get("notes") or "").strip()
+        if not _HOC_GHEP_NOTE_RE.search(note):
+            continue
+        if sec.get("time_assumed") or sec.get("original_slot") is None:
+            continue
+        tids = tuple(sorted(sec.get("teacher_ids") or [sec["teacher_id"]]))
+        # excel_rows appends "(<code>)" to course_name; compare the base course title.
+        raw_name = re.sub(r"\s*\([^)]*\)\s*$", "", (sec.get("course_name") or "").lower())
+        course_key = " ".join(raw_name.split())
+        if not course_key:
+            continue
+        key = (
+            tids,
+            course_key,
+            sec.get("original_slot"),
+            sec.get("duration"),
+            sec.get("room_type"),
+            sec.get("teacher_type"),
+            sec.get("week_pattern", "all"),
+            sc.khu_vuc(sec),
+        )
+        buckets.setdefault(key, []).append(sid)
+
+    created = []
+    for sids in buckets.values():
+        if len(sids) < 2:
+            continue
+        codes = ", ".join((data["sections"][s].get("class_code") or f"#{s}") for s in sids)
+        nhom, err = tao_nhom(
+            data,
+            sids,
+            by="Tự động từ ghi chú Excel",
+            note=f"Tự ghép từ ghi chú 'học ghép/học chung': {codes}",
+        )
+        if err is None and nhom is not None:
+            created.append(nhom)
+    return created

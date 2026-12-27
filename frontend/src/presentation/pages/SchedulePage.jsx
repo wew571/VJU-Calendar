@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, LayoutGrid, Map as MapIcon, Sheet, TriangleAlert, X } from "lucide-react";
 import { useAppData } from "../../context/AppDataContext";
-import { buildProblemInbox, filterProblemInbox } from "../../adapters/problemInbox";
+import { buildProblemInbox, filterProblemInbox, suggestManualSlots } from "../../adapters/problemInbox";
 import { buildScheduleView, scopeLabel, DEFAULT_FILTER } from "../../adapters/scheduleView";
 import { moTa as describeScope } from "../../adapters/phamVi";
 import { buildSteps } from "../../adapters/buocGiai";
@@ -41,6 +41,8 @@ export function boLocTheoPhamVi(phamVi) {
   return {
     programs: [],
     khoas: [],
+    teacherId: "",
+    onlyTeacherClash: false,
     guest: true,
     resident: true,
     search: "",
@@ -62,7 +64,7 @@ export function openLessonInManual({ role, lesson, pendingMove, onOpen }) {
     return false;
   }
   const targets = lesson.hocChung?.members ?? [{ id: lesson.id, classCode: lesson.classCode }];
-  onOpen?.(targets.map(({ id, classCode }) => ({ id, classCode })));
+  onOpen?.(targets.map(({ id, classCode }) => ({ id, classCode, action: "section" })));
   return true;
 }
 
@@ -220,7 +222,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   // se lam buoi ngoai pham vi mat danh dau khi doi bo loc.
   const inboxHien = useMemo(
     () => filterProblemInbox(inbox, data, f, scheduleScope),
-    [inbox, data, f.programs, f.khoas, f.chiXemPhamVi, scheduleScope],
+    [inbox, data, f.programs, f.khoas, f.teacherId, f.onlyTeacherClash, f.chiXemPhamVi, scheduleScope],
   );
 
   const legendLessons = mode === "grid" ? view.gridLessons : view.lessons;
@@ -275,7 +277,9 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   }, [view.gridLessons]);
 
   const fromLabel = pendingMove
-    ? slotRangeLabel(pendingMove.fromSlot, pendingMove.lesson.duration || 1, view.slotsPerDay)
+    ? (pendingMove.fromSlot == null
+      ? "Chưa xếp giờ"
+      : slotRangeLabel(pendingMove.fromSlot, pendingMove.lesson.duration || 1, view.slotsPerDay))
     : "";
   const toLabel = pendingMove
     ? slotRangeLabel(pendingMove.toSlot, pendingMove.lesson.duration || 1, view.slotsPerDay)
@@ -344,6 +348,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     // chuong trinh dang loc van bi an, va cuon toi mot the khong ton tai.
     set({
       onlyProblems: false,
+      onlyTeacherClash: false,
+      teacherId: "",
       search: "",
       programs: [],
       khoas: [],
@@ -365,15 +371,23 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
 
   // ===== Luong keo-tha 3 buoc: tha (tam giu) -> bam Luu -> xac nhan -> goi API =====
 
+  const handleOpenManual = (lesson) =>
+    openLessonInManual({ role, lesson, pendingMove, onOpen: onOpenManualSections });
+
+  const handleEditSectionById = (sectionId, classCode) =>
+    handleOpenManual({ id: sectionId, classCode });
+
   // 1. Tha 1 buoi vao 1 o - CHUA goi API, chi tam giu de banner + hien vi tri moi
   // ngay tren luoi (qua displayLessons). "Luu" o day CHi luu ban ghi TAM, khong
   // phai luu vao backend.
   const handleDropLesson = (sectionId, toSlot) => {
-    const lesson = view.gridLessons.find((l) => l.id === sectionId);
+    const lesson = (view.allPlacedLessons ?? view.gridLessons).find((l) => l.id === sectionId)
+      ?? (inbox?.unplacedReport?.items ?? []).find((u) => u.id === sectionId);
     if (!lesson || lesson.slot === toSlot) return; // tha lai dung cho cu - bo qua
     setPendingMove({
-      sectionId, lesson,
-      fromSlot: lesson.slot,
+      sectionId,
+      lesson: { ...lesson, duration: lesson.duration || 2 },
+      fromSlot: lesson.slot ?? null,
       toSlot, toDay: Math.floor(toSlot / view.slotsPerDay), toPeriod: toSlot % view.slotsPerDay,
     });
   };
@@ -444,6 +458,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // thang, 409 (hiem, vd 2 giao vu bam gan nhau) se hien qua thong bao loi
       // ngay trong tab.
       onPlace={canAdjust && !pendingMove ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
+      onEditSection={canManageData ? handleEditSectionById : undefined}
+      suggestSlots={canAdjust ? (sid) => suggestManualSlots(sid, data, view.allPlacedLessons ?? view.gridLessons, 3) : undefined}
       // "Danh dau hoc chung": chi Tro ly khoa (manage_data) moi duoc tao/xoa
       // nhom hoc chung o backend - khong hien cho GDCT de tranh 403.
       onHocChung={canManageData && !previewPending && !pendingMove ? (sectionIds) => doHocChung(sectionIds) : undefined}
@@ -802,8 +818,12 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
               )}
               {luoiDay && !fullscreen && (
                 <p className="text-muted-foreground text-xs">
-                  Lưới đang rất dày — thu hẹp bằng ô lọc "Xem" phía trên, rê chuột
-                  hoặc Tab tới từng thanh để xem chi tiết, hoặc chuyển sang "Bảng" để tra cứu nhanh.
+                  Lưới đang rất dày — lọc theo GV/CTĐT/Khoá ở thanh trên, rê chuột hoặc Tab tới từng thanh để xem chi tiết, hoặc chuyển sang "Bảng" để tra cứu nhanh.
+                </p>
+              )}
+              {canAdjust && !fullscreen && (
+                <p className="text-muted-foreground text-xs">
+                  Mẹo: Kéo thả trực tiếp thẻ trên lưới (hoặc từ tab "Chưa xếp được" bên dưới) để xếp/đổi giờ · Bấm thẻ để xem chi tiết hoặc "Sửa thông tin lớp".
                 </p>
               )}
               {fullscreen && fsView === "sheet" ? (
@@ -844,13 +864,14 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 // dau. Keo tiep gio se THAY THE pendingMove cu (chua luu gi nen
                 // khong mat du lieu) thay vi bi khoa.
                 onMoveLesson={canAdjust ? handleDropLesson : undefined}
+                onOpenManual={canManageData ? handleOpenManual : undefined}
                 onClearOverride={canAdjust && !pendingMove ? doClearOverride : undefined}
                 onTachHocChung={canManageData && !previewPending && !pendingMove ? doBoHocChung : undefined}
               />
               )}
             </>
           ) : (
-            <LessonTable lessons={displayLessons} />
+            <LessonTable lessons={displayLessons} onOpenManual={canManageData ? handleOpenManual : undefined} />
           )}
 
           {/* Che do thuong: ban do mat do va hop thu van de nam canh nhau.
@@ -861,11 +882,11 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
             <div
               className={cn(
                 "grid items-start gap-2.5 *:min-w-0",
-                view.totalLessons > 0 && !canEdit && "lg:grid-cols-2",
+                view.totalLessons > 0 && "lg:grid-cols-2",
               )}
             >
               {view.totalLessons > 0 && <div className="space-y-2.5">{densityBlock}</div>}
-              {!canEdit && <div>{inboxBlock}</div>}
+              <div>{inboxBlock}</div>
             </div>
           )}
         </div>

@@ -7,7 +7,7 @@
 
 import { DEFAULT_FILTER } from "./scheduleView";
 
-const BOOL_KEYS = ["guest", "resident", "onlyProblems", "chiXemPhamVi"];
+const BOOL_KEYS = ["guest", "resident", "onlyProblems", "chiXemPhamVi", "onlyTeacherClash"];
 const LIST_KEYS = ["programs", "khoas"];
 
 export function readUrlState() {

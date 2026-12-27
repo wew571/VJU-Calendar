@@ -425,6 +425,16 @@ const LessonCard = memo(function LessonCard({
             </div>
           )}
 
+          {onOpenManual && !lesson.boQua && (
+            <button
+              type="button"
+              className="tt-problem-btn"
+              onClick={() => { onOpenManual(lesson); setLocked(false); }}
+            >
+              Sửa thông tin lớp →
+            </button>
+          )}
+
           {!locked && <div className="tt-hint">Bấm để giữ popup này mở</div>}
         </div>,
         document.body,

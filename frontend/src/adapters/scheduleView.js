@@ -17,6 +17,8 @@ import { buoiThuoc, coPhamVi, moTa as moTaPhamVi } from "./phamVi";
 export const DEFAULT_FILTER = {
   programs: [],
   khoas: [],
+  teacherId: "",
+  onlyTeacherClash: false,
   guest: true,
   resident: true,
   search: "",
@@ -160,12 +162,51 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
   };
   const daGop = gopHocChung(withFlags);
 
+  const clashedTeacherCounts = new Map();
+  for (const it of inbox?.items ?? []) {
+    if (it.type !== "CLASH") continue;
+    const seen = new Set();
+    for (const sid of it.sectionIds ?? []) {
+      const item = withFlags.find((x) => x.id === sid);
+      if (!item) continue;
+      for (const tid of item.teacherIds ?? [item.teacherId]) {
+        if (tid != null && !seen.has(String(tid))) {
+          seen.add(String(tid));
+          clashedTeacherCounts.set(String(tid), (clashedTeacherCounts.get(String(tid)) ?? 0) + 1);
+        }
+      }
+    }
+  }
+  const clashedTeacherIds = new Set(clashedTeacherCounts.keys());
+
+  const teacherNameById = new Map((data?.teachers ?? []).map((t) => [String(t.id), t.name]));
+  const presentTeacherIds = new Set(
+    withFlags
+      .filter((l) => !l.boQua)
+      .flatMap((l) => (l.teacherIds ?? [l.teacherId]).filter((id) => id != null).map(String)),
+  );
+  const teacherOptions = [...presentTeacherIds]
+    .map((id) => {
+      const clash = clashedTeacherCounts.get(id) ?? 0;
+      const name = teacherNameById.get(id) || `GV#${id}`;
+      return {
+        value: id,
+        label: clash > 0 ? `${name} (${clash} trùng)` : name,
+        clash,
+      };
+    })
+    .sort((a, b) => b.clash - a.clash || a.label.localeCompare(b.label, "vi"));
+
   const q = f.search.trim().toLowerCase();
+  const teacherFilterId = f.teacherId ? String(f.teacherId) : "";
   const gridLessons = daGop.filter((l) => {
     if (l.teacherType === "GUEST" && !f.guest) return false;
     if (l.teacherType === "RESIDENT" && !f.resident) return false;
     if (f.programs.length && !f.programs.some((p) => l.programParts.includes(p))) return false;
     if (f.khoas.length && !f.khoas.some((k) => l.cohortParts.includes(k))) return false;
+    const lTids = (l.teacherIds ?? [l.teacherId]).filter((id) => id != null).map(String);
+    if (teacherFilterId && !lTids.includes(teacherFilterId)) return false;
+    if (f.onlyTeacherClash && !lTids.some((id) => clashedTeacherIds.has(id))) return false;
     // PHAM VI XEP - doc lap voi bo loc "Xem" o tren: mot ben la "toi dang xep cho
     // ai", mot ben la "toi dang muon nhin gi". Ket hop duoc ca hai (vd dang xep
     // FTH nhung muon soi rieng mot GV cua FTH).
@@ -239,9 +280,13 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
   return {
     lessons,
     gridLessons,
+    allPlacedLessons: withFlags,
     searchMatchIds,
     comparison: residentResult?.comparison ?? guestResult?.comparison ?? null,
     totalLessons: withFlags.length,
+    teacherOptions,
+    clashedTeacherCount: clashedTeacherIds.size,
+    clashedTeacherIds,
     // Dem lop CUA KHOA: buoi cua don vi khac dieu phoi (boQua) co mat tren luoi
     // de khong ai xep de vao, nhung no khong phai phan viec cua khoa nen khong
     // duoc cong vao con so tien do.

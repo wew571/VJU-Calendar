@@ -135,7 +135,9 @@ function TabButton({ active, onClick, count, tone, children }) {
  * @param onPlace(sectionId, slot) - xep (ghim) 1 buoi CHUA xep duoc vao 1 khung
  *   gio con trong (tab "Chua xep duoc"). Khong truyen thi tab do an nut xep.
  */
-export default function ProblemInbox({ inbox, comparison, activeId, onPick, onClear, onPlace, onHocChung }) {
+export default function ProblemInbox({
+  inbox, comparison, activeId, onPick, onClear, onPlace, onHocChung, onEditSection, suggestSlots,
+}) {
   const [tab, setTab] = useState(TAB.VAN_DE);
   const [openUnplacedId, setOpenUnplacedId] = useState(null);
   const [placing, setPlacing] = useState(null); // {sectionId, slot} dang xu ly
@@ -347,11 +349,74 @@ export default function ProblemInbox({ inbox, comparison, activeId, onPick, onCl
                                     <span className="opacity-80">
                                       {dropped ? "bị bỏ lại" : "đã xếp"}
                                     </span>
+                                    {onEditSection && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onEditSection(s.sectionId, s.classCode)}
+                                        className="ml-auto underline opacity-80 hover:opacity-100"
+                                      >
+                                        Sửa
+                                      </button>
+                                    )}
                                   </div>
                                 );
                               })}
                             </div>
                           )}
+
+                          {suggestSlots &&
+                            (it.type === PROBLEM_TYPE.CLASH ||
+                              it.type === PROBLEM_TYPE.SINH_VIEN ||
+                              it.type === PROBLEM_TYPE.KHAC_CO_SO) &&
+                            it.sectionIds?.length > 0 && (() => {
+                              const suggestions = it.sectionIds
+                                .map((sid) => ({
+                                  sid,
+                                  code: it.sections?.find((s) => s.sectionId === sid)?.classCode || `#${sid}`,
+                                  slots: suggestSlots(sid) || [],
+                                }))
+                                .filter((entry) => entry.slots.length > 0);
+                              if (!suggestions.length) return null;
+                              return (
+                                <div className="space-y-1.5 rounded-md border border-dashed p-2">
+                                  <div className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium">
+                                    <Calendar className="size-3" />
+                                    Đề xuất ô trống sửa tay:
+                                  </div>
+                                  {suggestions.map((entry) => (
+                                    <div key={`sug-${entry.sid}`} className="space-y-1">
+                                      <div className="text-[11px] font-medium">{entry.code}:</div>
+                                      <div className="flex flex-wrap gap-1">
+                                        {entry.slots.map((w) => {
+                                          const isPlacing = placing?.sectionId === entry.sid && placing?.slot === w.slot;
+                                          return (
+                                            <button
+                                              key={`${entry.sid}-${w.slot}`}
+                                              type="button"
+                                              disabled={!onPlace || isPlacing}
+                                              onClick={() => handlePlace(entry.sid, w.slot)}
+                                              title={
+                                                w.inWindow
+                                                  ? "Trong khung giờ GV đã khai"
+                                                  : "Ngoài khung giờ đã khai — bấm để xếp tay"
+                                              }
+                                              className={cn(
+                                                "rounded border px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-60",
+                                                w.inWindow
+                                                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20"
+                                                  : "bg-muted/60 hover:bg-muted",
+                                              )}
+                                            >
+                                              {isPlacing ? "Đang xếp…" : `${w.label}${w.studentFree ? "" : " (trùng SV)"}`}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
 
                           {/* Loai KHONG co so do "tranh mot cho" o tren: cau mo
                               ta la cho DUY NHAT noi du ngay nao, lop nao phai bo
@@ -442,9 +507,15 @@ export default function ProblemInbox({ inbox, comparison, activeId, onPick, onCl
             return (
               <div
                 key={it.id}
+                draggable={Boolean(onPlace)}
+                onDragStart={onPlace ? (e) => {
+                  e.dataTransfer.setData("text/plain", String(it.id));
+                  e.dataTransfer.effectAllowed = "move";
+                } : undefined}
                 className={cn(
                   "overflow-hidden rounded-md border",
                   open ? "border-primary/40 bg-muted/50" : "border-transparent",
+                  onPlace && "cursor-grab",
                 )}
               >
                 <button
@@ -541,6 +612,16 @@ export default function ProblemInbox({ inbox, comparison, activeId, onPick, onCl
 
                     {it.coordinator && (
                       <div className="text-muted-foreground">Liên hệ {it.coordinator}</div>
+                    )}
+
+                    {onEditSection && (
+                      <button
+                        type="button"
+                        onClick={() => onEditSection(it.id, it.classCode)}
+                        className="rounded border px-2 py-1 text-[11px] font-medium hover:bg-muted"
+                      >
+                        Sửa thông tin lớp
+                      </button>
                     )}
                   </div>
                 )}
