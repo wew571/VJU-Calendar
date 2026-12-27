@@ -246,6 +246,11 @@ export default function ProblemInbox({
 
       {tab === TAB.VAN_DE && (
         <div className="-mr-1 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          {placeError && (
+            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-xs text-red-700">
+              {placeError}
+            </div>
+          )}
           {groups.length === 0 && !waiting && (
             <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-700">
               <CircleCheck className="size-4 shrink-0" />
@@ -295,7 +300,7 @@ export default function ProblemInbox({
                     >
                       <button
                         type="button"
-                        onClick={() => onPick(on ? null : it)}
+                        onClick={() => { setPlaceError(null); onPick(on ? null : it); }}
                         aria-pressed={on}
                         title={it.detail}
                         className={cn(
