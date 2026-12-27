@@ -36,7 +36,9 @@ class Session:
 class Problem:
     """One vertex per physical meeting, including one vertex for a shared lesson."""
 
-    def __init__(self, data, visible, targets, tiers, pairs, mode, movable):
+    def __init__(self, data, visible, targets, tiers, pairs, mode, movable, metrics=None):
+        self.metrics = metrics if metrics is not None else Counter()
+        self.seed = data["params"].get("seed") or 0
         self.sections = sections = data["sections"]
         self.spd = data["params"]["slotsPerDay"]
         self.capacity = {"LT": data["params"]["ltPool"], "LAB": data["params"]["labPool"]}
@@ -116,6 +118,7 @@ class Problem:
                 if not starts and sid not in tiers:
                     failure = reason or "NO_VALID_WINDOW"
                 need = tuple(t for t in team if t not in exempt)
+                self.metrics["candidateStarts"] += len(starts)
                 for q in sorted(starts):
                     periods = range(q, q + duration)
                     if not forbidden.isdisjoint(periods):
@@ -127,6 +130,7 @@ class Problem:
                     if room and any(self.room_load[room, z] >= self.capacity[room] for z in periods):
                         continue
                     options.append(Choice(q, need, tier))
+            self.metrics["feasibleStarts"] += len(options)
             if not options:
                 self.reasons.update(dict.fromkeys(members, failure))
             self.sessions[rep] = Session(members, duration, campus, room, options)
@@ -188,6 +192,7 @@ class Problem:
 
     def solve(self, hint, deadline):
         """Optimize coverage first, then moves and candidate tier. Keep the caller's incumbent."""
+        building = monotonic()
         model = cp_model.CpModel()
         teachers, rooms, campus = defaultdict(list), defaultdict(list), defaultdict(list)
         students = defaultdict(lambda: defaultdict(list))
@@ -257,13 +262,19 @@ class Problem:
         model.Maximize(sum(objective))
         solver = cp_model.CpSolver()
         solver.parameters.num_search_workers = 4
+        solver.parameters.random_seed = self.seed
         solver.parameters.cp_model_presolve = False
         solver.parameters.linearization_level = 0
         remaining = deadline - monotonic()
         if remaining <= 0:
             return None, "UNKNOWN"
         solver.parameters.max_time_in_seconds = remaining
+        self.metrics["variables"] += len(model.Proto().variables)
+        self.metrics["constraints"] += len(model.Proto().constraints)
+        solving = monotonic()
+        self.metrics["modelSeconds"] += solving - building
         status = solver.Solve(model)
+        self.metrics["solveSeconds"] += monotonic() - solving
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             return None, solver.StatusName(status)
         return {i: opt for flag, i, opt in decisions if solver.Value(flag)}, solver.StatusName(status)
@@ -325,7 +336,8 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
     if mode == "test":
         data, inferred = _test_context(data, visible, scope)
     tiers = {i: pool for i, pool in _candidate_tiers(data, mode).items() if i in scope}
-    problem = Problem(data, visible, targets, tiers, pairs, mode, set())
+    metrics = Counter(variables=0, constraints=0, solveSeconds=0, modelSeconds=0, candidateStarts=0, feasibleStarts=0)
+    problem = Problem(data, visible, targets, tiers, pairs, mode, set(), metrics)
     best = problem.dsatur()
     initial = problem.score(best)[0]
     calls = []
@@ -358,7 +370,7 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
             if not movable or frozenset(movable) in seen:
                 continue
             seen.add(frozenset(movable))
-            trial = Problem(data, visible, targets, tiers, pairs, mode, movable)
+            trial = Problem(data, visible, targets, tiers, pairs, mode, movable, metrics)
             if movable.intersection(trial.reasons):
                 continue  # Every reopened lesson must remain scheduled.
             hint = dict(best)
@@ -371,7 +383,7 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
             pinned = {i: ({best[i].teachers[0]: best[i].tier} if i in best else pool)
                       for i, pool in tiers.items()}
             if pinned != tiers:
-                small = Problem(data, visible, targets, pinned, pairs, mode, movable)
+                small = Problem(data, visible, targets, pinned, pairs, mode, movable, metrics)
                 candidate, status = small.solve(hint, min(deadline, monotonic() + 1.0))
                 calls.append(status)
                 if candidate is not None and small.score(candidate) > score and small.score(candidate)[0] > base_count:
@@ -437,5 +449,5 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
         "autoSchedule": report,
         "jointStats": dict(dsaturPlaced=initial, completed=score[0], total=len(targets | tiers.keys()),
                            solverStatus=selected_status, cpCalls=len(calls), cpStatuses=calls,
-                           elapsedSeconds=round(monotonic() - start, 4)),
+                           elapsedSeconds=round(monotonic() - start, 4), **metrics),
     }

@@ -73,7 +73,7 @@ def derive_test_windows(data, assignments, seed=None):
     return windows
 
 
-def finish_simulation(original, working, domains, changed, visible):
+def finish_simulation(original, working, domains, changed, visible, *, seed=None):
     assignments = {sid: visible[sid] for sid in changed if visible.get(sid) is not None}
     # A new member can join an existing shared meeting. Its lecturer's
     # periods were already removed from the generated domain as occupied.
@@ -91,7 +91,7 @@ def finish_simulation(original, working, domains, changed, visible):
                     allowed = working["manual_teacher_windows"][tid]
                     working["manual_teacher_windows"][tid] = sorted(
                         set(allowed).union(range(slot, slot + section["duration"])))
-    windows = derive_test_windows(working, assignments)
+    windows = derive_test_windows(working, assignments, seed=seed)
     for tid in domains:
         teacher = working["teachers"][tid]
         if tid in windows:
