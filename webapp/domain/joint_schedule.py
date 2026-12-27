@@ -9,6 +9,7 @@ from ortools.sat.python import cp_model
 import scheduler_core as sc
 from domain.nhom_sinh_vien import cac_cap_can_ne
 from domain.schedule_repair_scope import repair_candidates
+from domain.schedule_quality import improve
 from domain.teacher_assignment import _candidate_tiers, unassigned_sections
 from domain.teacher_replacement import teacher_ids
 from domain.time_auto_schedule import (
@@ -52,6 +53,7 @@ class Problem:
         reps = sc.dai_dien_hoc_chung(data)
         fixed_gv, campuses, self.room_load, held, teaching, fixed = _build_fixed_resources(
             data, visible, variable_times)
+        self.fixed_teachers = fixed_gv
         blocked = defaultdict(set)
         for a, b in pairs:
             for i, j in ((a, b), (b, a)):
@@ -404,6 +406,9 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
                 if score[0] == len(targets | tiers.keys()) and score[1] == -1:
                     break
 
+    polished = improve(problem, best, deadline)
+    metrics["qualityChanges"] = sum(best[i] != opt for i, opt in polished.items())
+    best = polished
     chosen = {sid: opt for i, opt in best.items() for sid in problem.sessions[i].members}
     scheduled, moved, assignments = [], [], []
 
