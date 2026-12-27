@@ -75,6 +75,22 @@ def derive_test_windows(data, assignments, seed=None):
 
 def finish_simulation(original, working, domains, changed, visible):
     assignments = {sid: visible[sid] for sid in changed if visible.get(sid) is not None}
+    # A new member can join an existing shared meeting. Its lecturer's
+    # periods were already removed from the generated domain as occupied.
+    for group in sc.cac_nhom_hoc_chung(working):
+        for sid in group:
+            if sid not in assignments:
+                continue
+            slot = assignments[sid]
+            section = working["sections"][sid]
+            for peer in group:
+                if peer in assignments or visible.get(peer) != slot:
+                    continue
+                existing = teacher_ids(working["sections"][peer])
+                for tid in set(teacher_ids(section)).intersection(existing, domains):
+                    allowed = working["manual_teacher_windows"][tid]
+                    working["manual_teacher_windows"][tid] = sorted(
+                        set(allowed).union(range(slot, slot + section["duration"])))
     windows = derive_test_windows(working, assignments)
     for tid in domains:
         teacher = working["teachers"][tid]

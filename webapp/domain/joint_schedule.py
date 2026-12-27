@@ -1,0 +1,398 @@
+"""Plan the combined manual-entry operation without changing the input snapshot."""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from time import monotonic
+
+from ortools.sat.python import cp_model
+
+import scheduler_core as sc
+from domain.nhom_sinh_vien import cac_cap_can_ne
+from domain.schedule_repair_scope import repair_candidates
+from domain.teacher_assignment import _candidate_tiers
+from domain.teacher_replacement import teacher_ids
+from domain.time_auto_schedule import (
+    _build_fixed_resources, _candidate_slots_for_section, _format_time_label,
+    _is_movable_auto, unscheduled_sections,
+)
+
+
+@dataclass(frozen=True)
+class Choice:
+    slot: int
+    teachers: tuple
+    tier: int = 0
+
+
+@dataclass
+class Session:
+    members: tuple
+    duration: int
+    campus: str | None
+    room: str | None
+    options: list
+
+
+class Problem:
+    """One vertex per physical meeting, including one vertex for a shared lesson."""
+
+    def __init__(self, data, visible, targets, tiers, pairs, mode, movable):
+        self.sections = sections = data["sections"]
+        self.spd = data["params"]["slotsPerDay"]
+        self.capacity = {"LT": data["params"]["ltPool"], "LAB": data["params"]["labPool"]}
+        self.movable = movable
+        self.visible = visible
+        self.reasons = {}
+        self.sessions = {}
+        self.students = defaultdict(set)
+        variable_times = targets | movable
+        active = variable_times | tiers.keys()
+        reps = sc.dai_dien_hoc_chung(data)
+        fixed_gv, campuses, self.room_load, held, teaching, fixed = _build_fixed_resources(
+            data, visible, variable_times)
+        blocked = defaultdict(set)
+        for a, b in pairs:
+            for i, j in ((a, b), (b, a)):
+                if i not in variable_times:
+                    continue
+                if j in fixed:
+                    start, length = fixed[j]
+                    blocked[i].update(range(start, start + length))
+                elif j in variable_times:
+                    self.students[reps.get(i, i)].add(reps.get(j, j))
+
+        groups = defaultdict(list)
+        for sid in sections:
+            groups[reps.get(sid, sid)].append(sid)
+        for rep, group in groups.items():
+            members = tuple(i for i in group if i in active)
+            if not members:
+                continue
+            sid = members[0]
+            section = sections[sid]
+            duration = section["duration"]
+            locs = {sc.khu_vuc(sections[i]) for i in group} - {None, ""}
+            anchors = {fixed[i][0] for i in group if i in fixed}
+            campus = next(iter(locs), None)
+            anchor = next(iter(anchors), None)
+            # A fixed unstaffed lesson already occupies its room and student periods.
+            room = None if (rep, anchor) in held else section["room_type"]
+            if any(i in targets and sections[i].get("chot") for i in members):
+                self.reasons.update(dict.fromkeys(members, "LOCKED_WITHOUT_TIME"))
+                continue
+            if (len(locs) > 1 or len(anchors) > 1
+                    or any(i not in active and i not in fixed for i in group)
+                    or any(sections[i]["duration"] != duration for i in group)
+                    or (len(group) > 1 and any(i in tiers for i in members))):
+                # Same eligibility policy as the standalone lecturer assignment.
+                self.reasons.update(dict.fromkeys(members, "HOC_CHUNG"))
+                continue
+
+            forbidden = set().union(*(blocked[i] for i in members))
+            exempt = {tid for i in group if i in fixed for tid in teacher_ids(sections[i])
+                      if ((rep, anchor), tid) in teaching}
+            if sid in tiers and sid not in targets and anchor is None:
+                self.reasons[sid] = "NO_VALID_WINDOW"
+                continue
+            if sid in tiers:
+                teams = [((t,), tier) for t, tier in sorted(tiers[sid].items(), key=lambda x: (x[1], x[0]))]
+                failure = "NO_AVAILABLE_CANDIDATE" if teams else "NO_ELIGIBLE_TEACHER"
+            else:
+                team = tuple(sorted({t for i in members for t in teacher_ids(sections[i])}))
+                teams = [(team, 0)]
+                failure = "CONFLICT_OR_TIMEOUT"
+            options = []
+            for team, tier in teams:
+                candidate = dict(section, teacher_ids=team, teacher_id=team[0])
+                starts, reason = _candidate_slots_for_section(
+                    data, candidate, mode, anchor_slot=anchor, exempt_teachers=exempt,
+                    enforce_blocks_on_anchor=sid in tiers)
+                for peer in members[1:]:
+                    peer_starts, _ = _candidate_slots_for_section(
+                        data, sections[peer], mode, anchor_slot=anchor, exempt_teachers=exempt)
+                    starts.intersection_update(peer_starts)
+                if sid in movable:
+                    starts.add(visible[sid])
+                if not starts and sid not in tiers:
+                    failure = reason or "NO_VALID_WINDOW"
+                need = tuple(t for t in team if t not in exempt)
+                for q in sorted(starts):
+                    periods = range(q, q + duration)
+                    if not forbidden.isdisjoint(periods):
+                        continue
+                    if any(fixed_gv[t, z] > int(t in exempt) for t in team for z in periods):
+                        continue
+                    if campus and any(campuses[t, q // self.spd] - {campus} for t in team):
+                        continue
+                    if room and any(self.room_load[room, z] >= self.capacity[room] for z in periods):
+                        continue
+                    options.append(Choice(q, need, tier))
+            if not options:
+                self.reasons.update(dict.fromkeys(members, failure))
+            self.sessions[rep] = Session(members, duration, campus, room, options)
+
+    def dsatur(self):
+        """Saturation counts distinct start times. Feasibility uses every occupied period."""
+        todo = {i for i, s in self.sessions.items() if s.options}
+        teachers = {i: {t for o in self.sessions[i].options for t in o.teachers} for i in todo}
+        neighbors = {i: {j for j in todo if j != i and
+                         (j in self.students[i] or teachers[i] & teachers[j])} for i in todo}
+        used = defaultdict(set)
+        busy = defaultdict(int)
+        days = {}
+        rooms = self.room_load.copy()
+        chosen = {}
+        occupied = {}
+        while todo:
+            i = max(todo, key=lambda k: (len(used[k]), len(neighbors[k]),
+                                         -len(self.sessions[k].options), -k))
+            todo.remove(i)
+            s = self.sessions[i]
+            clashes = 0
+            for j in self.students[i]:
+                clashes |= occupied.get(j, 0)
+            for opt in s.options:
+                q = opt.slot
+                mask = ((1 << s.duration) - 1) << q
+                periods = range(q, q + s.duration)
+                day = q // self.spd
+                if mask & clashes or any(busy[t] & mask for t in opt.teachers):
+                    continue
+                if s.campus and any(days.get((t, day), s.campus) != s.campus for t in opt.teachers):
+                    continue
+                if s.room and any(rooms[s.room, z] >= self.capacity[s.room] for z in periods):
+                    continue
+                chosen[i] = opt
+                occupied[i] = mask
+                for j in neighbors[i]:
+                    used[j].add(q)
+                for t in opt.teachers:
+                    busy[t] |= mask
+                    if s.campus:
+                        days[t, day] = s.campus
+                if s.room:
+                    rooms.update((s.room, z) for z in periods)
+                break
+        return chosen
+
+    def score(self, chosen):
+        placed = moves = cost = 0
+        for i, opt in chosen.items():
+            members = self.sessions[i].members
+            if members[0] in self.movable:
+                moves += len(members) * (opt.slot != self.visible[members[0]])
+            else:
+                placed += len(members)
+            cost += opt.tier
+        return placed, -moves, -cost
+
+    def solve(self, hint, deadline):
+        """Optimize coverage first, then moves and candidate tier. Keep the caller's incumbent."""
+        model = cp_model.CpModel()
+        teachers, rooms, campus = defaultdict(list), defaultdict(list), defaultdict(list)
+        students = defaultdict(lambda: defaultdict(list))
+        decisions, objective = [], []
+        move_weight = 2 * len(self.sessions) + 1
+        count_weight = (len(self.movable) + 1) * move_weight
+        for i, s in self.sessions.items():
+            if monotonic() >= deadline:
+                return None, "UNKNOWN"
+            sid = s.members[0]
+            required = sid in self.movable
+            flags, starts = [], defaultdict(list)
+            for opt in s.options:
+                q = opt.slot
+                flag = model.NewBoolVar("")
+                flags.append(flag)
+                starts[q].append(flag)
+                decisions.append((flag, i, opt))
+                model.AddHint(flag, int(opt == hint.get(i)))
+                weight = -move_weight * (q != self.visible[sid]) if required else count_weight
+                objective.append((len(s.members) * weight - opt.tier) * flag)
+                for t in opt.teachers:
+                    for z in range(q, q + s.duration):
+                        teachers[t, z].append(flag)
+                    if s.campus:
+                        campus[t, q // self.spd, s.campus].append(flag)
+            if required:
+                model.AddExactlyOne(flags)
+            else:
+                model.AddAtMostOne(flags)
+            for q, choices in starts.items():
+                active = choices[0]
+                if len(choices) > 1:
+                    active = model.NewBoolVar("")
+                    model.Add(sum(choices) == active)
+                    model.AddHint(active, int(i in hint and hint[i].slot == q))
+                for z in range(q, q + s.duration):
+                    if s.room:
+                        rooms[s.room, z].append(active)
+                    students[i][z].append(active)
+
+        for flags in teachers.values():
+            if len(flags) > 1:
+                model.AddAtMostOne(flags)
+        for key, flags in rooms.items():
+            limit = self.capacity[key[0]] - self.room_load[key]
+            if len(flags) > limit:
+                model.Add(sum(flags) <= limit)
+        for i, others in self.students.items():
+            for j in others:
+                if j <= i:
+                    continue
+                for z in students[i].keys() & students[j].keys():
+                    model.AddAtMostOne(students[i][z] + students[j][z])
+        by_day = defaultdict(list)
+        for (t, day, location), flags in campus.items():
+            by_day[t, day].append(flags)
+        for lists in by_day.values():
+            if len(lists) < 2:
+                continue
+            used = []
+            for flags in lists:
+                flag = model.NewBoolVar("")
+                model.AddMaxEquality(flag, flags)
+                used.append(flag)
+            model.AddAtMostOne(used)
+        model.Maximize(sum(objective))
+        solver = cp_model.CpSolver()
+        solver.parameters.num_search_workers = 4
+        solver.parameters.cp_model_presolve = False
+        solver.parameters.linearization_level = 0
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return None, "UNKNOWN"
+        solver.parameters.max_time_in_seconds = remaining
+        status = solver.Solve(model)
+        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            return None, solver.StatusName(status)
+        return {i: opt for flag, i, opt in decisions if solver.Value(flag)}, solver.StatusName(status)
+
+
+def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=None,
+               allow_excel_moves=False, time_limit=10):
+    """Return the two existing API reports from one consistent set of choices."""
+    start = monotonic()
+    deadline = start + time_limit
+    if mode not in ("test", "confirmed"):
+        raise ValueError("Unknown scheduling mode")
+    sections = data["sections"]
+    scope = set(sections) if section_ids is None else set(section_ids) & sections.keys()
+    targets = set(unscheduled_sections(data, overrides, scope))
+    tiers = {i: pool for i, pool in _candidate_tiers(data, mode).items() if i in scope}
+    pairs = cac_cap_can_ne(data)
+    visible = dict(visible_slots)
+    for i, section in sections.items():
+        override = (overrides or {}).get(i) or {}
+        if override.get("slot") is not None:
+            visible[i] = override["slot"]
+        elif i in targets:
+            visible[i] = None
+        elif visible.get(i) is None and not section.get("time_assumed"):
+            visible[i] = section.get("original_slot")
+    problem = Problem(data, visible, targets, tiers, pairs, mode, set())
+    best = problem.dsatur()
+    initial = problem.score(best)[0]
+    calls = []
+    if any(s.options and i not in best for i, s in problem.sessions.items()):
+        limit = start + time_limit * .55 if allow_excel_moves else deadline
+        proposal, status = problem.solve(best, limit)
+        calls.append(status)
+        if proposal is not None and problem.score(proposal) > problem.score(best):
+            best = proposal
+
+    score = problem.score(best)
+    base_count = score[0]
+    done = {sid for i in best for sid in problem.sessions[i].members}
+    blocked = targets - done
+    opened = 0
+    if blocked and monotonic() < deadline:
+        if allow_excel_moves:
+            neighborhoods = repair_candidates(data, blocked, scope, overrides, visible)
+        else:
+            auto = {i for i in scope if _is_movable_auto(data, i, overrides, visible)}
+            for group in sc.cac_nhom_hoc_chung(data):
+                if not auto.issuperset(group) or len({visible[i] for i in group}) != 1:
+                    auto.difference_update(group)
+            neighborhoods = [auto]
+        seen = set()
+        for movable in neighborhoods:
+            if monotonic() >= deadline:
+                break
+            if not movable or frozenset(movable) in seen:
+                continue
+            seen.add(frozenset(movable))
+            trial = Problem(data, visible, targets, tiers, pairs, mode, movable)
+            if movable.intersection(trial.reasons):
+                continue  # Every reopened lesson must remain scheduled.
+            hint = dict(best)
+            for i, session in trial.sessions.items():
+                sid = session.members[0]
+                if sid in movable:
+                    hint[i] = next((o for o in session.options if o.slot == visible[sid]), None)
+            # Try rescheduling with the incumbent lecturers first. This keeps
+            # the repair small even for courses with many eligible lecturers.
+            pinned = {i: ({best[i].teachers[0]: best[i].tier} if i in best else pool)
+                      for i, pool in tiers.items()}
+            if pinned != tiers:
+                small = Problem(data, visible, targets, pinned, pairs, mode, movable)
+                candidate, status = small.solve(hint, min(deadline, monotonic() + 1.0))
+                calls.append(status)
+                if candidate is not None and small.score(candidate) > score and small.score(candidate)[0] > base_count:
+                    problem, best, score = small, candidate, small.score(candidate)
+                    opened = len(movable)
+                    if score[0] == sum(len(s.members) for s in trial.sessions.values()
+                                       if s.options and s.members[0] not in movable):
+                        break
+            candidate, status = trial.solve(hint, deadline)
+            calls.append(status)
+            if candidate is None or trial.score(candidate)[0] <= base_count:
+                continue
+            if trial.score(candidate) > score:
+                problem, best, score = trial, candidate, trial.score(candidate)
+                opened = len(movable)
+                if score[0] == len(targets | tiers.keys()) and score[1] == -1:
+                    break
+
+    chosen = {sid: opt for i, opt in best.items() for sid in problem.sessions[i].members}
+    scheduled, moved, assignments = [], [], []
+
+    def label(sid):
+        section = sections[sid]
+        return {"sectionId": sid, "classCode": section.get("class_code"),
+                "courseName": section.get("course_name")}
+
+    def waiting(ids):
+        return [dict(label(i), reason=problem.reasons.get(i, "CONFLICT_OR_TIMEOUT"))
+                for i in sorted(ids - chosen.keys())]
+
+    for i, opt in sorted(chosen.items()):
+        if i in tiers:
+            tid = opt.teachers[0]
+            assignments.append(dict(label(i), teacherId=tid, teacherName=data["teachers"][tid]["name"],
+                                    slot=opt.slot, tier=opt.tier, needsExpertiseReview=opt.tier == 2,
+                                    fixed=i not in targets))
+        if i not in targets and (i not in problem.movable or visible[i] == opt.slot):
+            continue
+        duration = sections[i]["duration"]
+        day, first, last, text = _format_time_label(opt.slot, duration, problem.spd)
+        item = dict(label(i), day=day, periodStart=first, periodEnd=last, slot=opt.slot, timeLabel=text)
+        if i in problem.movable:
+            item.update(oldSlot=visible[i], oldTimeLabel=_format_time_label(visible[i], duration, problem.spd)[3])
+            moved.append(item)
+        else:
+            scheduled.append(item)
+
+    status = "COMPLETE" if score[0] == len(targets | tiers.keys()) else "PARTIAL"
+    report = dict(mode=mode, status=status, total=len(targets), scheduled=scheduled,
+                  scheduledCount=len(scheduled), rearranged=moved, rearrangedCount=len(moved),
+                  unresolved=waiting(targets))
+    if allow_excel_moves:
+        report.update(openedCount=opened, additionalCount=score[0] - base_count, blockedIds=sorted(blocked))
+    return {
+        "autoAssignment": dict(mode=mode, status=status, total=len(tiers), assignments=assignments,
+                               assignedCount=len(assignments), unresolved=waiting(tiers.keys())),
+        "autoSchedule": report,
+        "jointStats": dict(dsaturPlaced=initial, completed=score[0], total=len(targets | tiers.keys()),
+                           cpCalls=len(calls), cpStatuses=calls, elapsedSeconds=round(monotonic() - start, 4)),
+    }

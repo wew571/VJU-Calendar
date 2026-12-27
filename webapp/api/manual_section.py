@@ -18,6 +18,7 @@ from domain.luoi import dong_bo_ket_qua, slot_dang_hien
 from domain.pinning import ghim_theo_gio_form, lan_gio_sang_nhom
 from domain.sections import don_ma_lop_sau_xoa, id_moi, kiem_tra_gioi_han_nhap_tay, validate_section_body
 from domain.teacher_assignment import assign_unassigned
+from domain.joint_schedule import plan_joint
 from domain.auto_repair import dataset_fingerprint, plan_auto_repair_draft, summarize_conflicts
 from domain.imported_conflict_repair import is_import_lock
 from domain.time_auto_schedule import auto_schedule_times, is_section_slot_valid
@@ -181,8 +182,7 @@ def api_assign_unassigned(data):
 @can_du_lieu
 def api_auto_schedule_times(data):
     """Gap-fill times for unscheduled sections in one transaction.
-    When assignTeachers=True, runs lecturer assignment first and then time
-    auto-scheduling atomically in the same transaction.
+    The full tester action commits teacher and time choices from a single plan.
     """
     body = request.get_json(silent=True)
     if body is None:
@@ -229,14 +229,19 @@ def api_auto_schedule_times(data):
     extra = {}
 
     domains = {}
-    if assign_teachers and mode == "test" and section_ids is None:
+    joint = assign_teachers and mode == "test" and section_ids is None
+    if joint:
         domains = build_test_domains(working, _visible_slots_map(working, working_overrides),
                                      working["teachers"])
         for tid, slots in domains.items():
             working["teachers"][tid]["availability_source"] = "generated"
             working["manual_teacher_windows"][tid] = slots
 
-    if assign_teachers:
+        extra.update(plan_joint(
+            working, _visible_slots_map(working, working_overrides), overrides=working_overrides,
+            mode=mode, allow_excel_moves=preview,
+        ))
+    elif assign_teachers:
         visible_for_assign = _visible_slots_map(working, working_overrides)
         fixed = {}
         for sid, section in working["sections"].items():
@@ -247,22 +252,17 @@ def api_auto_schedule_times(data):
                 fixed[sid] = section["original_slot"]
         assign_report = assign_unassigned(working, visible_for_assign, fixed, mode=mode)
         extra["autoAssignment"] = assign_report
-        if assign_report["assignments"]:
-            changed_sids.extend(
-                _apply_teacher_assignments(working, assign_report["assignments"], mode, g.current_user["username"])
-            )
+    if assign_teachers:
+        changed_sids.extend(_apply_teacher_assignments(
+            working, extra["autoAssignment"]["assignments"], mode, g.current_user["username"]))
 
-    visible_for_time = _visible_slots_map(working, working_overrides)
-    schedule_report = auto_schedule_times(
-        working,
-        visible_for_time,
-        overrides=working_overrides,
-        section_ids=section_ids,
-        mode=mode,
-        coverage_first=bool(domains),
-        allow_excel_moves=preview,
-    )
-    extra["autoSchedule"] = schedule_report
+    if not joint:
+        extra["autoSchedule"] = auto_schedule_times(
+            working, _visible_slots_map(working, working_overrides),
+            overrides=working_overrides, section_ids=section_ids, mode=mode,
+            allow_excel_moves=preview,
+        )
+    schedule_report = extra["autoSchedule"]
     if preview:
         for move in schedule_report["rearranged"]:
             sec = working["sections"][move["sectionId"]]
