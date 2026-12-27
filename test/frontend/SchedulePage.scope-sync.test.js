@@ -24,6 +24,8 @@ describe("SchedulePage - đồng bộ phạm vi xếp với lưới", () => {
     expect(boLocTheoPhamVi({ programs: ["BCSE"], cohorts: ["VJU2025", "VJU2024"] })).toEqual({
       programs: [],
       khoas: [],
+      teacherId: "",
+      onlyTeacherClash: false,
       guest: true,
       resident: true,
       search: "",
@@ -65,7 +67,7 @@ describe("SchedulePage - đồng bộ phạm vi xếp với lưới", () => {
 
     confirm.mockReturnValue(true);
     expect(openLessonInManual({ role: "staff", lesson, pendingMove: {}, onOpen })).toBe(true);
-    expect(onOpen).toHaveBeenCalledWith([{ id: 1, classCode: "VJU2002-1" }]);
+    expect(onOpen).toHaveBeenCalledWith([{ id: 1, classCode: "VJU2002-1", action: "section" }]);
   });
 
   it("gửi toàn bộ thành viên của thẻ học chung, kể cả lớp thiếu mã", () => {
@@ -77,7 +79,9 @@ describe("SchedulePage - đồng bộ phạm vi xếp với lưới", () => {
     };
 
     expect(openLessonInManual({ role: "staff", lesson, onOpen })).toBe(true);
-    expect(onOpen).toHaveBeenCalledWith(lesson.hocChung.members);
+    expect(onOpen).toHaveBeenCalledWith(
+      lesson.hocChung.members.map((member) => ({ ...member, action: "section" })),
+    );
   });
 
   it("giữ toàn bộ buổi trên lưới nhưng vẫn lọc danh sách bảng theo từ khóa", () => {

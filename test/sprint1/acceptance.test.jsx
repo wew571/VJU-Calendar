@@ -154,6 +154,8 @@ describe("Sprint 1 - 16 acceptance test cases", () => {
     expect(boLocTheoPhamVi({ programs: ["BCSE"], cohorts: ["K68"] })).toEqual({
       programs: [],
       khoas: [],
+      teacherId: "",
+      onlyTeacherClash: false,
       guest: true,
       resident: true,
       search: "",

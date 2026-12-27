@@ -179,7 +179,8 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
   }
   const clashedTeacherIds = new Set(clashedTeacherCounts.keys());
 
-  const teacherNameById = new Map((data?.teachers ?? []).map((t) => [String(t.id), t.name]));
+  const teacherList = Array.isArray(data?.teachers) ? data.teachers : Object.values(data?.teachers ?? {});
+  const teacherNameById = new Map(teacherList.map((t) => [String(t.id), t.name]));
   const presentTeacherIds = new Set(
     withFlags
       .filter((l) => !l.boQua)

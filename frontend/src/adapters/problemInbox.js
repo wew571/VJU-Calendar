@@ -921,7 +921,8 @@ export function suggestManualSlots(sectionId, data, placedLessons = [], limit = 
   const slotsPerDay = data?.slotsPerDay ?? 12;
   const duration = sec.duration || 2;
   const tids = sec.teacherIds?.length ? sec.teacherIds : [sec.teacherId];
-  const teachersById = new Map((data?.teachers ?? []).map((t) => [t.id, t]));
+  const teacherList = Array.isArray(data?.teachers) ? data.teachers : Object.values(data?.teachers ?? {});
+  const teachersById = new Map(teacherList.map((t) => [t.id, t]));
   const maxDay = Math.min(
     ...tids.map((id) => (teachersById.get(id)?.type === "RESIDENT" ? 4 : 5)),
   );
