@@ -88,8 +88,10 @@ def gop_manual_data(cu, moi):
     """
     bao_cao = {"soLopThem": 0, "soLopTrung": 0, "soGvThem": 0, "soHocPhanThem": 0}
 
-    # Dua CA HAI bo ve cung so tiet/ngay TRUOC khi tron section: slot mang nghia
-    # khac nhau o hai bo neu slotsPerDay khac nhau (xem doi_slots_per_day).
+    # Dua CA HAI bo ve cung numDays va slotsPerDay TRUOC khi tron section:
+    # slot mang nghia khac nhau neu slotsPerDay khac nhau, va lop Thu 7/CN se
+    # roi ra ngoai pham vi neu numDays khong duoc noi theo bo lon hon.
+    cu["params"]["numDays"] = max(cu["params"]["numDays"], moi["params"]["numDays"])
     spd = max(cu["params"]["slotsPerDay"], moi["params"]["slotsPerDay"])
     if spd != cu["params"]["slotsPerDay"]:
         bao_cao["soTietMoiNgay"] = spd

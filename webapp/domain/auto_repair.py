@@ -104,7 +104,7 @@ def summarize_conflicts(data, visible_slots=None):
     unsched = sum(
         1 for sid, sec in data["sections"].items()
         if sc.khoa_phai_xep(sec) and not la_don_vi_dieu_phoi(data, sec)
-        and (sec.get("time_assumed") or sec.get("original_slot") is None)
+        and not _valid_time(data, sec, (visible_slots or {}).get(sid))
     )
     total = len(t_conf) + len(s_conf) + len(r_conf) + len(c_conf) + len(b_issues)
     return {
