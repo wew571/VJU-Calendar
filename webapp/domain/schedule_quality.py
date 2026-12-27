@@ -28,14 +28,14 @@ def improve(problem, chosen, deadline, *, near_excel=False):
         day, p = divmod(option.slot, spd)
         bits = ((1 << s.duration) - 1) << p
         masks[i] = bits << (day * spd) if sign > 0 else 0
-        for t in option.teachers:
+        for t in option.resources:
             busy[t, day] ^= bits  # accepted choices never overlap
             if s.campus:
                 campus[t, day, s.campus] += sign
                 campus[t, day] += sign
-        if s.room:
+        for room in s.rooms:
             for z in range(option.slot, option.slot + s.duration):
-                rooms[s.room, z] += sign
+                rooms[room, z] += sign
 
     for i, opt in result.items():
         reserve(i, opt, 1)
@@ -64,14 +64,14 @@ def improve(problem, chosen, deadline, *, near_excel=False):
                 bits = ((1 << s.duration) - 1) << p
                 if clashes & (bits << (day * spd)):
                     continue
-                if any(busy[t, day] & bits for t in opt.teachers):
+                if any(busy[t, day] & bits for t in opt.resources):
                     continue
-                if s.campus and any(campus[t, day] > campus[t, day, s.campus] for t in opt.teachers):
+                if s.campus and any(campus[t, day] > campus[t, day, s.campus] for t in opt.resources):
                     continue
-                if s.room and any(rooms[s.room, z] >= problem.capacity[s.room]
-                                  for z in range(q, q + s.duration)):
+                if any(rooms[room, z] >= problem.capacity[room]
+                       for room in s.rooms for z in range(q, q + s.duration)):
                     continue
-                delta = sum(_day_cost(busy[t, day] | bits) - _day_cost(busy[t, day]) for t in opt.teachers)
+                delta = sum(_day_cost(busy[t, day] | bits) - _day_cost(busy[t, day]) for t in opt.resources)
                 penalty = delta + 12 * (day >= 5) + 6 * (p + s.duration >= 10)
                 distance = abs(q - origin) if origin is not None else 0
                 key = (bool(distance), distance if near_excel else 0, penalty, distance, q != old.slot)

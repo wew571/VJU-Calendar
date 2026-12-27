@@ -207,6 +207,7 @@ def build_manual_data_from_rows(rows):
             # tiết" giao vu ghi > suy ra. Gio that thang vi no la lich da chot
             # voi giang vien; cot "Số tiết" la y dinh, con gio la thuc te.
             "duration": resolution["duration"],
+            "weekPattern": r.get("weekPattern", "all"),
             "classCode": r["classCode"], "program": r["program"],
             "ltCredits": r["ltCredits"], "thCredits": r["thCredits"],
             "cohort": r["cohort"], "expectedStudents": r["expectedStudents"],
@@ -264,6 +265,7 @@ def build_manual_data_from_rows(rows):
             })
         sid = id_moi(data["sections"])
         data["sections"][sid] = {"id": sid, **fields}
+        data["sections"][sid]["week_text"] = r.get("weekText", "")
         if r.get("timeSourceInfo"):
             data["sections"][sid]["excel_time_info"] = r["timeSourceInfo"]
         data["sections"][sid].update(duration_source=resolution["durationSource"],
@@ -324,7 +326,9 @@ SO_TIET_TOI_THIEU = 2
 
 
 def _khoa_hoc_phan(r):
-    return (r["courseCode"].strip().lower(), r["courseName"].strip().lower(), bool(r.get("thCredits")))
+    key = (r["courseCode"].strip().lower(), r["courseName"].strip().lower(), bool(r.get("thCredits")))
+    week = r.get("weekPattern", "all")
+    return key if week == "all" else (*key, week, r.get("weekText") if week == "review" else None)
 
 
 def resolve_duration(row, known_durations, default=2):
@@ -399,5 +403,7 @@ def doan_so_tiet(r, so_tiet_da_biet, mac_dinh):
         return ds[0]
     gio = (r.get("teachingHoursLt") or 0) + (r.get("teachingHoursTh") or 0)
     if gio > 0:
-        return max(SO_TIET_TOI_THIEU, -(-int(gio) // SO_TUAN_MAC_DINH))
+        weeks = {"odd": (SO_TUAN_MAC_DINH + 1) // 2, "even": SO_TUAN_MAC_DINH // 2}.get(
+            r.get("weekPattern"), SO_TUAN_MAC_DINH)
+        return max(SO_TIET_TOI_THIEU, -(-int(gio) // weeks))
     return max(SO_TIET_TOI_THIEU, mac_dinh)

@@ -222,7 +222,8 @@ def is_section_slot_valid(
         if slot not in opts:
             return False
 
-    excluded = set(group)
+    from domain.teaching_weeks import overlap
+    excluded = set(group) | {i for i, other in sections.items() if not overlap(section, other)}
     teacher_fixed, campus_fixed, room_fixed, _lesson_fixed, _session_teachers, fixed_times = (
         _build_fixed_resources(data, visible_slots, excluded)
     )
@@ -597,6 +598,12 @@ def auto_schedule_times(
     if mode not in ("confirmed", "test"):
         raise ValueError("Chế độ xếp giờ không hợp lệ.")
 
+    from domain.teaching_weeks import patterns
+    if len(patterns(data)) > 1:
+        from domain.joint_schedule import plan_joint
+        return plan_joint(data, visible_slots, mode=mode, overrides=overrides, section_ids=section_ids,
+                          allow_excel_moves=allow_excel_moves, time_limit=time_limit,
+                          allow_rearrange=allow_rearrange, assign_teachers=False)["autoSchedule"]
     deadline = monotonic() + time_limit
     sections = data["sections"]
     params = data["params"]

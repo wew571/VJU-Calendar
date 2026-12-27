@@ -11,6 +11,7 @@ from time import monotonic
 from ortools.sat.python import cp_model
 
 import scheduler_core as sc
+from domain.teaching_weeks import overlap, split_rows
 from domain.availability import valid_starts_from_slots
 from domain.nhom_sinh_vien import cac_cap_can_ne
 
@@ -31,7 +32,7 @@ def approved_teachers(data, section):
 
 
 def _overlap(a, b, sections):
-    return a[1] < b[1] + sections[b[0]]["duration"] and b[1] < a[1] + sections[a[0]]["duration"]
+    return overlap(sections[a[0]], sections[b[0]]) and a[1] < b[1] + sections[b[0]]["duration"] and b[1] < a[1] + sections[a[0]]["duration"]
 
 
 def _conflicts(data, assignment):
@@ -44,6 +45,17 @@ def _conflicts(data, assignment):
 
 
 def _other_conflicts(data, assignment, student_pairs):
+    students, rooms, campuses = set(), {}, set()
+    for w, rows in split_rows(data, assignment):
+        pairs, load, places = _weekly_conflicts(data, rows, student_pairs)
+        students.update(pairs)
+        for k, value in load.items():
+            rooms[k] = max(value, rooms.get(k, 0))
+        campuses.update(places)
+    return students, rooms, campuses
+
+
+def _weekly_conflicts(data, assignment, student_pairs):
     sections = data["sections"]
     params = data["params"]
     students = {(a, b) for a, b in student_pairs if a in assignment and b in assignment

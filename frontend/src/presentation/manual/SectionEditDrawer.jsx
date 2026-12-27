@@ -110,7 +110,7 @@ function emptyForm() {
     teacherIds: [""], replacementTeacherIds: [], courseId: "", classCode: "", program: "",
     ltCredits: "", thCredits: "", cohort: "", expectedStudents: "",
     duration: "2", autoSchedule: true, timeSource: "auto", day: null, periodStart: null, periodEnd: null,
-    location: "", teachingMode: "", language: "", otherRequirements: "", notes: "",
+    weekPattern: "all", location: "", teachingMode: "", language: "", otherRequirements: "", notes: "",
     coordinatorOverride: "", prevTeacherName: "", prevTeacherOrg: "",
     teachingHoursLt: "", teachingHoursTh: "",
   };
@@ -130,7 +130,7 @@ function formFromClass(c) {
     timeSource: c.timeSource || (c.timeAssumed ? "auto" : "fixed"),
     day: c.day, periodStart: c.periodStart, periodEnd: c.periodEnd,
     location: c.location || "", teachingMode: c.teachingMode || "",
-    language: c.language || "", otherRequirements: c.otherRequirements || "", notes: c.notes || "",
+    weekPattern: c.weekPattern || "all", language: c.language || "", otherRequirements: c.otherRequirements || "", notes: c.notes || "",
     coordinatorOverride: c.coordinatorOverride || "",
     prevTeacherName: c.prevTeacherName || "", prevTeacherOrg: c.prevTeacherOrg || "",
     teachingHoursLt: c.teachingHoursLt ?? "", teachingHoursTh: c.teachingHoursTh ?? "",
@@ -324,7 +324,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
       duration: Number(form.duration),
       location: form.location, teachingMode: form.teachingMode,
       language: form.language.trim(), otherRequirements: form.otherRequirements.trim(),
-      notes: form.notes.trim(), coordinatorOverride: form.coordinatorOverride.trim(),
+      weekPattern: form.weekPattern, notes: form.notes.trim(), coordinatorOverride: form.coordinatorOverride.trim(),
       prevTeacherName: form.prevTeacherName.trim(), prevTeacherOrg: form.prevTeacherOrg.trim(),
       teachingHoursLt: form.teachingHoursLt === "" ? null : Number(form.teachingHoursLt),
       teachingHoursTh: form.teachingHoursTh === "" ? null : Number(form.teachingHoursTh),
@@ -396,7 +396,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
       duration: Number(form.duration),
       location: form.location, teachingMode: form.teachingMode,
       language: form.language.trim(), otherRequirements: form.otherRequirements.trim(),
-      notes: form.notes.trim(), coordinatorOverride: form.coordinatorOverride.trim(),
+      weekPattern: form.weekPattern, notes: form.notes.trim(), coordinatorOverride: form.coordinatorOverride.trim(),
       prevTeacherName: form.prevTeacherName.trim(), prevTeacherOrg: form.prevTeacherOrg.trim(),
       teachingHoursLt: form.teachingHoursLt === "" ? null : Number(form.teachingHoursLt),
       teachingHoursTh: form.teachingHoursTh === "" ? null : Number(form.teachingHoursTh),
@@ -702,9 +702,17 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
 
           <details className="rounded-lg border">
             <summary className="hover:bg-muted/60 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium">
-              Khác (ngôn ngữ, yêu cầu khác, ghi chú, điều phối viên)
+              Khác (tuần học, ngôn ngữ, yêu cầu khác, ghi chú, điều phối viên)
             </summary>
             <div className="space-y-3 border-t px-3 py-3">
+              <FormRow label="Tuần học">
+                {(id) => <select id={id} className="w-full rounded-md border p-2" value={form.weekPattern} onChange={set("weekPattern")}>
+                  <option value="all">Hằng tuần</option>
+                  <option value="odd">Tuần lẻ</option>
+                  <option value="even">Tuần chẵn</option>
+                  {section?.weekPattern === "review" && <option value="review">Cần rà soát · {section.weekText}</option>}
+                </select>}
+              </FormRow>
               <FormRow label="Ngôn ngữ giảng dạy">
                 {(id) => <Input id={id} value={form.language} onChange={set("language")} placeholder="Không bắt buộc" />}
               </FormRow>

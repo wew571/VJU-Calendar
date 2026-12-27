@@ -10,14 +10,18 @@
 // scanTeacherClashes + scanPlacedClashes, unplacedAnalysis) - sot mot cho la hop
 // thu van de vs luoi noi hai chuyen khac nhau ve cung mot cap lop.
 
-/** (a, b) => true neu HAI LOP LA CUNG MOT BUOI (hoc chung). */
+/** Exempt shared meetings and disjoint week patterns from collision checks. */
 export function taoCungBuoi(data) {
   const theoNhom = new Map();
+  const weeks = new Map();
   for (const c of data?.classes ?? []) {
+    if (["odd", "even"].includes(c.weekPattern)) weeks.set(c.sectionId, c.weekPattern);
     if (c.hocChungId != null) theoNhom.set(c.sectionId, c.hocChungId);
   }
-  if (theoNhom.size === 0) return () => false; // khong co nhom nao - khoi tra cuu
-  return (a, b) => a !== b && theoNhom.has(a) && theoNhom.get(a) === theoNhom.get(b);
+  return (a, b) => a !== b && (
+    (theoNhom.has(a) && theoNhom.get(a) === theoNhom.get(b)) ||
+    (weeks.has(a) && weeks.has(b) && weeks.get(a) !== weeks.get(b))
+  );
 }
 
 /** Cac lop cung buoi voi sid (KHONG gom sid). [] neu khong hoc chung. */

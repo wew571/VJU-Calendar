@@ -44,6 +44,9 @@ def _khoa_trung(r):
         fate_import.khoa_gv(r["teacherName"] or ""),
         r["day"], r["periodStart"], r["periodEnd"],
         canonical_program_name((r["program"] or "").strip()).lower(),
+        tuple(sorted(fate_import.khoa_gv(name) for name in r.get("coTeacherNames", []))),
+        r.get("weekPattern", "all"), r.get("weekText") if r.get("weekPattern") == "review" else "",
+        r.get("soTiet"),
     )
 
 

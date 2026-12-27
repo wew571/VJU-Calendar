@@ -16,6 +16,7 @@ co the cung ton tai duoc khong.
 import bisect
 import itertools
 import time
+from domain.teaching_weeks import patterns, active, overlap
 from collections import Counter, defaultdict
 from ortools.sat.python import cp_model
 
@@ -339,7 +340,7 @@ def check_cross_program_conflicts(data):
         # Brute-force: thu moi to hop (1 window/section), kiem tra khong trung
         # (chi giao nhau ve thoi gian, chua xet GV/phong khac)
         def overlaps(i, a, j, b):
-            return not (a + sec_durations[i] <= b or b + sec_durations[j] <= a)
+            return overlap(secs[i], secs[j]) and not (a + sec_durations[i] <= b or b + sec_durations[j] <= a)
 
         feasible = False
         combo_count = 1
@@ -727,7 +728,8 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
     model = cp_model.CpModel()
     starts, placed = {}, {}
     intervals_by_teacher = {}
-    intervals_by_roomtype = {"LT": [], "LAB": []}
+    weeks = patterns(data)
+    intervals_by_roomtype = {(r, w): [] for w in weeks for r in ("LT", "LAB")}
     day_load_terms = {d: [] for d in range(p["numDays"])}  # cho muc tieu dan ngay (phu)
 
     # HOC CHUNG: ca nhom la MOT buoi -> chi DAI DIEN gop mat trong NoOverlap
@@ -778,14 +780,17 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
         dong_bang_hien_dien[g["id"]] = hien_dien
         iv = model.NewOptionalFixedSizeIntervalVar(
             g["slot"], g.get("duration", p["duration"]), hien_dien, f"dongbang_{g['id']}")
-        intervals_by_roomtype[g["roomType"]].append(iv)
+        meeting_weeks = [w for w in weeks if active(data["sections"].get(g["id"], {}), w)]
+        for w in meeting_weeks:
+            intervals_by_roomtype[g["roomType"], w].append(iv)
         gv = set(g.get("teacherIds") or [g["teacherId"]])
         if dd is not None:
             for sid2 in next((x for x in cac_nhom_hoc_chung(data) if x[0] == dd), []):
                 s2 = data["sections"].get(sid2) or {}
                 gv.update(s2.get("teacher_ids") or ([s2["teacher_id"]] if s2 else []))
         for tid in gv:
-            intervals_by_teacher.setdefault(tid, []).append(iv)
+            for w in meeting_weeks:
+                intervals_by_teacher.setdefault((tid, w), []).append(iv)
 
     for s in guest_sections:
         sid = s["id"]
@@ -823,9 +828,11 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
         # bi trung lich o cho khac, ma khong nhan doi nhu cau phong.
         # Lop la DAI DIEN mot nhom hoc chung thi lay hop GV cua ca nhom: buoi do
         # co mat CA HO, nen ho khong the day cho khac cung gio.
-        for tid in (gv_cua_nhom.get(sid) or s.get("teacher_ids") or [s["teacher_id"]]):
-            intervals_by_teacher.setdefault(tid, []).append(interval)
-        intervals_by_roomtype[s["room_type"]].append(interval)
+        for w in weeks:
+            if active(s, w):
+                for tid in (gv_cua_nhom.get(sid) or s.get("teacher_ids") or [s["teacher_id"]]):
+                    intervals_by_teacher.setdefault((tid, w), []).append(interval)
+                intervals_by_roomtype[s["room_type"], w].append(interval)
 
     # Thanh vien nhom hoc chung: CUNG gio va CUNG so phan voi dai dien.
     for ds in cac_nhom_hoc_chung(data):
@@ -841,7 +848,7 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
         if len(ivs) > 1:
             model.AddNoOverlap(ivs)
 
-    for room_type, ivs in intervals_by_roomtype.items():
+    for (room_type, w), ivs in intervals_by_roomtype.items():
         pool = p["ltPool"] if room_type == "LT" else p["labPool"]
         if ivs:
             model.AddCumulative(ivs, [1] * len(ivs), pool)
@@ -968,24 +975,28 @@ def _strict_resident_resources(model, data, fixed_lessons):
     representative = dai_dien_hoc_chung(data)
     counted = set()
     spd = data["params"]["slotsPerDay"]
+    weeks = patterns(data)
     for lesson in fixed_lessons:
         sid, slot, duration = lesson["id"], lesson["slot"], lesson["duration"]
         campus = khu_vuc(data["sections"][sid])
         for tid in lesson.get("teacherIds") or [lesson["teacherId"]]:
-            teacher_busy.update((tid, period) for period in range(slot, slot + duration))
+            teacher_busy.update((tid, period, w) for w in weeks if active(data["sections"][sid], w)
+                                for period in range(slot, slot + duration))
             if campus:
                 campuses[tid, slot // spd].add(campus)
         key = representative.get(sid, sid), slot
         if key not in counted:
             counted.add(key)
             for period in range(slot, slot + duration):
-                rooms[lesson["roomType"], period] += 1
-    periods = {"LT": [], "LAB": []}
-    for (room, period), count in sorted(rooms.items()):
+                for w in weeks:
+                    if active(data["sections"][sid], w):
+                        rooms[lesson["roomType"], period, w] += 1
+    periods = defaultdict(list)
+    for (room, period, w), count in sorted(rooms.items()):
         pool = data["params"]["ltPool" if room == "LT" else "labPool"]
         if pool:
             interval = model.NewFixedSizeIntervalVar(period, 1, f"reserved_{room}_{period}")
-            periods[room].append((interval, min(count, pool)))
+            periods[room, w].append((interval, min(count, pool)))
     return teacher_busy, campuses, periods
 
 
@@ -1028,7 +1039,8 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
     model = cp_model.CpModel()
     starts, placed = {}, {}
     intervals_by_teacher = {}
-    intervals_by_roomtype = {"LT": [], "LAB": []}
+    weeks = patterns(data)
+    intervals_by_roomtype = {(r, w): [] for w in weeks for r in ("LT", "LAB")}
     if strict:
         teacher_busy, fixed_campuses, reserved_rooms = _strict_resident_resources(model, data, strict_fixed_lessons)
     fixed_lessons = strict_fixed_lessons if strict else frozen_guest_lessons
@@ -1055,7 +1067,9 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
             continue
         iv = model.NewFixedSizeIntervalVar(
             g["slot"], g.get("duration", p["duration"]), f"frozen_{g['id']}")
-        intervals_by_roomtype[g["roomType"]].append(iv)
+        meeting_weeks = [w for w in weeks if active(data["sections"].get(g["id"], {}), w)]
+        for w in meeting_weeks:
+            intervals_by_roomtype[g["roomType"], w].append(iv)
         # Dai dien mang theo GV cua CA NHOM hoc chung (buoi do co mat ca ho).
         gv = set(g.get("teacherIds") or [g["teacherId"]])
         if dd is not None:
@@ -1063,7 +1077,8 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
                 s2 = data["sections"].get(sid) or {}
                 gv.update(s2.get("teacher_ids") or ([s2["teacher_id"]] if s2 else []))
         for tid in gv:
-            intervals_by_teacher.setdefault(tid, []).append(iv)
+            for w in meeting_weeks:
+                intervals_by_teacher.setdefault((tid, w), []).append(iv)
 
     on_day_by_section = {}  # sid -> [bool theo ngay] - dung cho muc tieu dan ngay (phu)
     pending_ids = set(data.get("pending_section_ids") or [])
@@ -1146,7 +1161,7 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
             campus = khu_vuc(s)
             tids = s.get("teacher_ids") or [s["teacher_id"]]
             domain_starts = [slot for slot in domain_starts if all(
-                (tid, period) not in teacher_busy
+                (tid, period, w) not in teacher_busy for w in weeks if active(s, w)
                 for tid in tids for period in range(slot, slot + s["duration"]))
                 and (not campus or all(not fixed_campuses.get((tid, slot // p["slotsPerDay"]))
                                        or campus in fixed_campuses[tid, slot // p["slotsPerDay"]] for tid in tids))]
@@ -1188,9 +1203,11 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
         dd = dai_dien.get(sid)
         if dd is not None and dd != sid:
             continue  # thanh vien hoc chung: xem khoi rang buoc o cuoi
-        for tid in (gv_cua_nhom.get(sid) or s.get("teacher_ids") or [s["teacher_id"]]):
-            intervals_by_teacher.setdefault(tid, []).append(interval)
-        intervals_by_roomtype[s["room_type"]].append(interval)
+        for w in weeks:
+            if active(s, w):
+                for tid in (gv_cua_nhom.get(sid) or s.get("teacher_ids") or [s["teacher_id"]]):
+                    intervals_by_teacher.setdefault((tid, w), []).append(interval)
+                intervals_by_roomtype[s["room_type"], w].append(interval)
 
     # Thanh vien nhom hoc chung: CUNG gio va CUNG so phan voi dai dien.
     for ds in cac_nhom_hoc_chung(data):
@@ -1206,11 +1223,10 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
         if len(ivs) > 1:
             model.AddNoOverlap(ivs)
 
-    for room_type in ("LT", "LAB"):
+    for (room_type, w), ivs in intervals_by_roomtype.items():
         pool = p["ltPool"] if room_type == "LT" else p["labPool"]
-        ivs = intervals_by_roomtype[room_type]
         if ivs:
-            reserved = reserved_rooms[room_type] if strict else []
+            reserved = reserved_rooms[room_type, w] if strict else []
             model.AddCumulative(ivs + [iv for iv, _ in reserved], [1] * len(ivs) + [n for _, n in reserved], pool)
 
     # Muc tieu chinh: toi da hoa so buoi xep duoc (trong so lon, uu tien tuyet

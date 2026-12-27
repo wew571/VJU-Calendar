@@ -8,6 +8,7 @@ from domain.bo_qua import la_don_vi_dieu_phoi
 from domain.imported_conflict_repair import is_import_lock
 from domain.joint_schedule import _test_context
 from domain.nhom_sinh_vien import cac_cap_can_ne
+from domain.teaching_weeks import split_rows, active
 from domain.teacher_assignment import _candidate_tiers
 from domain.teacher_replacement import teacher_ids, _other_conflicts
 from domain.time_auto_schedule import _candidate_slots_for_section, _valid_time
@@ -61,6 +62,11 @@ def _rows(data, slots):
 
 
 def _blockers(data, rows, peers, sid, team, start):
+    return set().union(*(_weekly_blockers(data, subset, peers, sid, team, start)
+                         for w, subset in split_rows(data, rows) if active(data["sections"][sid], w)))
+
+
+def _weekly_blockers(data, rows, peers, sid, team, start):
     sections = data["sections"]
     x = sections[sid]
     spd = data["params"]["slotsPerDay"]
@@ -154,6 +160,15 @@ def annotate_waiting(data, visible, reports):
 
 
 def _conflicts(data, rows):
+    errors, loads = set(), {}
+    for w, subset in split_rows(data, rows):
+        conflicts, rooms = _weekly_conflicts(data, subset)
+        errors.update((w, *key) for key in conflicts)
+        loads.update({(w, *k): n for k, n in rooms.items()})
+    return errors, loads
+
+
+def _weekly_conflicts(data, rows):
     students, rooms, campuses = _other_conflicts(data, rows, cac_cap_can_ne(data))
     result = {("students", a, b) for a, b in students} | {("campus", *key) for key in campuses}
     reps = sc.dai_dien_hoc_chung(data)
@@ -204,6 +219,8 @@ def validate_proposal(before, proposal, scope, *, mode="confirmed", old_slots=No
         y = new[i]
         if i not in scope and (x != y or left.get(i) != right.get(i)):
             errors.add("OUT_OF_SCOPE")
+        if x.get("week_pattern", "all") != y.get("week_pattern", "all"):
+            errors.add("WEEK_PATTERN")
         if x["duration"] != y["duration"]:
             errors.add("DURATION")
         if i in left and (i not in right or (x.get("original_slot") is not None

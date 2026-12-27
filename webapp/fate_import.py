@@ -15,6 +15,7 @@ validate_section_body va domain/time_rules.py: apply_section_time), de du lieu
 import ra khong khac gi du lieu go tay.
 """
 import re
+from domain.teaching_weeks import parse_week
 import unicodedata
 
 import openpyxl
@@ -201,6 +202,7 @@ _COLUMN_RULES = (
     ("soTiet", lambda leaf, path: leaf == "số tiết"),
     ("ltCredits", lambda leaf, path: leaf == "lý thuyết" and "phân bổ" in path),
     ("thCredits", lambda leaf, path: leaf == "thực hành" and "phân bổ" in path),
+    ("weekPattern", lambda leaf, path: leaf in ("tuần", "tuần học", "tuần giảng dạy", "weeks")),
     ("cohort", lambda leaf, path: leaf == "khóa"),
     ("program", lambda leaf, path: leaf == "ctđt"),
     ("expectedStudents", lambda leaf, path: leaf.startswith("số sv")),
@@ -744,12 +746,20 @@ def read_rows(source):
         # trong, KHONG dong nao ghi gio khac - dieu kien nay khong bo sot ma cung
         # khong nuot mot lop that.
         source = parse_time_sources(row, layout, excel_row)
+        week_text = _text(col(row, "weekPattern"))
+        note = _text(col(row, "notes"))
+        if not week_text and re.search(r"\b(tuần|tuan|weeks?)\b", note, re.I):
+            week_text = note
+        pattern = parse_week(week_text)
+        if pattern == "review":
+            warnings.append({"row": excel_row, "kind": "week_review", "detail": week_text[:120]})
         warnings.extend(source["warnings"])
         if not ma_lop_rieng and not ten_hp_rieng and teacher_cell and chi_so_lop_truoc:
             gio_rieng = source["meetings"]
             gio_lop_tren = [(rows[i]["day"], rows[i]["periodStart"], rows[i]["periodEnd"])
                             for i in chi_so_lop_truoc]
-            if (not gio_rieng and not source["hasStructured"]) or gio_rieng == gio_lop_tren:
+            if ((not week_text or (pattern != "review" and rows[chi_so_lop_truoc[0]]["weekPattern"] == pattern))
+                    and ((not gio_rieng and not source["hasStructured"]) or gio_rieng == gio_lop_tren)):
                 ten_them = _gop_gv_phu(rows, chi_so_lop_truoc, row, col, teacher_cell)
                 warnings.append({
                     "row": excel_row, "kind": "gv_dong_giang_dong_rieng",
@@ -838,6 +848,7 @@ def read_rows(source):
 
         base = {
             "excelRow": excel_row,
+            "weekPattern": pattern, "weekText": week_text,
             "courseCode": carry["courseCode"] or "",
             "courseName": carry["courseName"],
             "credits": carry["credits"],

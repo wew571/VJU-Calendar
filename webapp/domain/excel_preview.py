@@ -25,6 +25,7 @@ NHAN_BO_QUA = {
     "o_gv_rong": "Ô giảng viên rỗng sau khi tách tên",
 }
 NHAN_LUU_Y = {
+    "week_review": "Cần xác minh tuần học. Tạm giữ chỗ hằng tuần.",
     "duration_conflict": "Cần đối chiếu số tiết",
     "time_sources": "Đối chiếu giờ và số buổi trước khi nhập",
     "chua_phan_cong": "Lớp CHƯA phân công giảng viên — vẫn nạp đủ, ô giảng viên giữ nguyên "

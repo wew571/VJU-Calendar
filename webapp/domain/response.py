@@ -188,6 +188,7 @@ def build_classes_list(data):
             # "Du lieu hoc phan" danh dau de giao vu biet cho nao can kiem lai.
             "durationAssumed": bool(s.get("duration_assumed")),
             "durationSource": s.get("duration_source"),
+            "weekPattern": s.get("week_pattern", "all"), "weekText": s.get("week_text", ""),
             "durationNeedsReview": bool(s.get("duration_review") or s.get("duration_assumed")),
             "excelTimeInfo": s.get("excel_time_info"),
             # HOC CHUNG: lop nay la MOT buoi cung voi cac lop nao (xem

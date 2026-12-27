@@ -37,6 +37,7 @@ lech nhau la hop thu bao mot dang con solver ne mot dang khac.
 """
 
 import scheduler_core as sc
+from domain.teaching_weeks import overlap
 from domain import bo_qua
 from domain.programs import KHOA_SPLIT_RE, tach_phan
 
@@ -140,7 +141,7 @@ def cung_gio_la_dung_y(data, sid_a, sid_b):
     a, b = data["sections"].get(sid_a) or {}, data["sections"].get(sid_b) or {}
     # CHI MOT BEN truc tuyen la du: mon linh dong khong giu chan sinh vien o dau
     # ca, nen mon con lai muon xep vao gio do cung khong ai vuong.
-    if hoc_truc_tuyen(a) or hoc_truc_tuyen(b):
+    if not overlap(a, b) or hoc_truc_tuyen(a) or hoc_truc_tuyen(b):
         return True
     ma, mb = a.get("course_id"), b.get("course_id")
     return ma is not None and ma == mb

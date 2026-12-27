@@ -636,6 +636,7 @@ def api_manual_update_section(data, section_id):
     if opt_err:
         return loi(opt_err)
     current = data["sections"][section_id]
+    body.setdefault("weekPattern", current.get("week_pattern", "all"))
     try:
         raw_teacher_ids = body.get("teacherIds")
         if raw_teacher_ids is None:

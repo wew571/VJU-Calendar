@@ -98,6 +98,8 @@ def kiem_tra_nhom(data, section_ids):
                           f"(nhóm #{cu.get('id')}). Bỏ nhóm đó trước.")
 
     secs = [data["sections"][sid] for sid in ds]
+    if len({s.get("week_pattern", "all") for s in secs}) > 1:
+        return None, "Các lớp học chung phải cùng tuần học."
     if len({s["duration"] for s in secs}) > 1:
         return None, ("Các lớp học chung phải có cùng SỐ TIẾT mỗi buổi — đang là "
                       + ", ".join(f"#{s['id']}: {s['duration']} tiết" for s in secs) + ".")
@@ -213,6 +215,8 @@ def kiem_tra_sua_lop(data, sid, fields):
                     for x in khac)
     duoi = f" Lớp học chung với {ten} — tách nhóm học chung trước."
 
+    if "week_pattern" in fields and any(x.get("week_pattern", "all") != fields["week_pattern"] for x in khac):
+        return "Các lớp học chung phải cùng tuần học." + duoi
     if fields.get("duration") is not None and any(x["duration"] != fields["duration"] for x in khac):
         return (f"Không đổi được số tiết: các lớp học chung phải cùng số tiết mỗi buổi "
                 f"(các lớp kia đang {', '.join(str(x['duration']) for x in khac)} tiết)." + duoi)

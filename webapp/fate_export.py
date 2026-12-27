@@ -65,13 +65,18 @@ def _set_header(ws, semester_label):
 
     # Cot phu ngoai khuon FATE chuan - dat NGAY SAU cot cuoi (25 = "Phụ trách
     # nhập điểm", index0) de khong chen giua cac cot cua khuon.
+    ws.cell(row=4, column=28, value="Tuần học")
+    ws.cell(row=4, column=29, value="Số tiết")
     ws.cell(row=4, column=27, value="Trạng thái lịch (hệ thống)")
 
 
 def _class_row(cls):
     """1 dong du lieu, dat dung vi tri cot cua khuon FATE (_COL)."""
     day = cls.get("day")
-    row = [None] * 27
+    row = [None] * 29
+    row[27] = {"odd": "Tuần lẻ", "even": "Tuần chẵn", "review": cls.get("weekText")}.get(cls.get("weekPattern"))
+    if not cls.get("durationAssumed"):
+        row[28] = cls.get("duration")
     row[_COL["courseCode"]] = cls.get("courseCode")
     row[_COL["courseName"]] = cls.get("courseName")
     row[_COL["credits"]] = cls.get("credits")

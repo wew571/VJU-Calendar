@@ -15,7 +15,7 @@ def build_test_domains(data, fixed_slots, candidates):
     spd = params["slotsPerDay"]
     busy = defaultdict(set)
     for sid, start in fixed_slots.items():
-        if start is not None:
+        if start is not None and data["sections"][sid].get("week_pattern") not in ("odd", "even"):
             section = data["sections"][sid]
             for tid in teacher_ids(section):
                 busy[tid].update(range(start, start + section["duration"]))

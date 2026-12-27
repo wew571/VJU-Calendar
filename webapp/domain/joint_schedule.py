@@ -10,6 +10,7 @@ import scheduler_core as sc
 from domain.nhom_sinh_vien import cac_cap_can_ne
 from domain.schedule_repair_scope import repair_candidates
 from domain.schedule_quality import improve
+from domain.teaching_weeks import patterns, active as in_week
 from domain.teacher_assignment import _candidate_tiers, unassigned_sections
 from domain.teacher_replacement import teacher_ids
 from domain.time_auto_schedule import (
@@ -22,7 +23,8 @@ from domain.time_auto_schedule import (
 class Choice:
     slot: int
     teachers: tuple
-    tier: int = 0
+    tier: int
+    resources: tuple
 
 
 @dataclass
@@ -30,7 +32,7 @@ class Session:
     members: tuple
     duration: int
     campus: str | None
-    room: str | None
+    rooms: tuple
     options: list
 
 
@@ -42,7 +44,9 @@ class Problem:
         self.seed = data["params"].get("seed") or 0
         self.sections = sections = data["sections"]
         self.spd = data["params"]["slotsPerDay"]
-        self.capacity = {"LT": data["params"]["ltPool"], "LAB": data["params"]["labPool"]}
+        weeks = patterns(data)
+        self.capacity = {(r, w): data["params"][key] for w in weeks
+                         for r, key in (("LT", "ltPool"), ("LAB", "labPool"))}
         self.movable = movable
         self.visible = visible
         self.reasons = {}
@@ -51,9 +55,18 @@ class Problem:
         variable_times = targets | movable
         active = variable_times | tiers.keys()
         reps = sc.dai_dien_hoc_chung(data)
-        fixed_gv, campuses, self.room_load, held, teaching, fixed = _build_fixed_resources(
-            data, visible, variable_times)
-        self.fixed_teachers = fixed_gv
+        self.fixed_teachers, self.room_load = Counter(), Counter()
+        campuses = defaultdict(set)
+        held, teaching, fixed = set(), set(), {}
+        for w in weeks:
+            excluded = variable_times | {i for i, x in sections.items() if not in_week(x, w)}
+            gv, places, load, lessons, teams, times = _build_fixed_resources(data, visible, excluded)
+            self.fixed_teachers.update({((t, w), q): n for (t, q), n in gv.items()})
+            campuses.update({((t, w), day): locs for (t, day), locs in places.items()})
+            self.room_load.update({((r, w), q): n for (r, q), n in load.items()})
+            held.update(lessons)
+            teaching.update(teams)
+            fixed.update(times)
         blocked = defaultdict(set)
         for a, b in pairs:
             for i, j in ((a, b), (b, a)):
@@ -80,11 +93,13 @@ class Problem:
             campus = next(iter(locs), None)
             anchor = next(iter(anchors), None)
             # A fixed unstaffed lesson already occupies its room and student periods.
-            room = None if (rep, anchor) in held else section["room_type"]
+            meeting_weeks = [w for w in weeks if in_week(section, w)]
+            rooms = () if (rep, anchor) in held else tuple((section["room_type"], w) for w in meeting_weeks)
             if any(i in targets and sections[i].get("chot") for i in members):
                 self.reasons.update(dict.fromkeys(members, "LOCKED_WITHOUT_TIME"))
                 continue
             if (len(locs) > 1 or len(anchors) > 1
+                    or len({tuple(w for w in weeks if in_week(sections[i], w)) for i in group}) > 1
                     or any(i not in active and i not in fixed for i in group)
                     or any(sections[i]["duration"] != duration for i in group)
                     or (len(group) > 1 and any(i in tiers for i in members))):
@@ -120,27 +135,29 @@ class Problem:
                 if not starts and sid not in tiers:
                     failure = reason or "NO_VALID_WINDOW"
                 need = tuple(t for t in team if t not in exempt)
+                resources = tuple((t, w) for t in need for w in meeting_weeks)
+                team_weeks = [(t, w) for t in team for w in meeting_weeks]
                 self.metrics["candidateStarts"] += len(starts)
                 for q in sorted(starts):
                     periods = range(q, q + duration)
                     if not forbidden.isdisjoint(periods):
                         continue
-                    if any(fixed_gv[t, z] > int(t in exempt) for t in team for z in periods):
+                    if any(self.fixed_teachers[t, z] > int(t[0] in exempt) for t in team_weeks for z in periods):
                         continue
-                    if campus and any(campuses[t, q // self.spd] - {campus} for t in team):
+                    if campus and any(campuses[t, q // self.spd] - {campus} for t in team_weeks):
                         continue
-                    if room and any(self.room_load[room, z] >= self.capacity[room] for z in periods):
+                    if any(self.room_load[r, z] >= self.capacity[r] for r in rooms for z in periods):
                         continue
-                    options.append(Choice(q, need, tier))
+                    options.append(Choice(q, need, tier, resources))
             self.metrics["feasibleStarts"] += len(options)
             if not options:
                 self.reasons.update(dict.fromkeys(members, failure))
-            self.sessions[rep] = Session(members, duration, campus, room, options)
+            self.sessions[rep] = Session(members, duration, campus, rooms, options)
 
     def dsatur(self):
         """Saturation counts distinct start times. Feasibility uses every occupied period."""
         todo = {i for i, s in self.sessions.items() if s.options}
-        teachers = {i: {t for o in self.sessions[i].options for t in o.teachers} for i in todo}
+        teachers = {i: {t for o in self.sessions[i].options for t in o.resources} for i in todo}
         neighbors = {i: {j for j in todo if j != i and
                          (j in self.students[i] or teachers[i] & teachers[j])} for i in todo}
         used = defaultdict(set)
@@ -162,22 +179,21 @@ class Problem:
                 mask = ((1 << s.duration) - 1) << q
                 periods = range(q, q + s.duration)
                 day = q // self.spd
-                if mask & clashes or any(busy[t] & mask for t in opt.teachers):
+                if mask & clashes or any(busy[t] & mask for t in opt.resources):
                     continue
-                if s.campus and any(days.get((t, day), s.campus) != s.campus for t in opt.teachers):
+                if s.campus and any(days.get((t, day), s.campus) != s.campus for t in opt.resources):
                     continue
-                if s.room and any(rooms[s.room, z] >= self.capacity[s.room] for z in periods):
+                if any(rooms[r, z] >= self.capacity[r] for r in s.rooms for z in periods):
                     continue
                 chosen[i] = opt
                 occupied[i] = mask
                 for j in neighbors[i]:
                     used[j].add(q)
-                for t in opt.teachers:
+                for t in opt.resources:
                     busy[t] |= mask
                     if s.campus:
                         days[t, day] = s.campus
-                if s.room:
-                    rooms.update((s.room, z) for z in periods)
+                rooms.update((r, z) for r in s.rooms for z in periods)
                 break
         return chosen
 
@@ -228,7 +244,7 @@ class Problem:
                     objective.append(-(len(hint) + 1) * len(s.members) * abs(q - self.visible[sid]) * flag)
                 elif not required and opt != hint[i]:
                     objective.append(-flag)
-                for t in opt.teachers:
+                for t in opt.resources:
                     for z in range(q, q + s.duration):
                         teachers[t, z].append(flag)
                     if s.campus:
@@ -244,8 +260,8 @@ class Problem:
                     model.Add(sum(choices) == active)
                     model.AddHint(active, int(i in hint and hint[i].slot == q))
                 for z in range(q, q + s.duration):
-                    if s.room:
-                        rooms[s.room, z].append(active)
+                    for r in s.rooms:
+                        rooms[r, z].append(active)
                     students[i][z].append(active)
 
         for flags in teachers.values():
@@ -329,7 +345,7 @@ def _test_context(data, visible, scope):
 
 
 def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=None,
-               allow_excel_moves=False, time_limit=10):
+               allow_excel_moves=False, time_limit=10, assign_teachers=True, allow_rearrange=True):
     """Return the two existing API reports from one consistent set of choices."""
     start = monotonic()
     deadline = start + time_limit
@@ -349,9 +365,9 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
         elif visible.get(i) is None and not section.get("time_assumed"):
             visible[i] = section.get("original_slot")
     inferred = {}
-    if mode == "test":
+    if mode == "test" and assign_teachers:
         data, inferred = _test_context(data, visible, scope)
-    tiers = {i: pool for i, pool in _candidate_tiers(data, mode).items() if i in scope}
+    tiers = {i: pool for i, pool in _candidate_tiers(data, mode).items() if i in scope and assign_teachers}
     metrics = Counter(variables=0, constraints=0, solveSeconds=0, modelSeconds=0, candidateStarts=0, feasibleStarts=0)
     problem = Problem(data, visible, targets, tiers, pairs, mode, set(), metrics)
     best = problem.dsatur()
@@ -370,7 +386,7 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
     done = {sid for i in best for sid in problem.sessions[i].members}
     blocked = targets - done
     opened = 0
-    if blocked and monotonic() < deadline:
+    if blocked and (allow_rearrange or allow_excel_moves) and monotonic() < deadline:
         if allow_excel_moves:
             neighborhoods = repair_candidates(data, blocked, scope, overrides, visible)
         else:
