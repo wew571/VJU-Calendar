@@ -7,7 +7,7 @@ from time import monotonic
 from ortools.sat.python import cp_model
 
 import scheduler_core as sc
-from domain.nhom_sinh_vien import cac_cap_can_ne
+from domain.nhom_sinh_vien import cac_cap_can_ne, nhom_cua_lop, hoc_truc_tuyen
 from domain.schedule_repair_scope import repair_candidates
 from domain.schedule_quality import improve
 from domain.teaching_weeks import patterns, active as in_week
@@ -67,6 +67,13 @@ class Problem:
             held.update(lessons)
             teaching.update(teams)
             fixed.update(times)
+        self.fixed_times = fixed
+        self.week_count = len(weeks)
+        self.cohorts = {
+            i: {(group, w) for group in nhom_cua_lop(data, x) for w in weeks if in_week(x, w)}
+            if not hoc_truc_tuyen(x) else set()
+            for i, x in sections.items()
+        }
         blocked = defaultdict(set)
         for a, b in pairs:
             for i, j in ((a, b), (b, a)):
@@ -443,9 +450,10 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
                 if score[0] == len(targets | tiers.keys()) and score[1] == -1:
                     break
 
-    polished = improve(problem, best, deadline)
+    quality = {}
+    polished = improve(problem, best, deadline, quality=quality)
     metrics["qualityChanges"] = sum(best[i] != opt for i, opt in polished.items())
-    def describe(best):
+    def describe(best, quality):
         chosen = {sid: opt for i, opt in best.items() for sid in problem.sessions[i].members}
         scheduled, moved, assignments = [], [], []
 
@@ -481,6 +489,7 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
 
         status = "COMPLETE" if score[0] == len(targets | tiers.keys()) else "PARTIAL"
         report = dict(mode=mode, status=status, total=len(targets), scheduled=scheduled,
+                      quality=quality,
                       scheduledCount=len(scheduled), rearranged=moved, rearrangedCount=len(moved),
                       unresolved=waiting(targets))
         if allow_excel_moves:
@@ -494,20 +503,21 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
                                elapsedSeconds=round(monotonic() - start, 4), **metrics),
         }
 
-    result = describe(polished)
+    result = describe(polished, quality)
     if allow_excel_moves and result["autoSchedule"]["rearranged"] and monotonic() < deadline:
         # Reopen times only. The secondary solve must preserve all placements,
         # staff assignments and the upper bound on changed Excel rows.
         alternative, status = problem.solve(polished, min(deadline, monotonic() + 1.2), repair_staff=tiers)
         calls.append(status)
-        closer = improve(problem, alternative or polished, deadline, near_excel=True)
+        closer_quality = {}
+        closer = improve(problem, alternative or polished, deadline, near_excel=True, quality=closer_quality)
         def displacement(selection):
             return sum(abs(opt.slot - visible[sid]) for i, opt in selection.items()
                        for sid in problem.sessions[i].members if sid in problem.movable)
 
         if (problem.score(closer) >= problem.score(polished)
                 and displacement(closer) < displacement(polished)):
-            result["alternative"] = describe(closer)
+            result["alternative"] = describe(closer, closer_quality)
         for variant in [result] + ([result["alternative"]] if "alternative" in result else []):
             moves = variant["autoSchedule"]["rearranged"]
             variant["autoSchedule"]["impact"] = dict(

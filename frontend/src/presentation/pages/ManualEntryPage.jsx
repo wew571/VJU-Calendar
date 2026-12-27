@@ -68,12 +68,17 @@ function WaitingReason({ item }) {
   </>;
 }
 
-function ScheduleSummary({ summary: s, preview = false }) {
+function ScheduleSummary({ summary: s, quality, preview = false }) {
   if (!s) return null;
   return <div className="rounded-md border p-2 text-sm">
     <strong>{s.simulation ? "Lịch kiểm thử · cần xác minh trước khi dùng" : "Theo giờ rảnh đã xác nhận"}</strong>
     <p>Đủ giờ {s.withTime}/{s.total} · Có giảng viên {s.withTeacher}/{s.total} · Còn chờ {s.waiting}</p>
     <p>Thời lượng ước tính {s.estimated} buổi · {preview ? "Sẽ đổi giờ" : "Đã đổi giờ"} {s.changes} buổi</p>
+    {quality?.after && <p>
+      Toàn lịch · Tải cao nhất {quality.after.maxLoad} tiết/GV/tuần · Tổng ngày dạy {quality.after.teacherDays}
+      {" · "}Tiết trống giữa buổi học của các nhóm SV {quality.after.studentGaps}
+      {quality.after.weekTypes === 2 && " (tổng ngày và tiết trống tính trên hai tuần lẻ/chẵn)"}
+    </p>}
   </div>;
 }
 
@@ -826,7 +831,7 @@ export default function ManualEntryPage({
         {timeScheduleReport && (
           <Notice tone={timeScheduleReport.summary?.waiting || timeScheduleReport.unresolved?.length ? "amber" : "emerald"}>
             <div className="space-y-2">
-              <ScheduleSummary summary={timeScheduleReport.summary} />
+              <ScheduleSummary summary={timeScheduleReport.summary} quality={timeScheduleReport.quality} />
               <strong>
                 Đã tự động xếp giờ {timeScheduleReport.scheduledCount}/{timeScheduleReport.total} lớp
                 {timeScheduleReport.mode === "test" ? " (kiểm thử)" : ""}.
@@ -1198,7 +1203,7 @@ export default function ManualEntryPage({
           )}
           {excelPreview && (
             <div className="max-h-64 space-y-2 overflow-auto text-sm">
-              <ScheduleSummary summary={excelPreview.autoSchedule.summary} preview />
+              <ScheduleSummary summary={excelPreview.autoSchedule.summary} quality={excelPreview.autoSchedule.quality} preview />
               {[...new Map([...(excelPreview.autoSchedule.unresolved || []), ...(excelPreview.autoAssignment?.unresolved || [])].map(x => [x.sectionId, x])).values()].map(item => (
                 <div key={item.sectionId}>{item.classCode || item.courseName} · <WaitingReason item={item} /></div>
               ))}

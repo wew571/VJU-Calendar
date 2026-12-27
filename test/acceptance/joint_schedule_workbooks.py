@@ -105,7 +105,7 @@ def check(path, client):
         for a in teachers["assignments"]:
             x = after["sections"][a["sectionId"]]
             assert (x["teacher_id"], x["original_slot"]) == (a["teacherId"], a["slot"])
-        print(path.name, scenario, stats, "time", times["scheduledCount"], times["total"],
+        print(path.name, scenario, stats, times["quality"], "time", times["scheduledCount"], times["total"],
               "teachers", teachers["assignedCount"], teachers["total"], "moves", len(moves),
               "waiting", [(x["classCode"], x["diagnostic"]["code"])
                           for x in times["unresolved"] + teachers["unresolved"]], flush=True)
