@@ -18,6 +18,7 @@ export default function EventLogPage() {
   return (
     <Panel
       title={`Nhật ký thao tác (${entries.length})`}
+      description="Ghi nhận các thao tác trong phiên làm việc hiện tại (tự làm mới khi tải lại trang)."
       action={
         <Button variant="outline" size="sm" onClick={clear} disabled={!entries.length}>
           <Trash2 className="size-4" />

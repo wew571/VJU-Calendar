@@ -259,29 +259,31 @@ export function ScheduleActions({
             Huỷ thay đổi
           </Button>
         )}
-        {/* Bo chuyen che do dang segmented - cung ngon ngu voi TabsList. */}
-        <div className="glass-segmented inline-flex h-9 items-center rounded-lg border p-0.75">
-          {[
-            { key: "grid", label: "Lưới", icon: LayoutGrid },
-            { key: "table", label: "Bảng", icon: Rows3 },
-          ].map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              onClick={() => onModeChange(m.key)}
-              aria-pressed={mode === m.key}
-              className={cn(
-                "inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
-                mode === m.key
-                  ? "glass-segmented-active text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <m.icon className="size-4" />
-              {m.label}
-            </button>
-          ))}
-        </div>
+        {/* Bo chuyen che do dang segmented - an khi toan man hinh vi thanh loc da co cum chuyen Bang chuong trinh / Luoi buoi. */}
+        {!fullscreen && (
+          <div className="glass-segmented inline-flex h-9 items-center rounded-lg border p-0.75">
+            {[
+              { key: "grid", label: "Lưới", icon: LayoutGrid },
+              { key: "table", label: "Bảng", icon: Rows3 },
+            ].map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => onModeChange(m.key)}
+                aria-pressed={mode === m.key}
+                className={cn(
+                  "inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
+                  mode === m.key
+                    ? "glass-segmented-active text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <m.icon className="size-4" />
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {mode === "grid" && (
           <Button

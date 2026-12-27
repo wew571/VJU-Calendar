@@ -273,15 +273,15 @@ export default function TeacherAvailabilityPage({ role, teacherId, assignedProgr
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>#</TableHead>
-                <TableHead>Họ tên</TableHead>
+                <TableHead className="w-12">#</TableHead>
+                <TableHead className="sticky left-0 z-10 bg-card/95 backdrop-blur-sm">Họ tên</TableHead>
                 <TableHead>Đơn vị công tác</TableHead>
                 <TableHead>Email</TableHead>
-                <TableHead>SĐT</TableHead>
-                <TableHead className="text-right">Lớp kỳ này</TableHead>
-                <TableHead className="text-right">Tiết/tuần</TableHead>
-                <TableHead>Giờ có thể dạy</TableHead>
-                <TableHead>Nguồn phân loại</TableHead>
+                <TableHead className="hidden xl:table-cell">SĐT</TableHead>
+                <TableHead className="text-right whitespace-nowrap">Lớp</TableHead>
+                <TableHead className="text-right whitespace-nowrap">Tiết/tuần</TableHead>
+                <TableHead className="whitespace-nowrap">Giờ có thể dạy</TableHead>
+                <TableHead className="hidden 2xl:table-cell whitespace-nowrap">Nguồn phân loại</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -306,27 +306,27 @@ export default function TeacherAvailabilityPage({ role, teacherId, assignedProgr
                     onClick={canEdit ? () => setDrawerId(t.id) : undefined}
                   >
                     <TableCell className="text-muted-foreground tabular-nums">{t.id}</TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell className="sticky left-0 z-10 bg-card/95 font-medium whitespace-nowrap backdrop-blur-sm">
                       {t.title ? `${t.title} ` : ""}
                       {t.nameRaw || t.name}
                     </TableCell>
-                    <TableCell className="text-muted-foreground max-w-[16rem] truncate">
+                    <TableCell className="text-muted-foreground max-w-[14rem] truncate">
                       {t.org || "—"}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{t.email || "—"}</TableCell>
-                    <TableCell className="text-muted-foreground">{t.phone || "—"}</TableCell>
+                    <TableCell className="text-muted-foreground max-w-[13rem] truncate">{t.email || "—"}</TableCell>
+                    <TableCell className="hidden text-muted-foreground xl:table-cell">{t.phone || "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{lop.length}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {tongTiet(classes, t.id) || "—"}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       {daKhai > 0 ? (
                         <Pill tone="emerald">{daKhai} tiết đã khai</Pill>
                       ) : (
                         <Pill tone="slate">chưa khai — tự do cả tuần</Pill>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden whitespace-nowrap 2xl:table-cell">
                       {t.inLecturerList === true && <Pill tone="emerald">danh sách cơ hữu</Pill>}
                       {t.inLecturerList === false && <Pill tone="slate">ngoài danh sách</Pill>}
                       {t.inLecturerList == null && (

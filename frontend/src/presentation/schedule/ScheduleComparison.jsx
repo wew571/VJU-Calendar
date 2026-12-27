@@ -42,7 +42,7 @@ export default function ScheduleComparison({ report, canManageData, data }) {
   const time = (slot, duration) => slot == null ? "Chưa có giờ"
     : slotRangeLabel(slot, duration ?? 1, data?.slotsPerDay ?? 13);
   return (
-    <section aria-label="So sánh kết quả" className="space-y-2 rounded-xl border bg-background/70 p-3 text-sm">
+    <section aria-label="So sánh kết quả" className="glass-panel space-y-2 rounded-xl border p-3.5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong>{phases[report.phase]} · {moTa(report.scope)} · {report.solverStatus}</strong>
         <span>{report.beforePlaced} → <strong>{report.placed}/{report.total}</strong> buổi có giờ</span>

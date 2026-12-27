@@ -202,7 +202,7 @@ export default function SubmissionWindowGrid({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <span className="text-muted-foreground inline-flex items-center gap-1.5">
-          <span className="availability-glass-cell size-3 rounded-[3px] border" aria-hidden="true" />
+          <span className="size-3 rounded-[3px] border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900" aria-hidden="true" />
           {readOnly ? "Không rảnh" : "Chưa chọn"}
         </span>
         <span className="text-muted-foreground inline-flex items-center gap-1.5">
@@ -226,7 +226,7 @@ export default function SubmissionWindowGrid({
             </span>
           )}
           <span className="font-medium text-emerald-700 tabular-nums">
-            {selectedCount} ô
+            {dangDay.size > 0 ? `${selectedCount} ô rảnh · ${dangDay.size} ô đang dạy` : `${selectedCount} ô`}
           </span>
         </span>
       </div>

@@ -8,6 +8,7 @@ from app_config import default_data_params
 from domain.programs import program_ids_cua_lop
 from domain.teachers import loai_lop
 from domain.time_rules import parse_class_time
+import scheduler_core as sc
 
 # Ma lop dang "<gi_do>-<so>" (vd "AET2014-3") - GIU CHU DAU, so O CUOI. Dung de
 # don gian sau khi xoa mot lop trong hoc phan (xem don_ma_lop_sau_xoa).
@@ -192,7 +193,7 @@ def validate_section_body(data, body, enforce_day_cap=True):
         "class_code": class_code, "lt_credits": lt_credits, "th_credits": th_credits,
         "cohort": (body.get("cohort") or "").strip(),
         "expected_students": body.get("expectedStudents"),
-        "location": (body.get("location") or "").strip(),
+        "location": sc.chuan_dia_diem(body.get("location")),
         "teaching_mode": (body.get("teachingMode") or "").strip(),
         "language": (body.get("language") or "").strip(),
         "other_requirements": (body.get("otherRequirements") or "").strip(),

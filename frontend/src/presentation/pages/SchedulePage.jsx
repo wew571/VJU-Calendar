@@ -55,7 +55,7 @@ export function boLocXemDeKhoiPhuc(filter) {
   return { ...DEFAULT_FILTER, ...(filter ?? {}), chiXemPhamVi: false };
 }
 
-export function openLessonInManual({ role, lesson, pendingMove, onOpen }) {
+export function openLessonInManual({ role, lesson, pendingMove, onOpen, issues = null }) {
   if (!getRoleDefinition(role).canManageData) {
     window.alert("Chỉ vai trò Trợ lý khoa mới có quyền mở Dữ liệu học phần.");
     return false;
@@ -64,7 +64,25 @@ export function openLessonInManual({ role, lesson, pendingMove, onOpen }) {
     return false;
   }
   const targets = lesson.hocChung?.members ?? [{ id: lesson.id, classCode: lesson.classCode }];
-  onOpen?.(targets.map(({ id, classCode }) => ({ id, classCode, action: "section" })));
+  const derivedIssues = issues ?? (lesson.problems ?? []).map((p) => ({
+    type: p.type,
+    label: p.title || p.type,
+    detail: p.detail || p.brief || "",
+    focusFields:
+      p.type === "CLASH" ? ["teacher", "time"]
+      : p.type === "SINH_VIEN" ? ["time", "cohort", "program"]
+      : p.type === "KHAC_CO_SO" ? ["location", "time"]
+      : p.type === "SATURDAY_CONSENT" ? ["time", "notes"]
+      : p.type === "MISSING_HOURS" ? ["time", "teacher"]
+      : p.type === "UNPLACED" ? ["time", "teacher"]
+      : ["time"],
+  }));
+  onOpen?.(targets.map(({ id, classCode }) => ({
+    id,
+    classCode,
+    action: "section",
+    ...(derivedIssues.length ? { issues: derivedIssues } : {}),
+  })));
   return true;
 }
 
@@ -708,36 +726,82 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       {!fullscreen && !setupOpen && !pendingMove &&
         <ScheduleComparison report={view.comparison} data={data} canManageData={canManageData} />}
       {automatic && (
-        <Notice tone={automatic.canSave ? "slate" : "amber"}>
-          <div className="space-y-2">
-            <strong>Giữ {automatic.excelKept}/{automatic.excelTotal} giờ Excel</strong>
-            {!view.comparison && <div>Xung đột trước → sau: giảng viên {automatic.beforeConflicts.teachers} → {automatic.conflicts.teachers} · sinh viên {automatic.beforeConflicts.students} → {automatic.conflicts.students} · tiết vượt số phòng {automatic.beforeConflicts.rooms} → {automatic.conflicts.rooms} · giảng viên khác cơ sở trong ngày {automatic.beforeConflicts.campuses} → {automatic.conflicts.campuses}</div>}
+        <Notice tone={automatic.canSave ? "slate" : "amber"} className="items-start rounded-xl">
+          <div className="w-full space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm">Giữ {automatic.excelKept}/{automatic.excelTotal} giờ Excel</strong>
+              {automatic.keptExternalCount > 0 && (
+                <span className="text-muted-foreground text-xs">
+                  Giữ cố định {automatic.keptExternalCount} lớp đơn vị khác điều phối
+                </span>
+              )}
+            </div>
+            {!view.comparison && <div className="text-xs">Xung đột trước → sau: giảng viên {automatic.beforeConflicts.teachers} → {automatic.conflicts.teachers} · sinh viên {automatic.beforeConflicts.students} → {automatic.conflicts.students} · tiết vượt số phòng {automatic.beforeConflicts.rooms} → {automatic.conflicts.rooms} · giảng viên khác cơ sở trong ngày {automatic.beforeConflicts.campuses} → {automatic.conflicts.campuses}</div>}
             {!view.comparison && Object.values(automatic.outsideConflicts).some(Boolean) && (
-              <div>Lịch ngoài phạm vi còn {automatic.outsideConflicts.students} cặp trùng sinh viên, {automatic.outsideConflicts.teachers} cặp trùng giảng viên, {automatic.outsideConflicts.rooms} tiết vượt số phòng và {automatic.outsideConflicts.campuses} ngày dạy khác cơ sở.</div>
+              <div className="text-xs">Lịch ngoài phạm vi còn {automatic.outsideConflicts.students} cặp trùng sinh viên, {automatic.outsideConflicts.teachers} cặp trùng giảng viên, {automatic.outsideConflicts.rooms} tiết vượt số phòng và {automatic.outsideConflicts.campuses} ngày dạy khác cơ sở.</div>
             )}
             {automatic.waiting.length > 0 && (
-              <details>
-                <summary className="cursor-pointer">{automatic.waiting.length} lớp chờ xếp</summary>
-                <ul className="max-h-48 list-disc overflow-auto pl-5">
-                  {automatic.waiting.map((item) => <li key={item.sectionId}>
-                    {item.classCode || item.courseName || `#${item.sectionId}`} · {{
-                      MISSING_TEACHER: "Chưa phân công giảng viên",
-                      NO_CONFIRMED_WINDOW: "Thiếu giờ rảnh đã khai để xếp",
-                      NO_VALID_WINDOW: "Giờ rảnh không đủ cho buổi học",
-                      SHARED_SESSION: "Nhóm học chung cần một giờ phù hợp cho cả nhóm",
-                      INVALID_MANUAL_TIME: "Giờ đã chốt tay bị thiếu hoặc sai",
-                      CONSTRAINTS: "Chưa tìm được chỗ trong lịch khả thi",
-                    }[item.reason]}
-                  </li>)}
+              <details open className="schedule-glass-inset overflow-hidden rounded-lg border border-border/70">
+                <summary className="hover:bg-muted/40 cursor-pointer px-3 py-2 text-xs font-medium">
+                  {automatic.waiting.length} lớp chờ xếp — nguyên nhân & cách sửa
+                </summary>
+                <ul className="max-h-56 divide-y divide-border/60 overflow-auto border-t border-border/60">
+                  {automatic.waiting.map((item) => (
+                    <li key={item.sectionId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <strong className="font-semibold">{item.classCode || item.courseName || `#${item.sectionId}`}</strong>
+                          <span className="inline-flex items-center rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                            {{
+                              MISSING_TEACHER: "Chưa phân công GV",
+                              NO_CONFIRMED_WINDOW: "Thiếu giờ rảnh đã khai",
+                              NO_VALID_WINDOW: "Giờ rảnh không đủ",
+                              SHARED_SESSION: "Lỗi nhóm học chung",
+                              INVALID_MANUAL_TIME: "Giờ chốt tay sai",
+                              CONSTRAINTS: "Bị cản bởi lịch khác",
+                            }[item.reason]}
+                          </span>
+                        </div>
+                        {item.detail && <div className="text-foreground/85">{item.detail}</div>}
+                        {item.fix && <div className="text-muted-foreground">Cách sửa: {item.fix}</div>}
+                      </div>
+                      {canManageData && onOpenManualSections && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onOpenManualSections([{
+                            id: item.sectionId,
+                            classCode: item.classCode,
+                            action: "section",
+                            issues: [{
+                              type: item.reason,
+                              label: "Lớp chờ xếp",
+                              detail: item.detail,
+                              fix: item.fix,
+                              focusFields: item.focusFields || ["time", "teacher"],
+                            }],
+                          }])}
+                        >
+                          Sửa lớp
+                        </Button>
+                      )}
+                    </li>
+                  ))}
                 </ul>
               </details>
             )}
-            {automatic.unassigned.length > 0 && <div>{automatic.unassigned.length} lớp đã có giờ nhưng thiếu giảng viên.</div>}
-            {automatic.splitGroups.length > 0 && <div>{automatic.splitGroups.length} nhóm học chung có giờ đã chốt khác nhau.</div>}
-            <div className="flex flex-wrap items-center gap-2">
-              <span>{automatic.testerMode ? "Chế độ kiểm thử có dùng giờ rảnh tự khai. Kết quả chỉ để xem."
-                : automatic.canSave ? (canManageData ? "Đã xếp đủ lớp trong phạm vi. Có thể lưu thời khóa biểu." : "Đã xếp đủ lớp. Liên hệ Trợ lý khoa để lưu lịch chính thức.")
-                  : "Bản xem trước. Hủy đề xuất để bổ sung dữ liệu hoặc xử lý giờ đã chốt đang trùng."}</span>
+            {automatic.unassigned.length > 0 && <div className="text-xs">{automatic.unassigned.length} lớp đã có giờ Excel nhưng chưa phân công giảng viên thực tế.</div>}
+            {automatic.splitGroups.length > 0 && <div className="text-xs">{automatic.splitGroups.length} nhóm học chung có giờ đã chốt khác nhau.</div>}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+              <span>
+                {automatic.testerMode
+                  ? (automatic.usedFallbackWindows
+                    ? "Đang bật Chế độ kiểm thử (dùng khung giờ chuẩn T2–T6 cho GV chưa khai giờ rảnh) nên kết quả chỉ để xem."
+                    : "Đang bật Chế độ kiểm thử (dùng giờ rảnh tự khai) nên kết quả chỉ để xem — tắt Chế độ kiểm thử nếu muốn lưu chính thức.")
+                  : automatic.canSave ? (canManageData ? "Đã xếp đủ lớp trong phạm vi. Có thể lưu thời khóa biểu." : "Đã xếp đủ lớp. Liên hệ Trợ lý khoa để lưu lịch chính thức.")
+                    : "Bản xem trước. Hủy đề xuất để bổ sung dữ liệu hoặc xử lý các lớp chờ xếp / giờ đang trùng."}
+              </span>
               {canEdit && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => discardTeacherReplacement().catch(() => {})}>Hủy đề xuất</Button>}
             </div>
           </div>
@@ -854,7 +918,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 colorBy={f.colorBy}
                 onPickProblem={pickProblem}
                 scrollTarget={scrollTarget}
-                detailed={fullscreen}
+                detailed={fullscreen || view.gridLessons.length <= 40}
                 // BUG DA SUA: truoc day gate them "&& !pendingMove" o day -
                 // nhung onMoveLesson=undefined lam dragEnabled (= detailed &&
                 // !!onMoveLesson, xem LessonGridBoard) sup xuong false, KEO
@@ -867,6 +931,9 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 onOpenManual={canManageData ? handleOpenManual : undefined}
                 onClearOverride={canAdjust && !pendingMove ? doClearOverride : undefined}
                 onTachHocChung={canManageData && !previewPending && !pendingMove ? doBoHocChung : undefined}
+                onPlace={canAdjust && !pendingMove ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
+                suggestSlots={canAdjust ? (sid) => suggestManualSlots(sid, data, view.allPlacedLessons ?? view.gridLessons, 3) : undefined}
+                onHocChung={canManageData && !previewPending && !pendingMove ? (sectionIds) => doHocChung(sectionIds) : undefined}
               />
               )}
             </>
@@ -901,7 +968,11 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
               <Button
                 variant={navOpen ? "default" : "outline"}
                 className="rounded-full shadow-lg"
-                onClick={() => setNavOpen(!navOpen)}
+                onClick={() => {
+                  const next = !navOpen;
+                  setNavOpen(next);
+                  if (next) setInboxOpen(false);
+                }}
                 aria-pressed={navOpen}
               >
                 <MapIcon className="size-4" />
@@ -911,7 +982,11 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 <Button
                   variant="destructive"
                   className="rounded-full shadow-lg"
-                  onClick={() => setInboxOpen(!inboxOpen)}
+                  onClick={() => {
+                    const next = !inboxOpen;
+                    setInboxOpen(next);
+                    if (next) setNavOpen(false);
+                  }}
                   aria-pressed={inboxOpen}
                 >
                   <TriangleAlert className="size-4" />

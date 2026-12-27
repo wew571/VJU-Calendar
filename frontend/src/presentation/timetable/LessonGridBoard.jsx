@@ -34,7 +34,7 @@ export default function LessonGridBoard({
   searchState = null,
   // scrollTarget: { id, seq } - seq de bam LAI dung vu do van cuon lai duoc
   // (neu chi truyen id thi lan bam thu hai khong doi gia tri, effect khong chay).
-  onMoveLesson, onClearOverride, onTachHocChung, onOpenManual, scrollTarget = null,
+  onMoveLesson, onClearOverride, onTachHocChung, onOpenManual, onPlace, suggestSlots, onHocChung, scrollTarget = null,
 }) {
   // Allow drag-and-drop in both normal and fullscreen views when onMoveLesson is provided.
   const dragEnabled = Boolean(onMoveLesson);
@@ -345,6 +345,9 @@ export default function LessonGridBoard({
                       onOpenManual={onOpenManual}
                       onClearOverride={onClearOverride}
                       onTachHocChung={onTachHocChung}
+                      onPlace={onPlace}
+                      suggestSlots={suggestSlots}
+                      onHocChung={onHocChung}
                       detailed={detailed}
                       // draggable dat NGAY TREN the (khong phai div bao ngoai) vi
                       // popover (hint) la state noi bo cua LessonCard - phai dong

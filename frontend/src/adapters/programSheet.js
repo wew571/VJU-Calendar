@@ -19,26 +19,62 @@ const BUOC_TIET = 60;
 
 const fm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 
+// Si so khoa mac dinh tham khao tu Google Sheet TKB chinh thuc FATE HK1 2026-2027.
+const DEFAULT_HEADCOUNT = {
+  VJU2026: { BCSE: 150, FTH: 55, EFTH: 55, ESAS: 20, MJM: 55, EMJM: 55, ECE: 50, ESCT: 100, BICA: 100 },
+  VJU2025: { BCSE: 144, FTH: 40, EFTH: 40, ESAS: 9, MJM: 47, EMJM: 47, ECE: 66, ESCT: 103, BICA: 91 },
+};
+
+// Sau tiet 5 (11:00-11:50) co hang nghi trua 12:00-12:50 truoc tiet 6 (13:00-13:50).
+export const NOON_BREAK_AFTER = 5;
+export const NOON_BREAK_TIME = "12:00–12:50";
+
 export function gioTiet(period) {
   const start =
     period < TIET_SANG ? GIO_SANG + period * BUOC_TIET : GIO_CHIEU + (period - TIET_SANG) * BUOC_TIET;
   return `${fm(start)}–${fm(start + PHUT_MOT_TIET)}`;
 }
 
-export function dungSheetChuongTrinh(lessons = [], numDays = 7, slotsPerDay = 12) {
-  const colByKey = new Map(); // `${cohort}\n${program}` -> {cohort, program}
-  // O theo TIET BAT DAU: `${colKey}|${day}|${period}` -> {day, period, lessons:[]}
-  const starts = new Map();
-  const cuoi = (l) => Math.min((l.period ?? 0) + (l.duration || 1), slotsPerDay);
-
+export function danhSachKhoa(lessons = []) {
+  const set = new Set();
   for (const l of lessons) {
     if (l.day == null || l.period == null) continue;
-    const khoas = l.cohortParts?.length ? l.cohortParts : ["—"];
+    for (const k of l.cohortParts?.length ? l.cohortParts : []) set.add(k);
+  }
+  return [...set].sort((a, b) => b.localeCompare(a, "vi", { numeric: true }));
+}
+
+export function dungSheetChuongTrinh(lessons = [], numDays = 7, slotsPerDay = 12, cohortFilter = null) {
+  const filtered = cohortFilter
+    ? lessons.filter((l) => (l.cohortParts ?? []).includes(cohortFilter))
+    : lessons;
+  // TKB chinh thuc chi chay Thu 2 -> Thu 7; chi mo Thu CN khi thuc su co lop CN.
+  const hasSunday = filtered.some((l) => l.day === 6);
+  const visibleDays = hasSunday ? numDays : Math.min(numDays, 6);
+
+  const colByKey = new Map(); // `${cohort}\n${program}` -> {cohort, program, maxStudents}
+  const starts = new Map();
+  const phongDtSet = new Map();
+  const cuoi = (l) => Math.min((l.period ?? 0) + (l.duration || 1), slotsPerDay);
+
+  for (const l of filtered) {
+    if (l.day == null || l.period == null) continue;
+    if (l.boQua || /phòng\s*(?:đào tạo|dt|đt)|jle.*điều phối|điều phối/i.test(l.teacherName || "")) {
+      const keyDt = l.courseCode || l.courseName;
+      if (keyDt && !phongDtSet.has(keyDt)) {
+        phongDtSet.set(keyDt, { name: l.courseName, credits: l.credits ?? null });
+      }
+    }
+    const khoas = cohortFilter ? [cohortFilter] : (l.cohortParts?.length ? l.cohortParts : ["—"]);
     const ctdt = l.programParts?.length ? l.programParts : [l.programLabel || "—"];
     for (const k of khoas) {
       for (const p of ctdt) {
         const key = `${k}\n${p}`;
-        if (!colByKey.has(key)) colByKey.set(key, { cohort: k, program: p });
+        if (!colByKey.has(key)) colByKey.set(key, { cohort: k, program: p, maxStudents: null });
+        if (l.expectedStudents != null && l.expectedStudents > 0) {
+          const entry = colByKey.get(key);
+          entry.maxStudents = Math.max(entry.maxStudents ?? 0, l.expectedStudents);
+        }
         const cKey = `${key}|${l.day}|${l.period}`;
         if (!starts.has(cKey)) starts.set(cKey, { day: l.day, period: l.period, lessons: [] });
         starts.get(cKey).lessons.push(l);
@@ -46,27 +82,20 @@ export function dungSheetChuongTrinh(lessons = [], numDays = 7, slotsPerDay = 12
     }
   }
 
-  // Gop cac o bi CHONG GIO vao o goc phu chung (hai buoi cung chuong trinh
-  // bat dau khi buoi kia dang dien ra - dung tinh huong "co van de"). Neu de
-  // nguyen theo tiet bat dau thi buoi bat dau sau bi o gop tren "nuot" mat
-  // khoi bang - mat du lieu ngay cho can bao quan trong nhat.
-  //
-  // Duyet tung (cot, ngay) theo tiet tang dan: o nao nam trong vung gop cua o
-  // truoc thi don buoi vao o do; rowspan cua o goc = can tren lon nhat cua
-  // toan bo buoi chua trong no.
-  const theoCotNgay = new Map(); // `${colKey}|${day}` -> [cells theo tiet tang]
+  // Gop cac o bi CHONG GIO vao o goc phu chung.
+  const theoCotNgay = new Map();
   for (const [cKey, cell] of starts) {
     const ck = cKey.slice(0, cKey.lastIndexOf("|"));
     if (!theoCotNgay.has(ck)) theoCotNgay.set(ck, []);
     theoCotNgay.get(ck).push(cell);
   }
 
-  const cells = new Map(); // cKey cua o GOC -> cell
-  const covered = new Set(); // `${colKey}|${day}|${period}` bi gop doc phu
+  const cells = new Map();
+  const covered = new Set();
   const rowspan = new Map();
   for (const [ck, ds] of theoCotNgay) {
     ds.sort((a, b) => a.period - b.period);
-    let goc = null; // o goc dang mo (co the nhan them buoi chong gio)
+    let goc = null;
     for (const cell of ds) {
       if (goc && cell.period < goc.cuoi) {
         goc.lessons.push(...cell.lessons);
@@ -83,9 +112,6 @@ export function dungSheetChuongTrinh(lessons = [], numDays = 7, slotsPerDay = 12
     for (let p = g.period + 1; p < g.cuoi; p++) covered.add(`${ck}|${p}`);
   }
 
-  // Cot gom theo KHOA: hang tieu de tren gop ngang qua cac chuong trinh cua
-  // mot khoa ("Khoa VJU2024"), hang duoi la ma chuong trinh - dung bo cuc
-  // dau bang cua sheet giay. Khoa xep tang dan (VJU2021 -> VJU2026).
   const khoaMap = new Map();
   for (const c of colByKey.values()) {
     if (!khoaMap.has(c.cohort)) khoaMap.set(c.cohort, []);
@@ -95,17 +121,28 @@ export function dungSheetChuongTrinh(lessons = [], numDays = 7, slotsPerDay = 12
   for (const ds of khoaMap.values()) ds.sort((a, b) => a.localeCompare(b, "vi"));
 
   const columns = khoas.flatMap((k) =>
-    khoaMap.get(k).map((p) => ({ cohort: k, program: p, key: `${k}\n${p}` })),
+    khoaMap.get(k).map((p) => {
+      const key = `${k}\n${p}`;
+      const info = colByKey.get(key);
+      const fallback = DEFAULT_HEADCOUNT[k]?.[p.toUpperCase()] ?? null;
+      return {
+        cohort: k,
+        program: p,
+        key,
+        headcount: info?.maxStudents ?? fallback,
+      };
+    }),
   );
 
   return {
-    days: DAY_LABELS.slice(0, numDays),
+    days: DAY_LABELS.slice(0, visibleDays),
     slotsPerDay,
     khoas: khoas.map((k) => ({ cohort: k, programs: khoaMap.get(k) })),
     columns,
     cells,
     covered,
     rowspan,
+    phongDtCourses: [...phongDtSet.values()],
     cellKey: (col, day, period) => `${col.key}|${day}|${period}`,
   };
 }

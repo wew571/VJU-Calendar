@@ -30,6 +30,7 @@ export const PROBLEM_TYPE = {
   UNPLACED: "UNPLACED", // CP-SAT khong xep duoc, khong do cap dung gio nao
   MISSING_HOURS: "MISSING_HOURS", // chua co khung gio cu the
   KHAC_CO_SO: "KHAC_CO_SO", // 1 GV bi xep ca hai co so trong cung mot ngay
+  SATURDAY_CONSENT: "SATURDAY_CONSENT", // lop xep Thu 7 can lien he & GV dong y
   DI_LAI: "DI_LAI", // 1 GV phai len CUNG mot co so qua nhieu ngay trong tuan
 };
 
@@ -62,54 +63,56 @@ function sucChuaMotNgay(khoiCaHoc, khuVuc) {
 // DI_LAI cung vao day: cach go duy nhat la BO GHIM cac lop roi giai lai, ma lop
 // thuoc mon da chot thi phai Bo chot truoc - lai la mot quyet dinh co y thuc cua
 // con nguoi, khong phai viec hop thu phai nhac.
-const LOAI_HA_CAP_KHI_CHOT = new Set(["CLASH", "SINH_VIEN", "KHAC_CO_SO", "DI_LAI"]);
+const LOAI_HA_CAP_KHI_CHOT = new Set(["CLASH", "SINH_VIEN", "KHAC_CO_SO", "SATURDAY_CONSENT", "DI_LAI"]);
 
 export const PROBLEM_META = {
   CLASH: {
     label: "Trùng giảng viên",
     cls: "clash",
     severity: 0,
-    fix: "Đổi giờ một trong hai buổi",
+    fix: "Chọn 1 ô trống gợi ý bên dưới, kéo sang giờ khác, hoặc đánh dấu HỌC CHUNG nếu là cùng 1 buổi.",
   },
   SINH_VIEN: {
-    // Cung bac nang voi "trung giang vien": ca hai deu la lich KHONG DUNG DUOC,
-    // khong phai lich xau - khong ai o hai cho mot luc.
     label: "Trùng lịch sinh viên",
     cls: "clash",
     severity: 0,
-    fix: "Đổi giờ một trong hai buổi — sinh viên khóa đó của chương trình đó phải học cả hai",
+    fix: "Chọn 1 ô trống gợi ý (ưu tiên không trùng SV) hoặc đổi giờ một trong hai buổi.",
   },
   DUPLICATE: {
     label: "Nghi trùng lặp dữ liệu",
     cls: "duplicate",
     severity: 1,
-    fix: "Đối chiếu file nguồn — có thể là một lớp bị ghi hai dòng",
+    fix: "Mở lớp đối chiếu file nguồn; nếu cùng 1 lớp bị ghi lặp thì xóa bớt 1 dòng.",
   },
   KHAC_CO_SO: {
     label: "Hai cơ sở trong một ngày",
     cls: "clash",
     severity: 1,
-    fix: "Dồn về một cơ sở: đổi giờ một buổi sang ngày khác, hoặc đổi địa điểm",
+    fix: "Chọn 1 ô trống ngày khác ở gợi ý bên dưới để dồn cơ sở, hoặc mở lớp đổi địa điểm.",
   },
   DI_LAI: {
     label: "Đi lại nhiều ngày",
     cls: "duplicate",
-    // Duoi moi loai khac: lich VAN DUNG DUOC, chi la ton cong di lai cua giang
-    // vien. Xu sau khi da het cac vu lam lich sai.
     severity: 4,
-    fix: "Bỏ ghim các lớp ở cơ sở đó rồi giải lại — hệ thống sẽ dồn về ít ngày hơn",
+    fix: "Bỏ ghim các lớp ở cơ sở đó rồi chạy “Xếp lịch tự động” để hệ thống dồn về ít ngày hơn.",
   },
   UNPLACED: {
     label: "Không xếp được",
     cls: "unplaced",
     severity: 2,
-    fix: "Xem ràng buộc đang chặn",
+    fix: "Chạy “Xếp lịch tự động” hoặc mở lớp để nới giờ rảnh / gán giảng viên rồi xếp lại.",
   },
   MISSING_HOURS: {
     label: "Chưa có giờ",
     cls: "missing",
     severity: 3,
-    fix: "Điều phối viên nộp khung giờ",
+    fix: "Khai khung giờ ở “Giờ rảnh GV” / “Khung giờ”, hoặc chạy “Xếp lịch tự động” để đề xuất giờ.",
+  },
+  SATURDAY_CONSENT: {
+    label: "Thứ 7 — cần xác nhận GV",
+    cls: "duplicate",
+    severity: 3,
+    fix: "Liên hệ GV xác nhận đồng ý dạy Thứ 7 (ghi “GV đồng ý T7” vào Ghi chú lớp), hoặc chọn ô Thứ 2–6 gợi ý bên dưới.",
   },
 };
 
@@ -761,6 +764,32 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
     });
   }
 
+  // --- 4b. THU 7 CAN LIEN HE VA GIANG VIEN DONG Y -------------------------
+  // Theo quy dinh khoa: xep lich vao Thu 7 (day === 5) can lien he truoc va co
+  // xac nhan dong y cua giang vien (ghi 'đồng ý' / 'xác nhận T7' trong Ghi chu).
+  const SAT_OK_RE = /đồng\s*ý|dong\s*y|xác\s*nhận\s*(?:t7|thứ\s*7)|xac\s*nhan\s*(?:t7|thu\s*7)/i;
+  const classInfoById = new Map((data?.classes ?? []).map((c) => [c.sectionId, c]));
+  for (const l of daXepCuaKhoa) {
+    if (l.day !== 5 || l.boQua) continue;
+    const cls = classInfoById.get(l.id);
+    if (SAT_OK_RE.test(cls?.notes || "")) continue;
+    items.push({
+      id: `${PROBLEM_TYPE.SATURDAY_CONSENT}:${l.id}`,
+      type: PROBLEM_TYPE.SATURDAY_CONSENT,
+      teacherId: l.teacherId,
+      teacherName: l.teacherName,
+      sectionIds: [l.id],
+      sections: [{ ...l, classCode: classCodeById.get(l.id) }],
+      day: 5,
+      when: slotRangeLabel(l.slot, l.duration ?? 1, slotsPerDay),
+      whenShort: `T7·${(l.period ?? 0) + 1}`,
+      title: `${codeOf(l.id)} (${l.teacherName || "Chưa phân công"})`,
+      brief: l.courseName,
+      detail: `Lớp ${codeOf(l.id)} đang xếp vào Thứ 7 — cần liên hệ và xác nhận giảng viên đồng ý trước khi chốt lịch.`,
+      coordinators: [rowById.get(l.id)?.coordinator].filter(Boolean),
+    });
+  }
+
   // --- 5. Mot giang vien phai len CUNG MOT CO SO qua nhieu ngay trong tuan ---
   //
   // Khac han muc 4: o do la hai co so trong MOT ngay (khong di chuyen kip trong
@@ -827,7 +856,7 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
       day: ngays[0],
       when: ngays.map((d) => DAY_LABELS[d]).join(", "),
       whenShort: `${ngays.length}→${itNhat} ngày`,
-      title: ten,
+      title: `${ten} · ${noi}`,
       brief: `${noi} · ${ngays.length} ngày, gom được còn ${itNhat}`,
       detail:
         `${ten} phải lên ${noi} ${ngays.length} ngày trong tuần`
@@ -980,10 +1009,12 @@ export function suggestManualSlots(sectionId, data, placedLessons = [], limit = 
       const inWindow = preferredWindows.has(slot);
       ranked.push({
         slot,
+        day,
         label: slotRangeLabel(slot, duration, slotsPerDay),
         inWindow,
         studentFree: !studentOverlap,
-        score: (inWindow ? 0 : 2) + (studentOverlap ? 1 : 0),
+        // Prefer zero student clash over staying in window so quick-fix chips actually resolve conflicts.
+        score: (studentOverlap ? 2 : 0) + (inWindow ? 0 : 1),
       });
     }
   }

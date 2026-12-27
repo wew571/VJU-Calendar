@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FileSpreadsheet, TriangleAlert, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, TriangleAlert, Upload } from "lucide-react";
 import { useAppData } from "../../context/AppDataContext";
 import { Notice } from "@/components/shared/notice";
 import { Button } from "@/components/ui/button";
@@ -79,7 +79,7 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle>Nhập dữ liệu từ file Excel</DialogTitle>
           <DialogDescription>
-            Nhận file kế hoạch giảng dạy có sheet “FATE” hoặc “Giảng dạy cho FATE”.
+            Nhận file kế hoạch FATE, khuôn mẫu chuẩn, file dạng lưới xuất ra, hoặc Google Sheet chia tab theo khóa (FATE2026..2023).
           </DialogDescription>
         </DialogHeader>
 
@@ -93,14 +93,22 @@ export default function ImportExcelDialog({ open, onOpenChange }) {
               className="sr-only"
               id="import-file"
             />
-            <Button
-              variant="outline"
-              disabled={loading}
-              onClick={() => inputRef.current?.click()}
-            >
-              <Upload className="size-4" />
-              {file ? "Chọn file khác" : "Chọn file .xlsx"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                disabled={loading}
+                onClick={() => inputRef.current?.click()}
+              >
+                <Upload className="size-4" />
+                {file ? "Chọn file khác" : "Chọn file .xlsx"}
+              </Button>
+              <Button variant="outline" asChild>
+                <a href="/api/manual/import/template.xlsx" download="Mau-nhap-TKB-FATE.xlsx">
+                  <Download className="size-4" />
+                  Tải khuôn mẫu Excel (.xlsx)
+                </a>
+              </Button>
+            </div>
             {file && (
               <p className="text-muted-foreground mt-2 flex items-center gap-1.5 text-xs">
                 <FileSpreadsheet className="size-3.5 shrink-0" />
@@ -271,7 +279,7 @@ function ChiTiet({ tone, tieuDe, moTa, nhom, taiVe }) {
   }[tone];
 
   return (
-    <details className={`rounded-lg border ${mau}`} open>
+    <details className={`rounded-lg border ${mau}`} open={tone === "orange" || tone === "red"}>
       <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{tieuDe}</summary>
       <div className="space-y-2.5 px-3 pb-3 text-xs">
         <p className="text-muted-foreground">{moTa}</p>
@@ -290,6 +298,11 @@ function ChiTiet({ tone, tieuDe, moTa, nhom, taiVe }) {
                   cho nhieu hoc phan") - xem fate_audit._nhom. */}
               <span className="tabular-nums">{g.so}</span> {g.donVi || "dòng"} — {g.nhan}
             </p>
+            {g.goiY && (
+              <p className="text-foreground/80 mt-1">
+                <span className="font-medium">→ Cách sửa:</span> {g.goiY}
+              </p>
+            )}
 
             {g.chiTiet?.length > 0 && (
               <ul className="text-muted-foreground mt-1.5 max-h-28 space-y-0.5 overflow-y-auto">

@@ -13,6 +13,7 @@ export default function ClassTimeSlotPicker({
   value,
   onChange,
   disabled,
+  conflictMap = null,
 }) {
   const days = Array.from({ length: numDays }, (_, day) => ({
     day,
@@ -23,6 +24,7 @@ export default function ClassTimeSlotPicker({
   const validDuration = Number.isInteger(length) && length > 0 && length <= slotsPerDay;
   const lastAllowedDay = Math.min(numDays - 1, maxDayIndex ?? numDays - 1);
   const selectedLength = value == null ? 0 : value.periodEnd - value.periodStart + 1;
+  const hasConflicts = Boolean(conflictMap && Object.keys(conflictMap).length > 0);
   const selectedOutsideRules = value != null && (
     value.day < 0
     || value.day >= numDays
@@ -41,34 +43,46 @@ export default function ClassTimeSlotPicker({
 
   return (
     <div className="bg-muted/30 space-y-2.5 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <span className="text-muted-foreground inline-flex items-center gap-1.5">
-          <span className="availability-glass-cell size-3 rounded-[3px] border" aria-hidden="true" />
-          Có thể bắt đầu
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px]">
+        <span className="text-muted-foreground inline-flex items-center gap-1 whitespace-nowrap">
+          <span className="size-3 rounded-[3px] border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900" aria-hidden="true" />
+          Trống
         </span>
-        <span className="text-muted-foreground inline-flex items-center gap-1.5">
+        <span className="text-muted-foreground inline-flex items-center gap-1 whitespace-nowrap">
           <span className="availability-glass-available size-3 rounded-[3px] border" aria-hidden="true" />
-          Dải tiết đã chọn
+          Đã chọn
         </span>
-        <span className="text-muted-foreground inline-flex items-center gap-1.5">
-          <span className="size-3 rounded-[3px] border bg-slate-200/70 opacity-60" aria-hidden="true" />
-          Không hợp lệ
+        {hasConflicts && (
+          <>
+            <span className="text-muted-foreground inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="size-3 rounded-[3px] border border-red-500/35 bg-red-500/12" aria-hidden="true" />
+              Trùng GV
+            </span>
+            <span className="text-muted-foreground inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="size-3 rounded-[3px] border border-amber-500/35 bg-amber-500/12" aria-hidden="true" />
+              Trùng SV
+            </span>
+          </>
+        )}
+        <span className="text-muted-foreground inline-flex items-center gap-1 whitespace-nowrap">
+          <span className="size-3 rounded-[3px] border border-slate-400/70 bg-slate-200/90" aria-hidden="true" />
+          Khóa
         </span>
       </div>
 
       <div className="overflow-x-auto">
         <div
-          className="availability-glass-grid liquid-data-grid grid min-w-max overflow-hidden rounded-lg border"
-          style={{ gridTemplateColumns: `3.5rem repeat(${numDays}, minmax(2.75rem, 1fr))` }}
+          className="availability-glass-grid liquid-data-grid grid overflow-hidden rounded-lg border"
+          style={{ gridTemplateColumns: `2.9rem repeat(${numDays}, minmax(2rem, 1fr))` }}
         >
-          <div className="availability-glass-header text-muted-foreground border-b px-2 py-1.5 text-[11px] font-semibold">
+          <div className="availability-glass-header text-muted-foreground border-b px-1.5 py-1.5 text-[11px] font-semibold">
             Tiết
           </div>
           {days.map(({ day, label }) => (
             <div
               key={day}
               className={cn(
-                "availability-glass-header text-muted-foreground border-b border-l px-1 py-1.5 text-center text-[11px] font-semibold",
+                "availability-glass-header text-muted-foreground border-b border-l px-0.5 py-1.5 text-center text-[11px] font-semibold",
                 day > lastAllowedDay && "bg-slate-200/60 opacity-60",
               )}
               title={day > lastAllowedDay ? `${label} nằm ngoài giới hạn chọn tay của nhóm giảng viên` : label}
@@ -79,8 +93,8 @@ export default function ClassTimeSlotPicker({
 
           {periods.map((period) => (
             <div key={period} className="contents">
-              <div className="availability-glass-header text-muted-foreground border-b px-2 py-1 text-left text-[11px] tabular-nums">
-                Tiết {period}
+              <div className="availability-glass-header text-muted-foreground border-b px-1.5 py-1 text-left text-[10.5px] tabular-nums">
+                T{period}
               </div>
               {days.map(({ day, label }) => {
                 const selected = value != null
@@ -90,8 +104,9 @@ export default function ClassTimeSlotPicker({
                 const invalidStart = !validDuration
                   || day > lastAllowedDay
                   || period + length - 1 > slotsPerDay;
+                const conflict = conflictMap?.[`${day}-${period}`] ?? null;
                 const locked = disabled || invalidStart;
-                const reason = !validDuration
+                const baseReason = !validDuration
                   ? "Số tiết / buổi không hợp lệ"
                   : day > lastAllowedDay
                     ? `${label} nằm ngoài giới hạn chọn tay của nhóm giảng viên`
@@ -100,6 +115,7 @@ export default function ClassTimeSlotPicker({
                       : disabled
                         ? "Giờ của lớp đã chốt, chỉ có thể xem"
                         : `Chọn ${label}, tiết ${period}–${period + length - 1}`;
+                const reason = conflict ? `${baseReason} · ${conflict.reason}` : baseReason;
                 return (
                   <button
                     key={day}
@@ -111,13 +127,17 @@ export default function ClassTimeSlotPicker({
                     onClick={() => selectStart(day, period)}
                     className={cn(
                       "availability-glass-cell flex h-7 items-center justify-center border-b border-l text-[10px] transition-colors",
-                      selected && "availability-glass-available font-semibold",
+                      selected && !conflict && "availability-glass-available font-semibold",
+                      selected && conflict?.kind === "teacher" && "bg-red-500/20 font-semibold text-red-800 ring-1 ring-inset ring-red-500/45",
+                      selected && conflict?.kind === "student" && "bg-amber-500/20 font-semibold text-amber-800 ring-1 ring-inset ring-amber-500/45",
+                      !selected && conflict?.kind === "teacher" && "bg-red-500/10 text-red-600/80 ring-1 ring-inset ring-red-500/20",
+                      !selected && conflict?.kind === "student" && "bg-amber-500/10 text-amber-700/80 ring-1 ring-inset ring-amber-500/20",
                       invalidStart && !selected && "cursor-not-allowed bg-slate-200/60 opacity-50",
-                      !locked && !selected && "hover:bg-emerald-50/70",
+                      !locked && !selected && !conflict && "hover:bg-emerald-50/70",
                       disabled && !selected && "cursor-default",
                     )}
                   >
-                    {selected ? "•" : ""}
+                    {selected ? (conflict ? "!" : "•") : conflict ? "×" : ""}
                   </button>
                 );
               })}

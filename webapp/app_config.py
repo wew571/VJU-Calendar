@@ -223,7 +223,7 @@ def apply_config_in_place(raw_config):
 def default_data_params():
     calendar = CONFIG["calendar"]
     rooms = CONFIG["rooms"]
-    return {
+    params = {
         "numDays": calendar["numDays"],
         "slotsPerDay": calendar["slotsPerDay"],
         "duration": calendar["defaultDuration"],
@@ -231,3 +231,6 @@ def default_data_params():
         "labPool": rooms["labPool"],
         **CONFIG["legacyDataParams"],
     }
+    if isinstance(rooms.get("campusPools"), dict):
+        params["campusPools"] = copy.deepcopy(rooms["campusPools"])
+    return params

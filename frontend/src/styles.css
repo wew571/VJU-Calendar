@@ -919,6 +919,8 @@ select:focus-visible {
 .lesson-popover {
   position: fixed;
   width: 300px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   background: #1e293b;
   color: #f1f5f9;
   border-radius: 10px;
@@ -1410,6 +1412,71 @@ textarea:focus-visible {
 
 .tt-problem-btn:hover { background: var(--accent-bg); }
 
+.tt-problem-detail {
+  margin-top: 3px;
+  color: var(--ink);
+  opacity: 0.92;
+}
+
+.tt-problem-meta {
+  font-size: 11px;
+  color: var(--tkb-muted);
+  margin-top: 3px;
+}
+
+.tt-problem-err {
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, #dc2626 30%, transparent);
+  background: var(--red-bg);
+  color: #991b1b;
+  font-size: 11px;
+  padding: 5px 8px;
+}
+
+.tt-sug {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+
+.tt-sug-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--tkb-muted);
+  margin-bottom: 4px;
+}
+
+.tt-sug-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tt-sug-btn {
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.tt-sug-btn.in-window {
+  border-color: color-mix(in srgb, #16a34a 35%, transparent);
+  background: color-mix(in srgb, #16a34a 9%, var(--paper));
+  color: #166534;
+}
+
+.tt-sug-btn:hover:not(:disabled) {
+  background: var(--accent-bg);
+  border-color: color-mix(in srgb, var(--tkb-accent) 35%, transparent);
+}
+.tt-sug-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
 /* Trong tung the: luoi ben trai, chu giai ben phai - dung not cho trong thay vi
    day chu giai xuong mot hang rieng. */
 
@@ -1832,8 +1899,7 @@ textarea:focus-visible {
   min-width: 3.5rem;
 }
 
-/* Tầng tiêu đề thứ hai: "Thứ", "Tiết giảng dạy" nền tím; hai ô con của nhóm
-   giảng viên theo tông đỏ nhạt hơn tầng một để vẫn thấy rõ hai tầng. */
+/* Tầng tiêu đề thứ hai: đồng bộ tông đỏ VJU trầm hơn thay cho tím. */
 .xls-table thead tr:nth-child(2) > th {
   background: var(--xls-hd-purple);
 }
@@ -1901,14 +1967,14 @@ textarea:focus-visible {
    thanh nang va mat tac dung phan biet. */
 .xls-table {
   --xls-z-course: #f1f3f5; /* Hoc phan - xam trung tinh */
-  --xls-z-teacher: #f6f2fa; /* Giang vien - tim rat nhat */
+  --xls-z-teacher: #f8f5f5; /* Giang vien - xam am nhat */
   --xls-cell: #ffffff;
   --xls-line: #d5dbe3;
   --xls-line-strong: #94a3b8;
   --xls-hover-zone: #fdf5f5;
   --xls-hover-row: #f9e3e3;
   --xls-hover-course: #fbeaea;
-  --xls-gv-hover: #e7dff5;
+  --xls-gv-hover: #f3e8e8;
   --xls-gv-line: #cfd6e0;
   --xls-venh: #b3261e;
   --xls-ref: #b91c1c;
@@ -1916,8 +1982,8 @@ textarea:focus-visible {
   --xls-chot-ok: #047857;
   --xls-chot-bg: color-mix(in srgb, #10b981 7%, #fff);
   --xls-hd-main: #b91c1c;
-  --xls-hd-sub-red: #c62828;
-  --xls-hd-purple: #7e22ce;
+  --xls-hd-sub-red: #a51c1c;
+  --xls-hd-purple: #991b1b;
 }
 
 .xls-table tbody .xls-z-course {
@@ -2206,13 +2272,22 @@ tbody:has(.xls-chot-badge) .xls-course { background: var(--xls-chot-bg); }
    --card nhu sheet giay, khong son dac nhu thanh tren luoi; doc duoc trong
    ca hai theme vi chi dung bien. */
 
+.prog-sheet-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+}
+
 .prog-sheet-wrap {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   position: relative; /* neo cho sticky ben trong */
-  border: 1px solid var(--border);
-  border-radius: 12px;
   background: var(--card);
 }
 
@@ -2369,10 +2444,85 @@ tbody:has(.xls-chot-badge) .xls-course { background: var(--xls-chot-bg); }
   font-size: 9.5px;
   line-height: 1.25;
   color: var(--muted-foreground);
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.prog-sheet-tabbar {
+  flex: none;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--muted) 35%, var(--card));
+  backdrop-filter: blur(10px);
+}
+
+.prog-sheet-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
+  background: color-mix(in oklch, var(--muted) 65%, var(--card));
+}
+
+.prog-sheet-footer {
+  position: sticky;
+  left: 0;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklch, var(--muted) 40%, var(--card));
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--foreground);
+}
+
+.prog-sheet-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  border-radius: 7px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.prog-sheet-tab:hover:not(.active) {
+  color: var(--foreground);
+  background: color-mix(in oklch, var(--card) 75%, transparent);
+}
+
+.prog-sheet-tab.active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 1px 4px rgb(82 24 24 / 18%);
+}
+
+.prog-sheet tr.noon-break td {
+  height: 24px;
+  background: color-mix(in oklch, var(--muted) 60%, var(--card));
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-style: italic;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.prog-sheet tr.noon-break td.noon-cell {
+  text-align: left;
+  padding-left: 10px;
+}
+
+.prog-sheet tr.noon-break .noon-label {
+  position: sticky;
+  left: 198px;
+}
+
+/* Duplicate .prog-sheet-footer removed cleanly below */
 
 /* Lop don vi khac dieu phoi: soc cheo nhat + vien dut - biet la "khong phai
    viec cua khoa" ma khong can doc chu */

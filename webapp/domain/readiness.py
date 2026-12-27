@@ -2,6 +2,7 @@
 import scheduler_core as sc
 from domain import pham_vi as pv
 from domain.automatic_schedule import _options, _valid_time
+from domain.bo_qua import la_don_vi_dieu_phoi
 from domain.imported_conflict_repair import is_import_lock
 from domain.teacher_replacement import teacher_ids
 
@@ -52,6 +53,8 @@ def check_readiness(data, scope, mode, tester_mode=False):
             options, reason = _options(data, s, tester_mode, sid not in grouped)
             slots[sid] = {slot for slot, _ in options}
             if not options:
+                if reason == "MISSING_TEACHER" and la_don_vi_dieu_phoi(data, s) and not s.get("time_assumed") and _valid_time(data, s, s.get("original_slot")):
+                    continue
                 sources = {"declared", "generated"} if tester_mode else {"declared"}
                 target = next((t for t in tids if data["teachers"][t].get("availability_source")
                                not in sources), tids[0])

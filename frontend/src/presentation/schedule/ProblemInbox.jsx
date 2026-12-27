@@ -3,6 +3,7 @@ import { Calendar, Check, CircleCheck, Filter, X, Users } from "lucide-react";
 import { PROBLEM_META, PROBLEM_TYPE } from "../../adapters/problemInbox";
 import { REASON_META, UNPLACED_REASON } from "../../adapters/unplacedAnalysis";
 import { TONE_CLASS, TONE_DOT } from "@/components/shared/pill";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // Mot hop thu duy nhat thay cho 4 khoi bao loi cu.
@@ -24,6 +25,7 @@ const ORDER = [
   PROBLEM_TYPE.DUPLICATE,
   PROBLEM_TYPE.KHAC_CO_SO,
   PROBLEM_TYPE.MISSING_HOURS,
+  PROBLEM_TYPE.SATURDAY_CONSENT,
   // Cuoi danh sach: lich van dung duoc, chi ton cong di lai - xu sau khi het cac
   // vu lam lich sai.
   PROBLEM_TYPE.DI_LAI,
@@ -40,6 +42,7 @@ const TONE_BY_TYPE = {
   [PROBLEM_TYPE.UNPLACED]: "violet",
   [PROBLEM_TYPE.MISSING_HOURS]: "slate",
   [PROBLEM_TYPE.KHAC_CO_SO]: "amber",
+  [PROBLEM_TYPE.SATURDAY_CONSENT]: "amber",
   [PROBLEM_TYPE.DI_LAI]: "amber",
 };
 
@@ -274,7 +277,9 @@ export default function ProblemInbox({
                     TONE_CLASS[g.tone],
                   )}
                 >
-                  {g.items.length}
+                  {g.type === PROBLEM_TYPE.MISSING_HOURS
+                    ? `${g.items.length} nhóm · ${g.items.reduce((s, it) => s + (it.sectionIds?.length || 0), 0)} buổi`
+                    : g.items.length}
                 </span>
               </h4>
 
@@ -372,16 +377,25 @@ export default function ProblemInbox({
                           {suggestSlots &&
                             (it.type === PROBLEM_TYPE.CLASH ||
                               it.type === PROBLEM_TYPE.SINH_VIEN ||
-                              it.type === PROBLEM_TYPE.KHAC_CO_SO) &&
+                              it.type === PROBLEM_TYPE.KHAC_CO_SO ||
+                              it.type === PROBLEM_TYPE.SATURDAY_CONSENT) &&
                             it.sectionIds?.length > 0 && (() => {
                               const suggestions = it.sectionIds
                                 .map((sid) => ({
                                   sid,
                                   code: it.sections?.find((s) => s.sectionId === sid)?.classCode || `#${sid}`,
-                                  slots: suggestSlots(sid) || [],
+                                  slots: (suggestSlots(sid) || []).filter(
+                                    (w) => it.type !== PROBLEM_TYPE.SATURDAY_CONSENT || (w.day != null ? w.day < 5 : Math.floor(w.slot / (inbox?.slotsPerDay ?? 12)) < 5),
+                                  ),
                                 }))
                                 .filter((entry) => entry.slots.length > 0);
-                              if (!suggestions.length) return null;
+                              if (!suggestions.length) {
+                                return (
+                                  <div className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px]">
+                                    Không còn ô trống sạch cho các lớp này — hãy bỏ ghim, nới khung giờ hoặc chạy “Xếp lịch tự động”.
+                                  </div>
+                                );
+                              }
                               return (
                                 <div className="space-y-1.5 rounded-md border border-dashed p-2">
                                   <div className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium">
@@ -428,7 +442,9 @@ export default function ProblemInbox({
                               ghim - de no chi song trong tooltip thi khong ai doc
                               duoc tren may khong co chuot. */}
                           {(it.type === PROBLEM_TYPE.DI_LAI
-                            || it.type === PROBLEM_TYPE.KHAC_CO_SO) && it.detail && (
+                            || it.type === PROBLEM_TYPE.KHAC_CO_SO
+                            || it.type === PROBLEM_TYPE.SATURDAY_CONSENT
+                            || it.type === PROBLEM_TYPE.UNPLACED) && it.detail && (
                             <div className="schedule-glass-inset rounded-md border p-2 text-[11px] leading-relaxed">
                               {it.detail}
                             </div>
@@ -445,6 +461,25 @@ export default function ProblemInbox({
                           <div className="bg-muted/60 text-muted-foreground rounded p-1.5">
                             {g.meta.fix}
                           </div>
+
+                          {(it.type === PROBLEM_TYPE.UNPLACED
+                            || it.type === PROBLEM_TYPE.MISSING_HOURS
+                            || it.type === PROBLEM_TYPE.SATURDAY_CONSENT) &&
+                            onEditSection && it.sectionIds?.[0] != null && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => onEditSection(
+                                it.sectionIds[0],
+                                it.sections?.[0]?.classCode,
+                              )}
+                            >
+                              {it.type === PROBLEM_TYPE.SATURDAY_CONSENT
+                                ? "Mở lớp ghi xác nhận GV đồng ý T7"
+                                : "Mở sửa thông tin / giờ rảnh lớp"}
+                            </Button>
+                          )}
 
                           {/* HOC CHUNG: cach sua THU HAI cho vu "trung giang
                               vien" - khong phai doi gio, ma noi ro hai lop nay

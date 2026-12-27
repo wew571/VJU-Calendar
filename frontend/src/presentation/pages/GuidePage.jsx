@@ -55,7 +55,7 @@ function Card({ title, description, children, className }) {
 const SECTIONS = [
   { key: 'tong-quan', label: 'Tổng quan', icon: Info },
   { key: 'luong', label: 'Luồng làm việc', icon: ListOrdered },
-  { key: 'man-hinh', label: 'Màn hình chính', icon: LayoutGrid },
+  { key: 'man-hinh', label: 'Thời khoá biểu', icon: LayoutGrid },
   { key: 'excel', label: 'Nhập từ Excel', icon: FileSpreadsheet },
   { key: 'thuat-ngu', label: 'Thuật ngữ', icon: BookOpenCheck },
   { key: 'checklist', label: 'Checklist kiểm thử', icon: CheckSquare },
@@ -119,7 +119,7 @@ const SCREENS = [
   },
   {
     icon: '🗂️',
-    title: 'Chuẩn bị dữ liệu',
+    title: 'Dữ liệu học phần',
     desc: 'Mục Giảng viên dùng để chuẩn bị hồ sơ và giờ rảnh theo vai trò.',
     items: [
       'GĐCT, ĐPCT và Trợ lý khoa mời/cập nhật hồ sơ và giờ có thể dạy của giảng viên thỉnh giảng',
@@ -234,7 +234,7 @@ const LIMITATIONS = [
 const FAQ = [
   {
     q: 'Bấm "Xếp thỉnh giảng" mà bị chặn, báo còn lớp chưa sẵn sàng?',
-    a: 'Vào "Chuẩn bị dữ liệu → Học phần", xử lý hết mục "Chưa phân công giảng viên" (chọn người thật thay cho chỗ trống) và "Có giảng viên, chưa khai giờ" (bấm "Nhập giờ"). Hệ thống chặn giải cho tới khi xong cả hai, để không xếp theo giờ giả định.',
+    a: 'Vào "Dữ liệu học phần", xử lý hết mục "Chưa phân công giảng viên" (chọn người thật thay cho chỗ trống) và "Có giảng viên, chưa khai giờ" (bấm "Nhập giờ"). Hệ thống chặn giải cho tới khi xong cả hai, để không xếp theo giờ giả định.',
   },
   {
     q: 'Thay đổi kéo-thả đã được lưu chưa?',
@@ -372,25 +372,21 @@ export default function GuidePage() {
                   </div>
                 </div>
                 <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-                  Tài khoản đăng nhập được lưu trong SQLite. Tạo tài khoản bằng
-                  lệnh <code>py manage_users.py create-user --username TEN --role ROLE</code>
-                  trong thư mục <code>webapp</code>; mật khẩu được nhập tương tác.
-                  GĐCT cần thêm <code>--program MA_CTDT</code>, còn giảng viên cơ hữu
-                  cần <code>--teacher-id MA_GIANG_VIEN</code>. Backend yêu cầu phiên
-                  hợp lệ, token CSRF cho thao tác ghi và kiểm tra quyền theo vai trò.
-                </p>
-                <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                  Dữ liệu lịch là trạng thái dùng chung của máy chủ; vai trò
-                  GĐCT bị giới hạn xếp lịch trong chương trình được gán. Trợ lý khoa
-                  có thể tạo, gán vai trò, khóa/mở tài khoản VJU trực tiếp trong mục
-                  <strong> Quản trị &amp; cấu hình → Tài khoản &amp; phân quyền</strong> hoặc
-                  dùng CLI <code>py manage_users.py</code>, đồng thời chỉnh tham số hệ thống
-                  động tại <strong>Cấu hình tham số</strong>.
+                  Trợ lý khoa có thể tạo, gán vai trò, khóa/mở tài khoản VJU trực tiếp trong mục
+                  <strong> Quản trị &amp; cấu hình → Tài khoản &amp; phân quyền</strong> và chỉnh
+                  tham số hệ thống tại <strong>Cấu hình tham số</strong>. Backend yêu cầu phiên hợp lệ,
+                  token CSRF cho thao tác ghi và kiểm tra quyền theo vai trò.
                 </p>
               </Card>
 
-              <Card title="Chạy hệ thống (dành cho tester)">
-                <div className="grid gap-3 sm:grid-cols-2">
+              <details className="glass-panel rounded-xl border p-5 sm:p-6">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Thông tin kỹ thuật dành cho quản trị viên / kiểm thử
+                </summary>
+                <p className="text-muted-foreground mt-3 text-xs leading-relaxed">
+                  Tài khoản lưu trong SQLite; quản trị viên có thể khởi tạo bằng CLI <code>py manage_users.py create-user --username TEN --role ROLE</code> trong thư mục <code>webapp</code> (thêm <code>--program MA_CTDT</code> cho GĐCT hoặc <code>--teacher-id MA_GV</code> cho GV cơ hữu).
+                </p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <div className="bg-muted/40 rounded-lg border border-dashed p-3.5">
                     <p className="mb-1 text-sm font-semibold">Terminal 1 — Backend</p>
                     <p className="text-muted-foreground mb-2 text-xs">
@@ -421,7 +417,7 @@ export default function GuidePage() {
                   khi khởi động lại backend. Nhập Excel hỗ trợ cả hai chế độ: Gộp thêm vào dữ liệu đang có (Merge) hoặc Xóa dữ liệu cũ nạp mới (Replace).
                   Khi khởi động lại, hệ thống dựng lưới từ dữ liệu đã lưu. Để giữ kết quả mới, hãy bấm "Lưu thời khoá biểu" trước khi dừng.
                 </Notice>
-              </Card>
+              </details>
             </>
           )}
 

@@ -106,7 +106,7 @@ def api_solve_guest(data):
         pham = f" của {pv.mo_ta(pham_vi)}" if pham_vi else ""
         return loi(
             f"Còn {len(con_thieu)} lớp thỉnh giảng{pham} chưa sẵn sàng (thiếu giảng viên hoặc "
-            "thiếu giờ) — xử lý hết ở 'Chuẩn bị dữ liệu → Học phần' trước khi xếp.",
+            "thiếu giờ rảnh) — hãy gán giảng viên / bỏ qua lớp do đơn vị khác điều phối ở màn 'Dữ liệu học phần' trước khi xếp từng bước.",
             missingCount=len(con_thieu),
         )
 

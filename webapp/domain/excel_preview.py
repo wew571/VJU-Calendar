@@ -25,51 +25,27 @@ NHAN_BO_QUA = {
     "o_gv_rong": "Ô giảng viên rỗng sau khi tách tên",
 }
 NHAN_LUU_Y = {
-    "week_review": "Cần xác minh tuần học. Tạm giữ chỗ hằng tuần.",
-    "duration_conflict": "Cần đối chiếu số tiết",
-    "time_sources": "Đối chiếu giờ và số buổi trước khi nhập",
-    "chua_phan_cong": "Lớp CHƯA phân công giảng viên — vẫn nạp đủ, ô giảng viên giữ nguyên "
-                      "như trong file (hoặc để trống) để gán sau",
-    "thieu_ten_hoc_phan": "Dòng không có Tên học phần ở bất kỳ dòng nào phía trên — "
-                          "đặt tạm tên theo mã lớp, sửa lại trong form",
-    "dong_giang": "Ô ghi nhiều giảng viên đồng giảng — TẤT CẢ đều được ràng buộc lịch cho "
-                  "lớp này (người đầu là GV chính để hiển thị); email/SĐT chia theo vị trí "
-                  "khi số lượng khớp số người, học hàm chỉ gán cho người đầu",
-    "nhieu_buoi": "Dòng ghi nhiều buổi trong tuần — tách thành nhiều lớp cùng mã lớp",
-    "gv_dong_giang_dong_rieng": "Dòng chỉ điền ô Họ tên (không mã lớp, không tên học phần, "
-                                "giờ trống hoặc trùng khít lớp ngay trên) — là GIẢNG VIÊN "
-                                "ĐỒNG GIẢNG của lớp đó, đã gộp vào lớp thay vì tạo một lớp "
-                                "riêng. Trước đây mỗi dòng như vậy thành một lớp không có "
-                                "Khóa/CTĐT, ăn thêm một phòng và có thể được đem đi xếp giờ",
-    "gop_giang_vien": "Cùng một họ tên nhưng ghi nhiều đơn vị công tác khác nhau — "
-                      "đã gộp làm một người và lấy đơn vị ghi đầu tiên",
-    "gop_bien_the_ten": "Cùng một người nhưng file ghi tên nhiều kiểu (có/không học hàm, "
-                        "khác dấu cách, có số thứ tự) — đã gộp làm một người; nên rà lại "
-                        "để chắc không phải hai người khác nhau",
-    "dong_nhap_trung": "NHẬP TRÙNG: nhiều dòng cùng mã lớp + cùng giảng viên + cùng giờ + "
-                       "cùng CTĐT — đã giữ dòng có Số SV dự kiến LỚN NHẤT và bỏ các dòng "
-                       "còn lại (hai dòng trùng là một lớp được nhập hai lần, cộng dồn sĩ "
-                       "số sẽ đếm sinh viên hai lần). Các lớp HỌC GHÉP — nhiều CTĐT học "
-                       "chung một buổi — KHÔNG bị gộp, vẫn giữ đủ từng dòng",
-    "ngay_ngoai_quy_dinh_giu_nguyen": "Dạy Thứ 7/Chủ nhật, ngoài quy định (thỉnh giảng tới "
-                                      "Thứ 7, cơ hữu tới Thứ 6) — GIỮ NGUYÊN vì là giờ đã "
-                                      "chốt trong file, hệ thống không tự đổi",
-    "gio_ngoai_pham_vi_tiet": "Tiết trong file quá lớn, không thể là giờ học thật — đã bỏ giờ, "
-                              "chuyển \"để hệ thống tự xếp\" (lớp vẫn được nạp đủ)",
-    "noi_so_tiet": "File có giờ vượt số tiết/ngày mặc định — đã nới số tiết/ngày cho cả thời "
-                   "khoá biểu để giữ đúng giờ trong file",
-    "so_tiet_khong_doc_duoc": "Ô “Số tiết” có ghi nhưng không đọc ra một con số (vd “2 hoặc 3”) "
-                              "— đã bỏ qua ô đó và suy ra như dòng bỏ trống. Sửa thành một số "
-                              "nguyên rồi nạp lại nếu muốn dùng đúng giá trị",
-    "so_tiet_qua_ngan": "Buổi học quá ngắn (chỉ 1 tiết) — có thể bị nhập nhầm Tiết đầu/Tiết cuối; "
-                        "hệ thống vẫn GIỮ NGUYÊN theo file để bạn rà lại",
-    "tu_dong_hoc_chung": "Các lớp ghi rõ “học ghép” / “học chung” trong cột Ghi chú, trùng giảng viên, "
-                         "môn học, giờ học và cơ sở đã được tự động gom thành MỘT buổi học chung",
-    "so_tiet_doan": "Dòng không ghi giờ, và ô “Số tiết” cũng bỏ trống, nên không biết mỗi buổi dạy "
-                    "mấy tiết — hệ thống "
-                    "tạm suy ra từ các lớp khác cùng học phần, hoặc từ số giờ dạy cả kỳ. "
-                    "Đây là PHỎNG ĐOÁN: mở lớp ở \"Dữ liệu học phần\" kiểm lại ô \"Số tiết / "
-                    "buổi\" rồi lưu để xác nhận",
+    "week_review": "Ghi chú/cột Tuần học chỉ định dạy một phần kỳ nên tạm giữ cả kỳ để an toàn. Cách sửa: ghi rõ “Tuần lẻ” / “Tuần chẵn” (hoặc để trống nếu học cả kỳ).",
+    "duration_conflict": "Số tiết từ giờ học khác cột “Số tiết”. Cách sửa: kiểm tra lại cặp Tiết đầu–Tiết cuối hoặc cột “Số tiết” ở dòng bên dưới rồi nhập lại.",
+    "time_sources": "Cột Thứ / Tiết đầu / Tiết cuối bị thiếu, lệch số buổi hoặc khác cột giờ dạng chữ. Cách sửa: mở đúng ô Excel bên dưới, sửa khớp từng buổi rồi nhập lại.",
+    "grid_import": "Đã đọc từ file dạng LƯỚI (thiếu Khóa, CTĐT, Số SV, Đơn vị GV, Email/SĐT). Cách sửa: sau khi nhập, bổ sung Đơn vị GV (nếu là cơ hữu) và Khóa/CTĐT trong “Dữ liệu học phần” để check trùng SV.",
+    "cohort_sheet_import": "Đã đọc từ Google Sheet / Excel chia tab theo khóa (FATE2026..2023), tự gắn cơ sở theo mã phòng (QG→Hòa Lạc, MĐ→Mỹ Đình) và gộp alias EFTH→FTH, EMJM→MJM. Cách sửa: rà lại Mã HP / Số TC và Đơn vị GV nếu thiếu.",
+    "grid_hoc_chung": "Ô lưới có dấu ×N (nhiều lớp học chung). Cách sửa: kiểm tra trong “Dữ liệu học phần” và tách đủ mã lớp hoặc ghép lại nhóm HỌC CHUNG nếu cần.",
+    "chua_phan_cong": "Lớp chưa có tên giảng viên cụ thể — vẫn nạp đủ. Cách sửa: gán GV ở “Dữ liệu học phần” (hoặc dùng nút Tự phân công).",
+    "thieu_ten_hoc_phan": "Dòng không có Tên học phần ở trên — tạm lấy theo mã lớp. Cách sửa: điền tên môn đúng trong “Dữ liệu học phần”.",
+    "dong_giang": "Ô ghi nhiều GV đồng giảng (tất cả đều bị ràng buộc lịch). Cách kiểm tra: đảm bảo email/SĐT khớp vị trí tên nếu cần liên hệ từng người.",
+    "nhieu_buoi": "Dòng ghi nhiều buổi trong tuần — đã tách thành nhiều buổi cùng mã lớp. Cách kiểm tra: đối chiếu lại từng cặp Thứ/Tiết nếu chưa đúng ý.",
+    "gv_dong_giang_dong_rieng": "Dòng chỉ điền tên GV (trống mã lớp/tên môn) đã tự gộp làm đồng giảng của lớp ngay trên.",
+    "gop_giang_vien": "Cùng họ tên nhưng ghi khác đơn vị công tác — đã gộp làm 1 người (lấy đơn vị đầu). Cách sửa: nếu là 2 người khác nhau, thêm ghi chú phân biệt tên rồi nhập lại.",
+    "gop_bien_the_ten": "Cùng tên nhưng khác học hàm/dấu cách/số thứ tự — đã gộp làm 1 người. Cách sửa: kiểm tra lại nếu thực ra là 2 người trùng tên.",
+    "dong_nhap_trung": "Đã tự bỏ dòng nhập trùng (cùng mã lớp + GV + giờ + CTĐT), giữ dòng nhiều SV nhất. Cách sửa: nếu thực sự là 2 lớp khác nhau, đổi mã lớp/CTĐT rồi nhập lại.",
+    "ngay_ngoai_quy_dinh_giu_nguyen": "Thứ 7 cần liên hệ và xác nhận giảng viên đồng ý trước khi chốt; Chủ nhật ngoài quy định. Cách sửa: xác nhận với GV rồi ghi chú trong lớp, hoặc bấm “Bỏ ghim” để xếp lại Thứ 2–6.",
+    "gio_ngoai_pham_vi_tiet": "Tiết trong file vượt giới hạn hợp lý nên đã bỏ giờ, chuyển tự xếp. Cách sửa: sửa đúng Tiết đầu–Tiết cuối trong file rồi nhập lại nếu muốn chốt giờ này.",
+    "noi_so_tiet": "File có giờ vượt số tiết/ngày mặc định — đã tự nới số tiết/ngày để giữ đúng giờ gốc.",
+    "so_tiet_khong_doc_duoc": "Ô “Số tiết” không phải số nguyên (vd “2 hoặc 3”) nên đã bỏ qua. Cách sửa: điền 1 số nguyên trong file hoặc sửa trong “Dữ liệu học phần”.",
+    "so_tiet_qua_ngan": "Buổi học chỉ có 1 tiết và không ghi online/lý do. Cách sửa: kiểm tra Tiết đầu–Tiết cuối có gõ nhầm không; nếu đúng là 1 tiết thì giữ nguyên.",
+    "tu_dong_hoc_chung": "Đã tự ghép học chung các lớp ghi rõ “học ghép” / “học chung” trùng GV, môn, giờ và cơ sở.",
+    "so_tiet_doan": "Lớp bỏ trống cả giờ học lẫn ô “Số tiết” — hệ thống đang tạm suy ra. Cách sửa: điền cột “Số tiết” trong file hoặc cập nhật trong “Dữ liệu học phần”.",
 }
 
 
@@ -104,7 +80,10 @@ def build_import_preview_response(result, data, loi, canh_bao_gv, file_name):
 
     all_warnings = result["warnings"]
     summary["soCanhBao"] = len(all_warnings) + len(canh_bao_gv)
-    data_issues = fate_audit.kiem_tra(result["rows"], data["teachers"])
+    data_issues = fate_audit.kiem_tra(
+        result["rows"], data["teachers"],
+        is_grid=result.get("sourceKind") in ("grid", "cohort_sheet"),
+    )
 
     return {
         "fileName": file_name,

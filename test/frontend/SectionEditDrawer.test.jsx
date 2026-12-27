@@ -587,5 +587,31 @@ describe("SectionEditDrawer", () => {
       expect(app.addManualSection.mock.calls[0][0]).toMatchObject({ autoSchedule: true });
       expect(app.addManualSection.mock.calls[0][0]).not.toHaveProperty("scheduleNow");
     });
+
+    it("tự khoanh đỏ trường trùng GV, hiện gợi ý ô trống và nút xác nhận Thứ 7", async () => {
+      const user = userEvent.setup();
+      const clashData = {
+        ...data,
+        classes: [
+          makeSection({ sectionId: 20, day: 5, periodStart: 1, periodEnd: 3, teacherIds: [1], location: "Mỹ Đình", cohort: "VJU2026" }),
+          makeSection({ sectionId: 21, classCode: "PHY101-1", courseId: 12, day: 5, periodStart: 2, periodEnd: 4, teacherIds: [1], location: "Mỹ Đình", cohort: "VJU2026" }),
+        ],
+      };
+      render(
+        <SectionEditDrawer
+          data={clashData}
+          section={clashData.classes[0]}
+          onClose={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText(/điểm cần chú ý/)).toBeInTheDocument();
+      expect(screen.getByText(/Trùng giảng viên:/)).toBeInTheDocument();
+      expect(screen.getByText(/Thứ 7 — cần xác nhận GV:/)).toBeInTheDocument();
+      expect(screen.getAllByText("Cần sửa").length).toBeGreaterThanOrEqual(2);
+      const satBtn = screen.getByRole("button", { name: /Ghi “GV đồng ý T7”/ });
+      await user.click(satBtn);
+      await waitFor(() => expect(screen.queryByText(/Thứ 7 — cần xác nhận GV:/)).not.toBeInTheDocument());
+    });
   });
 });

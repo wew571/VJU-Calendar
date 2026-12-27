@@ -11,6 +11,14 @@ import re
 # Chuan hoa program_id: chi tach dau ghep that su. KHONG dung cho bo loc.
 PROGRAM_SPLIT_RE = re.compile(r"[+.]")
 
+# Ma nganh tren Google Sheet chinh thuc (FATE2026..2023) dung tien to 'E'
+# ('EFTH', 'EMJM') con file ke hoach Excel dung 'FTH', 'MJM'.
+_PROGRAM_ALIASES = {"EFTH": "FTH", "EMJM": "MJM"}
+
+
+def _chuan_ma_ctdt(part):
+    return _PROGRAM_ALIASES.get(part.strip().upper(), part.strip())
+
 # Rieng cho BO LOC: ngoac va " - " trong file that vua dung de ghep ma
 # ('BICA (+ESCT)') vua de ghi chu ('BCSE (voi nhung SV...)', 'ESAS - Hoc ghep
 # voi cac lop khac') nen phai cat ca hai roi loc bo ghi chu, xem tach_phan().
@@ -52,7 +60,7 @@ def tach_phan(raw, chia_re):
     (_la_ghi_chu). Con lai rong (ca o chi la mot cau) thi tra ve nguyen o - tha
     de bo loc co mot muc xau con hon lam bien mat lop khoi moi bo loc.
     """
-    tho = [p.strip(" \t.,;/+-()[]") for p in chia_re.split(raw or "")]
+    tho = [_chuan_ma_ctdt(p.strip(" \t.,;/+-()[]")) for p in chia_re.split(raw or "")]
     phan = [p for p in tho if p and not _la_ghi_chu(p)]
     if phan:
         return phan
@@ -68,9 +76,9 @@ def canonical_program_name(raw):
     19 'chuong trinh' thuc chat chi la 13, va DPV cua cung 1 pham vi bi tach doi
     (DPV-FTH+ESAS / DPV-ESAS+FTH).
     Chuong trinh 1-thanh-phan (vd 'BCSE') tra ve nguyen ven, khong dung den ham nay."""
-    parts = [p.strip() for p in PROGRAM_SPLIT_RE.split(raw) if p.strip()]
+    parts = [_chuan_ma_ctdt(p) for p in PROGRAM_SPLIT_RE.split(raw) if p.strip()]
     if len(parts) <= 1:
-        return raw
+        return parts[0] if parts else raw
     return "+".join(sorted(parts))
 
 

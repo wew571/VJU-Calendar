@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, CopyPlus, Plus, TriangleAlert, Trash2, X } from "lucide-react";
 import { useAppData } from "../../context/AppDataContext";
+import { taoCungBuoi } from "../../adapters/hocChung";
+import { DAY_LABELS } from "../../adapters/dayPeriod";
 import ClassTimeSlotPicker from "./ClassTimeSlotPicker";
 import { FilterSelect } from "@/components/shared/filter-select";
 import { FormRow } from "@/components/shared/form-row";
@@ -151,14 +153,224 @@ function schedulingFieldsChanged(section, form) {
   return false;
 }
 
+const SAT_OK_RE = /đồng\s*ý|dong\s*y|xác\s*nhận\s*(?:t7|thứ\s*7)|xac\s*nhan\s*(?:t7|thu\s*7)/i;
+const normCampus = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().trim();
+const isOnlineOnlyForm = (form) => {
+  const mode = normCampus(form.teachingMode);
+  if (!mode || mode.includes("lms") || (!mode.includes("online") && !mode.includes("truc tuyen"))) return false;
+  const all = `${mode} ${normCampus(form.location)} ${normCampus(form.notes)}`;
+  return !/truc tiep|\boff\b|offline|hybrid|blended|ket hop|\bxen\b|phong|lab|hoa lac|my dinh|\bqg-|\bmd[- ]?\d/.test(all);
+};
+
+function diagnoseSection({ data, section, form, focusIssues = [] }) {
+  const classes = data?.classes || [];
+  const teachers = data?.teachers || [];
+  const slotsPerDay = data?.slotsPerDay ?? 12;
+  const numDays = data?.numDays ?? 7;
+  const myId = section?.sectionId ?? -1;
+  const cungBuoi = taoCungBuoi(data);
+  const myTids = form.teacherIds.filter(Boolean).map(Number);
+  const myTeachers = myTids.map((id) => teachers.find((t) => t.id === id)).filter(Boolean);
+  const isPlaceholder = myTeachers.some((t) => t.isPlaceholder);
+  const isCoordUnit = myTeachers.some((t) => t.isPlaceholder && /điều phối/i.test(t.name || ""));
+  const myPrograms = splitPrograms(form.program);
+  const myCohorts = splitCohorts(form.cohort);
+  const myCampus = normCampus(form.location) === "online" ? "" : normCampus(form.location);
+  const myDur = Number(form.duration) || 2;
+  const myHasTime = !form.autoSchedule && form.day != null && form.periodStart != null && form.periodEnd != null;
+  const myStart = myHasTime ? form.day * slotsPerDay + (form.periodStart - 1) : null;
+  const myEnd = myHasTime ? myStart + myDur : null;
+  const pureOnline = isOnlineOnlyForm(form);
+  const issues = [];
+  const conflictMap = {};
+
+  const addConflict = (day, period, kind, reason) => {
+    const key = `${day}-${period}`;
+    if (!conflictMap[key] || (conflictMap[key].kind !== "teacher" && kind === "teacher")) {
+      conflictMap[key] = { kind, reason };
+    }
+  };
+
+  const teacherClashes = [];
+  const studentClashes = [];
+  const campusClashes = [];
+
+  for (const c of classes) {
+    if (c.sectionId === myId || cungBuoi(myId, c.sectionId)) continue;
+    if (c.day == null || c.periodStart == null || c.periodEnd == null || c.timeAssumed) continue;
+    const cTids = c.teacherIds?.length ? c.teacherIds : [c.teacherId];
+    const sameTeacher = !isPlaceholder && cTids.some((tid) => myTids.includes(Number(tid)));
+    const sameCourse = form.courseId && String(c.courseId) === String(form.courseId);
+    const sameGroup = !section?.boQua && !pureOnline && myPrograms.length > 0 && myCohorts.length > 0
+      && (c.programParts ?? []).some((p) => myPrograms.includes(p))
+      && (c.cohortParts ?? []).some((k) => myCohorts.includes(k))
+      && !sameCourse;
+    const cLabel = c.classCode || c.courseName || `#${c.sectionId}`;
+    const cTime = `${DAY_LABELS[c.day] || `T${c.day + 2}`}, tiết ${c.periodStart}–${c.periodEnd}`;
+    if (sameTeacher || sameGroup) {
+      for (let p = c.periodStart; p <= c.periodEnd; p++) {
+        addConflict(
+          c.day, p,
+          sameTeacher ? "teacher" : "student",
+          sameTeacher ? `Trùng GV với ${cLabel} (${cTime})` : `Trùng SV với ${cLabel} (${cTime})`,
+        );
+      }
+    }
+    if (myHasTime) {
+      const cStart = c.day * slotsPerDay + (c.periodStart - 1);
+      const cEnd = cStart + (c.duration || (c.periodEnd - c.periodStart + 1));
+      const ov = !(myEnd <= cStart || cEnd <= myStart);
+      if (sameTeacher && ov) teacherClashes.push(`${cLabel} (${cTime})`);
+      if (sameGroup && ov) studentClashes.push(`${cLabel} (${cTime})`);
+      const cCampus = normCampus(c.location) === "online" ? "" : normCampus(c.location);
+      if (sameTeacher && myCampus && cCampus && myCampus !== cCampus && c.day === form.day) {
+        campusClashes.push(`${cLabel} ở ${c.location}`);
+      }
+    }
+  }
+
+  if (teacherClashes.length > 0) {
+    issues.push({
+      severity: "error",
+      label: "Trùng giảng viên",
+      detail: `Đang trùng giờ với: ${teacherClashes.slice(0, 2).join(", ")}${teacherClashes.length > 2 ? ` (+${teacherClashes.length - 2})` : ""}.`,
+      fix: "Chọn 1 ô trống màu trắng bên bảng Thời gian (hoặc bấm ô gợi ý nhanh bên dưới), hoặc đổi giảng viên.",
+      focusFields: ["teacher", "time"],
+    });
+  }
+  if (studentClashes.length > 0) {
+    issues.push({
+      severity: "error",
+      label: "Trùng lịch sinh viên",
+      detail: `Nhóm SV cùng học bị trùng với: ${studentClashes.slice(0, 2).join(", ")}${studentClashes.length > 2 ? ` (+${studentClashes.length - 2})` : ""}.`,
+      fix: "Chọn 1 ô không bị đánh dấu vàng/đỏ trong bảng Thời gian, hoặc kiểm tra lại Khóa / CTĐT.",
+      focusFields: ["time", "cohort", "program"],
+    });
+  }
+  if (campusClashes.length > 0) {
+    issues.push({
+      severity: "warn",
+      label: "Hai cơ sở trong 1 ngày",
+      detail: `Cùng ngày giảng viên còn dạy ${campusClashes.slice(0, 2).join(", ")}.`,
+      fix: "Chuyển sang ngày khác hoặc sửa Địa điểm giảng dạy về cùng 1 cơ sở.",
+      focusFields: ["location", "time"],
+    });
+  }
+  if (myHasTime && form.day === 5 && !section?.boQua && !SAT_OK_RE.test(form.notes || "")) {
+    issues.push({
+      severity: "warn",
+      label: "Thứ 7 — cần xác nhận GV",
+      detail: "Lớp đang xếp Thứ 7 nhưng chưa có ghi chú GV đồng ý.",
+      fix: "Bấm nút Ghi “GV đồng ý T7” bên dưới sau khi liên hệ, hoặc đổi sang ô Thứ 2–6.",
+      focusFields: ["time", "notes"],
+      canConfirmSaturday: true,
+    });
+  }
+  if (isPlaceholder) {
+    issues.push({
+      severity: "warn",
+      label: isCoordUnit ? "Đơn vị khác điều phối" : "Chưa phân công GV",
+      detail: `Đang gắn chỗ trống “${myTeachers[0]?.name || "Chưa phân công"}”.`,
+      fix: isCoordUnit
+        ? "Tích “Bỏ qua lớp này — khoa không xếp” hoặc chọn giảng viên thật nếu khoa tự xếp."
+        : "Chọn giảng viên thực tế ở mục Giảng viên kỳ này.",
+      focusFields: isCoordUnit ? ["teacher", "boQua"] : ["teacher"],
+      canSkipUnit: isCoordUnit && Boolean(section) && !section.boQua,
+    });
+  }
+  if (!section?.boQua && !pureOnline && !form.location) {
+    issues.push({
+      severity: "warn",
+      label: "Thiếu địa điểm",
+      detail: "Chưa ghi cơ sở (Hòa Lạc / Mỹ Đình) nên chưa kiểm tra được dạy 2 cơ sở trong ngày.",
+      fix: "Chọn Địa điểm giảng dạy phù hợp.",
+      focusFields: ["location"],
+    });
+  }
+  if (!section?.boQua && myCohorts.length === 0) {
+    issues.push({
+      severity: "warn",
+      label: "Thiếu khóa học",
+      detail: "Chưa có Khóa nên chưa kiểm tra được trùng lịch sinh viên.",
+      fix: "Chọn ít nhất 1 Khóa (vd VJU2026).",
+      focusFields: ["cohort"],
+    });
+  }
+  for (const fi of focusIssues || []) {
+    if (!fi?.detail && !fi?.label) continue;
+    const dup = issues.some((x) => x.label === fi.label && x.detail === fi.detail);
+    if (!dup) {
+      const rawFix = (fi.fix || "Xem các ô được đánh dấu màu bên dưới để chỉnh lại.")
+        .replace(/Bấm “Sửa lớp”\s*(?:→|để)\s*/gi, "");
+      const cleanFix = rawFix ? rawFix[0].toUpperCase() + rawFix.slice(1) : rawFix;
+      issues.push({
+        severity: ["CLASH", "SINH_VIEN", "CONSTRAINTS", "INVALID_MANUAL_TIME"].includes(fi.type) ? "error" : "warn",
+        label: fi.label || "Cần kiểm tra",
+        detail: fi.detail || "",
+        fix: cleanFix,
+        focusFields: fi.focusFields || [],
+      });
+    }
+  }
+
+  // Up to 3 clean quick-fix slots (prefer Mon–Fri, zero teacher & student conflict)
+  const quickSlots = [];
+  if (issues.some((x) => x.focusFields?.includes("time"))) {
+    const maxQuickDay = Math.min(numDays - 1, myTeachers.some((t) => t.type === "RESIDENT") || myHasTime && form.day === 5 ? 4 : 5);
+    for (let d = 0; d <= maxQuickDay && quickSlots.length < 3; d++) {
+      for (let p = 1; p + myDur - 1 <= slotsPerDay && quickSlots.length < 3; p++) {
+        if (myHasTime && d === form.day && p === form.periodStart) continue;
+        // Skip lunch split (5 -> 6)
+        if (p <= 5 && p + myDur - 1 >= 6) continue;
+        let busy = false;
+        for (let k = p; k < p + myDur; k++) {
+          if (conflictMap[`${d}-${k}`]) { busy = true; break; }
+        }
+        if (!busy) {
+          quickSlots.push({
+            day: d, periodStart: p, periodEnd: p + myDur - 1,
+            label: `${DAY_LABELS[d] || `T${d + 2}`}, tiết ${p}–${p + myDur - 1}`,
+          });
+        }
+      }
+    }
+  }
+
+  const fieldLevel = {};
+  for (const it of issues) {
+    for (const f of it.focusFields || []) {
+      if (!fieldLevel[f] || it.severity === "error") fieldLevel[f] = it.severity;
+    }
+  }
+  return { issues, conflictMap, quickSlots, fieldLevel };
+}
+
+function fieldRing(level) {
+  if (level === "error") return "rounded-xl border border-red-500/35 bg-red-500/[0.03] p-2.5";
+  if (level === "warn") return "rounded-xl border border-amber-500/35 bg-amber-500/[0.03] p-2.5";
+  return "";
+}
+
+function FieldTag({ level }) {
+  if (!level) return null;
+  return (
+    <span className={level === "error"
+      ? "ml-1.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:text-red-300"
+      : "ml-1.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"}
+    >
+      {level === "error" ? "Cần sửa" : "Nên xem"}
+    </span>
+  );
+}
+
 // Side-panel: tao lop moi (section=null) hoac sua lop da co (section=1 dong tu
 // data.classes). Tu goi useAppData() truc tiep (khong qua props tu trang cha) vi
 // day la 1 "man con" kha doc lap voi nhieu hanh dong rieng (them GV nhanh,
 // luu, xoa) - giam prop-drilling qua ManualEntryPage.
 // onOpenTeacher: mo ngan cua MOT giang vien trong lop (de sua thong tin/khai gio
 // co the day) - trang cha giu state ngan nao dang mo nen phai di qua props.
-export default function SectionEditDrawer({ data, section, onClose, onDuplicated, onOpenTeacher, onAutoScheduleResult }) {
-  const { loading, addManualTeacher, addManualSection, updateManualSection, deleteManualSection, doBoQua } = useAppData();
+export default function SectionEditDrawer({ data, section, focusIssues = [], onClose, onDuplicated, onOpenTeacher, onAutoScheduleResult, onReturnToSchedule }) {
+  const { loading, addManualTeacher, addManualSection, updateManualSection, deleteManualSection, doBoQua, doBoChotSection } = useAppData();
   const testerMode = useTesterMode();
   const [form, setForm] = useState(section ? formFromClass(section) : emptyForm());
   const [error, setError] = useState(null);
@@ -213,6 +425,11 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
   const maxDayIndex = maxDayFor(form.teacherIds.filter(Boolean));
   const timeLocked = Boolean(section?.sectionChot || section?.hocChungLockedBy);
   const hasDisplayedTime = form.day != null && form.periodStart != null && form.periodEnd != null;
+  const diag = useMemo(
+    () => (section ? diagnoseSection({ data, section, form, focusIssues }) : { issues: [], conflictMap: {}, quickSlots: [], fieldLevel: {} }),
+    [data, section, form, focusIssues],
+  );
+  const fl = diag.fieldLevel;
 
   const clearFieldError = (key) => setFieldErrors((errs) => {
     if (!errs[key]) return errs;
@@ -428,6 +645,89 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
           </DialogClose>
         </DialogHeader>
         <form id="section-form" onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
+          {diag.issues.length > 0 && (
+            <div className="shrink-0 border-b px-5 py-2.5">
+              <Notice
+                tone={diag.issues.some((i) => i.severity === "error") ? "red" : "amber"}
+                icon={TriangleAlert}
+                className="items-start rounded-xl px-3.5 py-2.5 text-xs"
+              >
+                <div className="space-y-1.5">
+                  <div className="font-semibold">
+                    {diag.issues.length} điểm cần chú ý — các ô liên quan đã được khoanh màu bên dưới
+                  </div>
+                  <ul className="max-h-24 space-y-1 overflow-y-auto pr-1">
+                    {diag.issues.map((it, idx) => (
+                      <li key={idx}>
+                        <strong>{it.label}:</strong> {it.detail}
+                        {it.fix && <span className="text-muted-foreground"> {it.detail?.endsWith(".") ? "" : "— "}{it.fix}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {!timeLocked && diag.quickSlots.map((qs) => (
+                      <Button
+                        key={`${qs.day}-${qs.periodStart}`}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="border-emerald-500/35 bg-background/80 text-emerald-700 hover:bg-emerald-500/10"
+                        onClick={() => setForm((f) => ({
+                          ...f, autoSchedule: false, timeSource: "manual",
+                          day: qs.day, periodStart: qs.periodStart, periodEnd: qs.periodEnd,
+                        }))}
+                      >
+                        Đổi sang {qs.label}
+                      </Button>
+                    ))}
+                    {diag.issues.some((i) => i.canConfirmSaturday) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="border-amber-500/35 bg-background/80 text-amber-700 hover:bg-amber-500/10"
+                        onClick={() => setForm((f) => ({
+                          ...f, notes: f.notes ? `${f.notes}; GV đồng ý T7` : "GV đồng ý T7",
+                        }))}
+                      >
+                        Ghi “GV đồng ý T7”
+                      </Button>
+                    )}
+                    {diag.issues.some((i) => i.canSkipUnit) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={loading}
+                        className="bg-background/80"
+                        title="Thao tác này lưu ngay lập tức, không cần bấm Lưu"
+                        onClick={() => doBoQua([section.sectionId], true)}
+                      >
+                        Bỏ qua ngay (đơn vị khác xếp)
+                      </Button>
+                    )}
+                    {timeLocked && section?.sectionChot && !section?.hocChungLockedBy && doBoChotSection && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={loading}
+                        className="border-red-500/35 bg-background/80 text-red-700 hover:bg-red-500/10"
+                        onClick={() => doBoChotSection(section.sectionId)}
+                      >
+                        Bỏ chốt để đổi giờ
+                      </Button>
+                    )}
+                    {timeLocked && diag.quickSlots.length > 0 && (
+                      <span className="text-muted-foreground text-[11px]">
+                        Giờ đang khóa — bấm “Bỏ chốt để đổi giờ” để mở bảng chọn giờ & gợi ý nhanh.
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </Notice>
+            </div>
+          )}
           <DrawerBody className="grid grid-cols-1 !space-y-0 !overflow-y-auto !p-0 min-[1100px]:grid-cols-3 min-[1100px]:!overflow-hidden">
             <div className="min-h-0 min-w-0 space-y-5 px-5 py-4 min-[1100px]:overflow-y-auto">
               {error && (
@@ -462,7 +762,8 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
             <FormRow label="Mã lớp">
               {(id) => <Input id={id} value={form.classCode} onChange={set("classCode")} placeholder="IT101.1" readOnly={Boolean(section)} />}
             </FormRow>
-            <FormRow label="Chương trình (CTĐT)">
+            <div className={fieldRing(fl.program)}>
+            <FormRow label={<>Chương trình (CTĐT)<FieldTag level={fl.program} /></>}>
               {(id) => (
                 <MultiValueSelect
                   id={id} label="Chương trình (CTĐT)"
@@ -471,13 +772,15 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                 />
               )}
             </FormRow>
+            </div>
             <FormRow label="Phân bổ TC (LT / TH)">
               <div className="flex gap-2">
-                <Input type="number" min={0} step="0.5" value={form.ltCredits} onChange={set("ltCredits")} placeholder="Lý thuyết" />
-                <Input type="number" min={0} step="0.5" value={form.thCredits} onChange={set("thCredits")} placeholder="Thực hành" />
+                <Input type="number" min={0} step="0.5" value={form.ltCredits} onChange={set("ltCredits")} placeholder="LT" title="Số tín chỉ lý thuyết" />
+                <Input type="number" min={0} step="0.5" value={form.thCredits} onChange={set("thCredits")} placeholder="TH" title="Số tín chỉ thực hành" />
               </div>
             </FormRow>
-            <FormRow label="Khóa">
+            <div className={fieldRing(fl.cohort)}>
+            <FormRow label={<>Khóa<FieldTag level={fl.cohort} /></>}>
               {(id) => (
                 <MultiValueSelect
                   id={id} label="Khóa"
@@ -486,6 +789,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                 />
               )}
             </FormRow>
+            </div>
             <FormRow label="Số SV dự kiến" error={fieldErrors.expectedStudents}>
               {(id) => (
                 <Input
@@ -518,11 +822,12 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
           <DrawerSection title="Giờ dạy & hình thức">
             <FormRow label="Số giờ dạy (LT / TH)" error={fieldErrors.teachingHours}>
               <div className="flex gap-2">
-                <Input type="number" step="any" value={form.teachingHoursLt} onChange={set("teachingHoursLt")} placeholder="Lý thuyết" aria-label="Số giờ dạy lý thuyết" />
-                <Input type="number" step="any" value={form.teachingHoursTh} onChange={set("teachingHoursTh")} placeholder="Thực hành" aria-label="Số giờ dạy thực hành" />
+                <Input type="number" step="any" value={form.teachingHoursLt} onChange={set("teachingHoursLt")} placeholder="LT" title="Số giờ dạy lý thuyết" aria-label="Số giờ dạy lý thuyết" />
+                <Input type="number" step="any" value={form.teachingHoursTh} onChange={set("teachingHoursTh")} placeholder="TH" title="Số giờ dạy thực hành" aria-label="Số giờ dạy thực hành" />
               </div>
             </FormRow>
-            <FormRow label="Địa điểm giảng dạy">
+            <div className={fieldRing(fl.location)}>
+            <FormRow label={<>Địa điểm giảng dạy<FieldTag level={fl.location} /></>}>
               {(id) => (
                 <NativeSelect id={id} className="w-full" value={form.location} onChange={set("location")}>
                   <option value="">— Không rõ —</option>
@@ -530,6 +835,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                 </NativeSelect>
               )}
             </FormRow>
+            </div>
             <FormRow label="Hình thức giảng dạy">
               {(id) => (
                 <NativeSelect id={id} className="w-full" value={form.teachingMode} onChange={set("teachingMode")}>
@@ -542,7 +848,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
             </div>
 
             <div className="min-h-0 min-w-0 space-y-5 border-white/70 px-5 py-4 min-[1100px]:overflow-y-auto min-[1100px]:border-l">
-          <DrawerSection title="Giảng viên kỳ này">
+          <DrawerSection title={<>Giảng viên kỳ này<FieldTag level={fl.teacher} /></>} className={fieldRing(fl.teacher)}>
             {/* DANH SACH ngang hang, khong phai "1 GV chinh + tick dong giang".
                 Ban tick cu khong theo doi duoc: nguoi thu 2 tro di nam trong mot
                 hop tick dai, khong thay email/SDT/don vi cua ho, va nhin khong ra
@@ -678,7 +984,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
               Bấm là ĂN NGAY, không đợi "Lưu": đây là một hành động riêng chứ
               không phải một ô của biểu mẫu, y như "Xóa lớp"/"Thêm buổi khác". */}
           {section && (
-            <DrawerSection title="Có xếp lớp này không?">
+            <DrawerSection title={<>Có xếp lớp này không?<FieldTag level={fl.boQua} /></>} className={fieldRing(fl.boQua)}>
               <Label htmlFor="sec-bo-qua" className="text-sm font-normal">
                 <Checkbox
                   id="sec-bo-qua"
@@ -700,9 +1006,9 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
             </DrawerSection>
           )}
 
-          <details className="rounded-lg border">
+          <details className={fl.notes ? "rounded-xl border border-amber-500/35 bg-amber-500/[0.03]" : "rounded-xl border"} open={Boolean(fl.notes)}>
             <summary className="hover:bg-muted/60 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium">
-              Khác (tuần học, ngôn ngữ, yêu cầu khác, ghi chú, điều phối viên)
+              Khác (tuần học, ngôn ngữ, yêu cầu khác, ghi chú, điều phối viên)<FieldTag level={fl.notes} />
             </summary>
             <div className="space-y-3 border-t px-3 py-3">
               <FormRow label="Tuần học">
@@ -723,14 +1029,14 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                 {(id) => <Input id={id} value={form.notes} onChange={set("notes")} placeholder="Không bắt buộc" />}
               </FormRow>
               <FormRow label="Điều phối viên">
-                {(id) => <Input id={id} value={form.coordinatorOverride} onChange={set("coordinatorOverride")} placeholder="Nếu khác mặc định" />}
+                {(id) => <Input id={id} value={form.coordinatorOverride} onChange={set("coordinatorOverride")} placeholder="Tùy chọn" title="Để trống nếu dùng điều phối viên mặc định" />}
               </FormRow>
             </div>
           </details>
             </div>
 
             <div className="min-h-0 min-w-0 space-y-5 border-white/70 px-5 py-4 min-[1100px]:overflow-y-auto min-[1100px]:border-l">
-              <DrawerSection title="Thời gian">
+              <DrawerSection title={<>Thời gian<FieldTag level={fl.time} /></>} className={fieldRing(fl.time)}>
                 <Label htmlFor="sed-auto" className="text-sm font-normal">
                   <Checkbox
                     id="sed-auto"
@@ -773,6 +1079,7 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                     duration={form.duration}
                     maxDayIndex={maxDayIndex}
                     disabled
+                    conflictMap={diag.conflictMap}
                     value={{ day: form.day, periodStart: form.periodStart, periodEnd: form.periodEnd }}
                     onChange={() => {}}
                   />
@@ -784,9 +1091,15 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
                     duration={form.duration}
                     maxDayIndex={maxDayIndex}
                     disabled={false}
+                    conflictMap={diag.conflictMap}
                     value={hasDisplayedTime ? { day: form.day, periodStart: form.periodStart, periodEnd: form.periodEnd } : null}
                     onChange={(v) => setForm((f) => ({ ...f, day: v?.day ?? null, periodStart: v?.periodStart ?? null, periodEnd: v?.periodEnd ?? null }))}
                   />
+                )}
+                {timeLocked && section?.sectionChot && !section?.hocChungLockedBy && doBoChotSection && (
+                  <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => doBoChotSection(section.sectionId)}>
+                    Bỏ chốt để mở chọn giờ
+                  </Button>
                 )}
                 {timeLocked && section?.hocChungLockedBy && (
                   <Notice tone="slate">Giờ bị khóa vì lớp học chung đã chốt; bạn vẫn có thể sửa thông tin khác.</Notice>
@@ -815,6 +1128,11 @@ export default function SectionEditDrawer({ data, section, onClose, onDuplicated
             )}
             {/* "Hủy" ro rang canh "Lưu" - dua vao dau X goc tren hoac Esc de
                 thoat la bat nguoi dung phai DOAN rang bo di thi khong ghi gi. */}
+            {onReturnToSchedule && (
+              <Button type="button" variant="outline" disabled={loading} onClick={() => { onClose(); onReturnToSchedule(); }}>
+                ← Về Thời khóa biểu
+              </Button>
+            )}
             <Button type="button" variant="outline" disabled={loading} onClick={onClose}>
               Hủy
             </Button>

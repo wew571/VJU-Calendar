@@ -22,9 +22,9 @@ export function FormRow({ label, hint, error, required, children, className }) {
         className,
       )}
     >
-      <Label htmlFor={id} className="text-foreground/80 text-sm font-medium">
+      <Label htmlFor={id} className="text-foreground/80 block text-sm leading-snug font-medium">
         {label}
-        {required && <span className="text-destructive">*</span>}
+        {required && <span className="text-destructive ml-0.5">*</span>}
       </Label>
       <div className="min-w-0 space-y-1">
         {typeof children === 'function' ? children(id) : children}

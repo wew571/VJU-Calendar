@@ -15,6 +15,7 @@ co the cung ton tai duoc khong.
 
 import bisect
 import itertools
+import re
 import time
 from domain.teaching_weeks import patterns, active, overlap
 from collections import Counter, defaultdict
@@ -94,13 +95,58 @@ def bo_dau(t):
     return " ".join(str(t or "").split()).lower().translate(_DAU)
 
 
+_OFFLINE_HINT_RE = re.compile(
+    r"truc tiep|\boff\b|offline|hybrid|blended|ket hop|\bxen\b|phong|lab|hoa lac|my dinh|\bqg-|\bmd[- ]?\d|\bgd[- ]?\d{3,4}",
+    re.I,
+)
+
+
+def chuan_dia_diem(loc):
+    """Chuan hoa dia diem de 'Hoà Lạc', 'Hòa Lạc' va 'GĐ-3101' khong tach thanh 2 co so."""
+    raw = " ".join(str(loc or "").split())
+    if not raw:
+        return ""
+    norm = bo_dau(raw)
+    if norm == "hoa lac" or re.match(r"^(?:qg-|gd[- ]?\d{3,4})", norm):
+        return "Hòa Lạc"
+    if norm == "my dinh" or re.match(r"^md[- ]?\d{3,4}", norm):
+        return "Mỹ Đình"
+    if norm == "online":
+        return "Online"
+    return raw
+
+
+def thuan_online(s):
+    """True chi khi lop 100% online va KHONG co buoi off/hybrid/dia diem vat ly.
+    Cac lop online xen off (hybrid) hoac LMS van giu phong vat ly."""
+    mode = bo_dau(s.get("teaching_mode"))
+    if not mode or "lms" in mode:
+        return False
+    if "online" not in mode and "truc tuyen" not in mode:
+        return False
+    combined = " ".join([mode, bo_dau(s.get("location")), bo_dau(s.get("notes"))])
+    return not _OFFLINE_HINT_RE.search(combined)
+
+
+def campus_room_pool(params, section, room_type):
+    """Pool phong rieng cua co so (neu config co rooms.campusPools)."""
+    pools = (params or {}).get("campusPools")
+    if not isinstance(pools, dict):
+        return None
+    kv = khu_vuc(section)
+    if not kv or kv not in pools:
+        return None
+    cap = (pools.get(kv) or {}).get(room_type)
+    return cap if isinstance(cap, int) and cap > 0 else None
+
+
 def khu_vuc(s):
     """Khu vuc (co so) cua mot lop, dang da chuan hoa. None = khong tinh.
 
     None cho: o trong (37 lop chua ghi), va "Online" - hoc truc tuyen thi khong
     ai phai di chuyen, gop no vao la bao vi pham oan."""
     t = bo_dau(s.get("location"))
-    if not t or "online" in t:
+    if not t or t in ("online", "lms"):
         return None
     return t
 
@@ -730,6 +776,7 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
     intervals_by_teacher = {}
     weeks = patterns(data)
     intervals_by_roomtype = {(r, w): [] for w in weeks for r in ("LT", "LAB")}
+    intervals_by_roomtype_campus = {}
     day_load_terms = {d: [] for d in range(p["numDays"])}  # cho muc tieu dan ngay (phu)
 
     # HOC CHUNG: ca nhom la MOT buoi -> chi DAI DIEN gop mat trong NoOverlap
@@ -781,8 +828,14 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
         iv = model.NewOptionalFixedSizeIntervalVar(
             g["slot"], g.get("duration", p["duration"]), hien_dien, f"dongbang_{g['id']}")
         meeting_weeks = [w for w in weeks if active(data["sections"].get(g["id"], {}), w)]
-        for w in meeting_weeks:
-            intervals_by_roomtype[g["roomType"], w].append(iv)
+        g_sec = data["sections"].get(g["id"], {})
+        uses_room = not thuan_online(g_sec)
+        if uses_room:
+            for w in meeting_weeks:
+                intervals_by_roomtype[g["roomType"], w].append(iv)
+                ckv = khu_vuc(g_sec)
+                if ckv:
+                    intervals_by_roomtype_campus.setdefault((ckv, g["roomType"], w), []).append(iv)
         gv = set(g.get("teacherIds") or [g["teacherId"]])
         if dd is not None:
             for sid2 in next((x for x in cac_nhom_hoc_chung(data) if x[0] == dd), []):
@@ -832,7 +885,11 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
             if active(s, w):
                 for tid in (gv_cua_nhom.get(sid) or s.get("teacher_ids") or [s["teacher_id"]]):
                     intervals_by_teacher.setdefault((tid, w), []).append(interval)
-                intervals_by_roomtype[s["room_type"], w].append(interval)
+                if not thuan_online(s):
+                    intervals_by_roomtype[s["room_type"], w].append(interval)
+                    ckv = khu_vuc(s)
+                    if ckv:
+                        intervals_by_roomtype_campus.setdefault((ckv, s["room_type"], w), []).append(interval)
 
     # Thanh vien nhom hoc chung: CUNG gio va CUNG so phan voi dai dien.
     for ds in cac_nhom_hoc_chung(data):
@@ -852,6 +909,11 @@ def solve_guest_phase(data, time_limit_s=None, dong_bang=None, uu_tien_giu=None,
         pool = p["ltPool"] if room_type == "LT" else p["labPool"]
         if ivs:
             model.AddCumulative(ivs, [1] * len(ivs), pool)
+    campus_pools = p.get("campusPools") or {}
+    for (ckv, room_type, w), ivs in intervals_by_roomtype_campus.items():
+        cap = (campus_pools.get(ckv) or {}).get(room_type)
+        if ivs and isinstance(cap, int) and cap > 0:
+            model.AddCumulative(ivs, [1] * len(ivs), cap)
 
     # Muc tieu chinh: toi da hoa so buoi xep duoc (trong so lon, luon uu tien
     # tuyet doi truoc). Muc tieu phu: giam tai cao nhat cua 1 ngay bat ky (dan
@@ -1041,6 +1103,7 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
     intervals_by_teacher = {}
     weeks = patterns(data)
     intervals_by_roomtype = {(r, w): [] for w in weeks for r in ("LT", "LAB")}
+    intervals_by_roomtype_campus = {}
     if strict:
         teacher_busy, fixed_campuses, reserved_rooms = _strict_resident_resources(model, data, strict_fixed_lessons)
     fixed_lessons = strict_fixed_lessons if strict else frozen_guest_lessons
@@ -1068,8 +1131,14 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
         iv = model.NewFixedSizeIntervalVar(
             g["slot"], g.get("duration", p["duration"]), f"frozen_{g['id']}")
         meeting_weeks = [w for w in weeks if active(data["sections"].get(g["id"], {}), w)]
-        for w in meeting_weeks:
-            intervals_by_roomtype[g["roomType"], w].append(iv)
+        g_sec = data["sections"].get(g["id"], {})
+        uses_room = not thuan_online(g_sec)
+        if uses_room:
+            for w in meeting_weeks:
+                intervals_by_roomtype[g["roomType"], w].append(iv)
+                ckv = khu_vuc(g_sec)
+                if ckv:
+                    intervals_by_roomtype_campus.setdefault((ckv, g["roomType"], w), []).append(iv)
         # Dai dien mang theo GV cua CA NHOM hoc chung (buoi do co mat ca ho).
         gv = set(g.get("teacherIds") or [g["teacherId"]])
         if dd is not None:
@@ -1207,7 +1276,11 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
             if active(s, w):
                 for tid in (gv_cua_nhom.get(sid) or s.get("teacher_ids") or [s["teacher_id"]]):
                     intervals_by_teacher.setdefault((tid, w), []).append(interval)
-                intervals_by_roomtype[s["room_type"], w].append(interval)
+                if not thuan_online(s):
+                    intervals_by_roomtype[s["room_type"], w].append(interval)
+                    ckv = khu_vuc(s)
+                    if ckv:
+                        intervals_by_roomtype_campus.setdefault((ckv, s["room_type"], w), []).append(interval)
 
     # Thanh vien nhom hoc chung: CUNG gio va CUNG so phan voi dai dien.
     for ds in cac_nhom_hoc_chung(data):
@@ -1228,6 +1301,11 @@ def solve_resident_phase(data, frozen_guest_lessons, forbidden=None, time_limit_
         if ivs:
             reserved = reserved_rooms[room_type, w] if strict else []
             model.AddCumulative(ivs + [iv for iv, _ in reserved], [1] * len(ivs) + [n for _, n in reserved], pool)
+    campus_pools = p.get("campusPools") or {}
+    for (ckv, room_type, w), ivs in intervals_by_roomtype_campus.items():
+        cap = (campus_pools.get(ckv) or {}).get(room_type)
+        if ivs and isinstance(cap, int) and cap > 0:
+            model.AddCumulative(ivs, [1] * len(ivs), cap)
 
     # Muc tieu chinh: toi da hoa so buoi xep duoc (trong so lon, uu tien tuyet
     # doi). Muc tieu phu: giam tai cao nhat cua 1 ngay bat ky trong tuan - day

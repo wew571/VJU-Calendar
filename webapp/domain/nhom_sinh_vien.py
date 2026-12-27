@@ -131,7 +131,7 @@ Truc tiep" thi KHONG tinh: lop do CO buoi hoc that tai lop, sinh vien
     t = sc.bo_dau(s.get("teaching_mode"))
     if not t or "truc tiep" in t or t == "online dong bo":
         return False
-    return "truc tuyen" in t or "online" in t
+    return sc.thuan_online(s)
 
 
 def cung_gio_la_dung_y(data, sid_a, sid_b):

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, Download, Eraser, Eye, EyeOff, GraduationCap, Lock, Plus, RotateCcw, TriangleAlert, Upload, Wand2 } from "lucide-react";
+import { CalendarClock, Download, Eraser, Eye, EyeOff, Lock, Plus, RotateCcw, TriangleAlert, Upload, Wand2 } from "lucide-react";
 import { useAppData } from "../../context/AppDataContext";
 import SectionEditDrawer from "../manual/SectionEditDrawer";
 import TeacherEditDrawer from "../manual/TeacherEditDrawer";
@@ -98,7 +98,7 @@ export default function ManualEntryPage({
   viewState,
   onViewStateChange,
   focusRequest,
-  onFocusHandled, onReturnToCheck,
+  onFocusHandled, onReturnToCheck, onReturnToSchedule,
 }) {
   const { data, loading, initManual, doClearManualTimes, doBoChotSection,
           doBoHocChung, doBoQua, assignUnassignedTeachers, autoScheduleTimes,
@@ -138,6 +138,8 @@ export default function ManualEntryPage({
   // domain co 1 form rieng (SectionEditDrawer/TeacherEditDrawer/CourseEditDrawer),
   // mo dung form theo O nguoi dung click trong bang, khong dong tat ca vao 1 form.
   const [drawer, setDrawer] = useState(null);
+  const [drawerIssues, setDrawerIssues] = useState([]);
+  const [drawerFromSchedule, setDrawerFromSchedule] = useState(false);
   const [teacherPopupId, setTeacherPopupId] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -320,6 +322,8 @@ export default function ManualEntryPage({
     setLimit(Math.max(PAGE_STEP, targets.length));
     const target = focusRequest.targets[0];
     if (canAssign && target?.action) {
+      setDrawerIssues(target.issues || []);
+      setDrawerFromSchedule(true);
       setDrawer(target.action === "teacher"
         ? { type: "teacher", id: target.teacherId }
         : { type: "section", id: target.id });
@@ -618,8 +622,8 @@ export default function ManualEntryPage({
             ))}
             {canEdit && isManualMode && (
               <>
-                <Button variant="outline" size="sm" onClick={() => setDrawer({ type: "teacher", id: "new" })}>
-                  <GraduationCap className="size-4" />
+                <Button variant="outline" size="sm" onClick={() => setDrawer({ type: "teacher", id: "new" })} title="Thêm giảng viên mới">
+                  <Plus className="size-4" />
                   Giảng viên
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setDrawer({ type: "course", id: "new" })}>
@@ -892,8 +896,10 @@ export default function ManualEntryPage({
         <SectionEditDrawer
           data={data}
           section={selectedSection}
-          onClose={() => { setTeacherPopupId(null); setDrawer(null); }}
-          onDuplicated={(newId) => setDrawer({ type: "section", id: newId })}
+          focusIssues={drawerIssues}
+          onReturnToSchedule={drawerFromSchedule ? onReturnToSchedule : null}
+          onClose={() => { setTeacherPopupId(null); setDrawerIssues([]); setDrawerFromSchedule(false); setDrawer(null); }}
+          onDuplicated={(newId) => { setDrawerIssues([]); setDrawerFromSchedule(false); setDrawer({ type: "section", id: newId }); }}
           // Bam "Giờ dạy" canh mot giang vien trong lop -> mo popup cua
           // chinh nguoi do (co muc khai gio co the day) tren popup Sua lop.
           onOpenTeacher={setTeacherPopupId}

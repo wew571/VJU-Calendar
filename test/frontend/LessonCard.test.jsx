@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LessonCard from "@/presentation/timetable/LessonCard";
 
@@ -73,5 +73,119 @@ describe("LessonCard popup", () => {
 
     fireEvent.mouseEnter(bar, { clientX: 810 });
     expect(document.body.querySelector(".lesson-popover")).toHaveClass("flip-left");
+  });
+
+  it("hiện chi tiết xung đột, gợi ý ô trống sửa nhanh và nút học chung", async () => {
+    const onPlace = vi.fn().mockResolvedValue(undefined);
+    const onHocChung = vi.fn().mockResolvedValue(undefined);
+    const suggestSlots = vi.fn(() => [
+      { slot: 12, label: "Thứ 3, tiết 1–2", inWindow: true, studentFree: true },
+    ]);
+    const conflicted = {
+      ...lesson,
+      problems: [
+        {
+          id: "CLASH:1-2",
+          type: "CLASH",
+          sectionIds: [1, 2],
+          sections: [{ sectionId: 1, classCode: "CSE1001-1" }, { sectionId: 2, classCode: "CSE1002-1" }],
+          when: "Thứ 2, tiết 1–2",
+          detail: "Môn học thử / Môn khác — cùng Thứ 2, tiết 1–2.",
+          coordinators: ["GV Điều phối"],
+          sameCoordinator: true,
+        },
+      ],
+    };
+
+    const { container } = render(
+      <LessonCard
+        lesson={conflicted}
+        suggestSlots={suggestSlots}
+        onPlace={onPlace}
+        onHocChung={onHocChung}
+      />,
+    );
+    const bar = container.querySelector(".lesson-bar");
+    bar.getBoundingClientRect = () => centeredRect;
+    fireEvent.click(bar);
+
+    const popover = document.body.querySelector(".lesson-popover");
+    expect(popover).toHaveTextContent("Môn học thử / Môn khác — cùng Thứ 2, tiết 1–2.");
+    expect(popover).toHaveTextContent("Liên hệ GV Điều phối");
+    fireEvent.click(popover.querySelector(".tt-sug-btn"));
+    await waitFor(() => expect(onPlace).toHaveBeenCalledWith(1, 12));
+
+    fireEvent.click(bar);
+    const reopened = document.body.querySelector(".lesson-popover");
+    fireEvent.click(reopened.querySelector(".tt-hc-btn"));
+    await waitFor(() => expect(onHocChung).toHaveBeenCalledWith([1, 2]));
+  });
+
+  it("báo lỗi inline khi xếp nhanh vào ô gợi ý bị từ chối", async () => {
+    const onPlace = vi.fn().mockRejectedValue(new Error("Ô này vừa bị trùng phòng."));
+    const conflicted = {
+      ...lesson,
+      problems: [
+        {
+          id: "CLASH:1-2",
+          type: "CLASH",
+          sectionIds: [1, 2],
+          sections: [{ sectionId: 1, classCode: "CSE1001-1" }, { sectionId: 2, classCode: "CSE1002-1" }],
+          when: "Thứ 2, tiết 1–2",
+        },
+      ],
+    };
+
+    const { container } = render(
+      <LessonCard
+        lesson={conflicted}
+        suggestSlots={() => [{ slot: 12, label: "Thứ 3, tiết 1–2", inWindow: false, studentFree: true }]}
+        onPlace={onPlace}
+      />,
+    );
+    const bar = container.querySelector(".lesson-bar");
+    bar.getBoundingClientRect = () => centeredRect;
+    fireEvent.click(bar);
+    fireEvent.click(document.body.querySelector(".tt-sug-btn"));
+    await waitFor(() =>
+      expect(document.body.querySelector(".tt-problem-err")).toHaveTextContent("Ô này vừa bị trùng phòng."),
+    );
+  });
+
+  it("hiện hướng dẫn cụ thể khi không còn ô trống sạch và nút sửa cho DUPLICATE", () => {
+    const onOpenManual = vi.fn();
+    const conflicted = {
+      ...lesson,
+      problems: [
+        {
+          id: "CLASH:1-3",
+          type: "CLASH",
+          sectionIds: [1, 3],
+          sections: [{ sectionId: 1, classCode: "CSE1001-1" }, { sectionId: 3, classCode: "CSE1003-1" }],
+          when: "Thứ 2, tiết 1–2",
+        },
+        {
+          id: "DUPLICATE:1-4",
+          type: "DUPLICATE",
+          sectionIds: [1, 4],
+          sections: [{ sectionId: 1, classCode: "CSE1001-1" }, { sectionId: 4, classCode: "CSE1001-1" }],
+          when: "Thứ 2, tiết 1–2",
+        },
+      ],
+    };
+
+    const { container } = render(
+      <LessonCard
+        lesson={conflicted}
+        suggestSlots={() => []}
+        onOpenManual={onOpenManual}
+      />,
+    );
+    const bar = container.querySelector(".lesson-bar");
+    bar.getBoundingClientRect = () => centeredRect;
+    fireEvent.click(bar);
+    const popover = document.body.querySelector(".lesson-popover");
+    expect(popover).toHaveTextContent("Không còn ô trống sạch cho lớp này");
+    expect(popover).toHaveTextContent("Mở đối chiếu / xóa dòng trùng →");
   });
 });

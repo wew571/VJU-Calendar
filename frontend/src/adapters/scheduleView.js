@@ -180,16 +180,18 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
   const clashedTeacherIds = new Set(clashedTeacherCounts.keys());
 
   const teacherList = Array.isArray(data?.teachers) ? data.teachers : Object.values(data?.teachers ?? {});
-  const teacherNameById = new Map(teacherList.map((t) => [String(t.id), t.name]));
+  const teacherById = new Map(teacherList.map((t) => [String(t.id), t]));
   const presentTeacherIds = new Set(
     withFlags
       .filter((l) => !l.boQua)
       .flatMap((l) => (l.teacherIds ?? [l.teacherId]).filter((id) => id != null).map(String)),
   );
+  const selectedTeacherId = f.teacherId ? String(f.teacherId) : "";
   const teacherOptions = [...presentTeacherIds]
+    .filter((id) => id === selectedTeacherId || !teacherById.get(id)?.isPlaceholder)
     .map((id) => {
       const clash = clashedTeacherCounts.get(id) ?? 0;
-      const name = teacherNameById.get(id) || `GV#${id}`;
+      const name = teacherById.get(id)?.name || `GV#${id}`;
       return {
         value: id,
         label: clash > 0 ? `${name} (${clash} trùng)` : name,

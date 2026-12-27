@@ -187,7 +187,7 @@ export default function SystemConfigPage() {
 
       {/* 1. Lịch tuần */}
       <Panel
-        title="1. Lịch tuần (calendar)"
+        title="1. Lịch tuần"
         description="Số ngày trong tuần, số tiết mỗi ngày, thời lượng mặc định và nhãn hiển thị từng ngày."
       >
         <div className="grid gap-3 md:grid-cols-2">
@@ -281,7 +281,7 @@ export default function SystemConfigPage() {
       {/* 2. Số phòng & 3. Giới hạn ngày dạy */}
       <div className="grid gap-4 md:grid-cols-2">
         <Panel
-          title="2. Quỹ phòng học (rooms)"
+          title="2. Quỹ phòng học"
           description="Tổng số suất phòng lý thuyết (LT) và thực hành (LAB) có thể dùng đồng thời."
         >
           <div className="space-y-3">
@@ -319,12 +319,12 @@ export default function SystemConfigPage() {
         </Panel>
 
         <Panel
-          title="3. Giới hạn ngày dạy (teacherDayLimits)"
+          title="3. Giới hạn ngày dạy"
           description="Chỉ số ngày tối đa được xếp (0 = ngày đầu tuần, phải nhỏ hơn Số ngày / tuần)."
         >
           <div className="space-y-3">
             <FormRow
-              label="Giảng viên thỉnh giảng (GUEST)"
+              label="Giảng viên thỉnh giảng"
               hint={`Hiện tối đa đến: ${config.calendar.dayLabels[config.teacherDayLimits.GUEST] ?? "?"}`}
             >
               {(id) => (
@@ -343,7 +343,7 @@ export default function SystemConfigPage() {
               )}
             </FormRow>
             <FormRow
-              label="Giảng viên cơ hữu (RESIDENT)"
+              label="Giảng viên cơ hữu"
               hint={`Hiện tối đa đến: ${config.calendar.dayLabels[config.teacherDayLimits.RESIDENT] ?? "?"}`}
             >
               {(id) => (
@@ -367,7 +367,7 @@ export default function SystemConfigPage() {
 
       {/* 4. Khối ca theo cơ sở */}
       <Panel
-        title="4. Khối ca theo cơ sở (campuses)"
+        title="4. Khối ca theo cơ sở"
         description="Thứ tự ưu tiên cơ sở và danh sách khối ca [tiết đầu, tiết cuối] không được vắt ngang."
       >
         <div className="space-y-4">
@@ -489,7 +489,7 @@ export default function SystemConfigPage() {
 
       {/* 5. Tham số bộ giải */}
       <Panel
-        title="5. Tham số bộ giải CP-SAT (solver)"
+        title="5. Tham số bộ giải CP-SAT"
         description="Giới hạn thời gian chạy, số luồng tìm kiếm và ngưỡng tổ hợp liên chương trình."
       >
         <div className="grid gap-3 md:grid-cols-3">
@@ -508,7 +508,7 @@ export default function SystemConfigPage() {
               />
             )}
           </FormRow>
-          <FormRow label="Số luồng (workers)">
+          <FormRow label="Số luồng xử lý">
             {(id) => (
               <Input
                 id={id}
@@ -543,14 +543,16 @@ export default function SystemConfigPage() {
 
       {/* 6. Bộ sinh đề xuất giờ rảnh */}
       <Panel
-        title="6. Tham số bộ sinh đề xuất giờ rảnh (availabilityGenerator)"
+        title="6. Tham số bộ sinh đề xuất giờ rảnh"
         description="Khung buổi sáng/chiều/tối, trọng số nhóm (tổng phải bằng 100%) và xác suất sinh theo số khung đang bận."
       >
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-3">
             {Object.entries(ag.sessionBlocks).map(([bKey, block]) => (
               <div key={bKey} className="space-y-2 rounded-lg border p-3">
-                <p className="text-sm font-semibold capitalize">{bKey}</p>
+                <p className="text-sm font-semibold">
+                  {{ morning: "Buổi sáng", afternoon: "Buổi chiều", evening: "Buổi tối" }[bKey] ?? bKey}
+                </p>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-xs">
                     Tiết đầu

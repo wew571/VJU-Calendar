@@ -75,9 +75,9 @@ export function DrawerBody({ className, ...props }) {
 }
 
 /** Một nhóm trường trong ngăn kéo. */
-export function DrawerSection({ title, hint, children }) {
+export function DrawerSection({ title, hint, className, children }) {
   return (
-    <section className="space-y-3">
+    <section className={cn("space-y-3", className)}>
       <div className="space-y-1">
         <h4 className="text-sm font-semibold">{title}</h4>
         {hint && <p className="text-muted-foreground text-xs">{hint}</p>}

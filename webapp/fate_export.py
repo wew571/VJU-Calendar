@@ -121,34 +121,26 @@ def _class_row(cls):
     return row
 
 
-_ISSUE_HEADER = ["Mức", "Loại vấn đề", "Chi tiết", "Số dòng liên quan", "Dòng trong file Excel"]
+_ISSUE_HEADER = ["Mức", "Loại vấn đề", "Chi tiết", "Số dòng liên quan", "Dòng trong file Excel", "Gợi ý cách sửa"]
 _ISSUE_MUC = {"nghiem_trong": "Nghi SAI", "luu_y": "Nên rà lại"}
 
 
 def build_issues_workbook(data_issues, file_name=""):
     """Xuat danh sach loi du lieu (fate_audit.kiem_tra) ra .xlsx de gui khoa sua
-    tai NGUON.
-
-    Vi sao can file rieng thay vi doc tren man hinh: nhung loi nay (ma hoc phan
-    sai, ten khac dau, mot email 2 nguoi...) chi sua duoc o FILE GOC, ma nguoi sua
-    la khoa/CTDT chu khong phai nguoi dang bam nhap. Ho can mot danh sach mo bang
-    Excel duoc, co so dong de nhay den, khong phai anh chup man hinh.
-
-    Moi TRUONG HOP mot dong (khong phai moi nhom mot dong) - nguoi sua di theo
-    tung truong hop cu the.
-    """
+    tai NGUON, kem cot Goi y cach sua."""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Loi du lieu"
     ws.append(_ISSUE_HEADER)
     for g in data_issues or []:
         muc = _ISSUE_MUC.get(g.get("muc"), g.get("muc") or "")
+        goi_y = g.get("goiY") or ""
         ct = g.get("chiTiet") or [{"text": "", "so": g.get("so"), "dong": g.get("dong")}]
         for c in ct:
             dong = c.get("dong") or g.get("dong") or []
             ws.append([muc, g.get("nhan"), c.get("text"), c.get("so"),
-                       ", ".join(str(x) for x in dong)])
-    for cot, rong in zip("ABCDE", (12, 62, 80, 16, 40)):
+                       ", ".join(str(x) for x in dong), goi_y])
+    for cot, rong in zip("ABCDEF", (12, 56, 72, 16, 36, 56)):
         ws.column_dimensions[cot].width = rong
     ws.freeze_panes = "A2"
     if file_name:
@@ -177,6 +169,73 @@ def build_workbook(classes, semester_label):
         for col0, val in enumerate(_class_row(cls)):
             if val is not None:
                 ws.cell(row=excel_row, column=col0 + 1, value=val)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def build_template_workbook(semester_label="HK1 2026-2027"):
+    """Tao file Excel khuon mau chuan FATE (29 cot) + sheet Huong dan de thong
+    nhat input dau vao va nap thang lai qua "Nhap tu Excel"."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "FATE"
+    _set_header(ws, semester_label)
+
+    samples = [
+        {
+            "courseCode": "CSE3003", "courseName": "Công nghệ phần mềm (VÍ DỤ — xóa dòng này)",
+            "credits": 3, "classCode": "CSE3003-1", "ltCredits": 2, "thCredits": 1,
+            "cohort": "2024", "programName": "BCSE", "expectedStudents": 45,
+            "day": 0, "periodStart": 1, "periodEnd": 3, "duration": 3,
+            "teacherName": "TS. Nguyễn Văn A", "teacherOrg": "Trường ĐH Việt Nhật",
+            "teacherEmail": "nva@vju.ac.vn", "teacherPhone": "0900000001",
+            "teachingHoursLt": 30, "teachingHoursTh": 15,
+            "location": "Hòa Lạc", "teachingMode": "Trực tiếp", "language": "Tiếng Việt",
+            "notes": "",
+        },
+        {
+            "courseCode": "ECE2011", "courseName": "Mạch điện tử (VÍ DỤ — để trống giờ để tự xếp)",
+            "credits": 3, "classCode": "ECE2011-1", "ltCredits": 3, "thCredits": 0,
+            "cohort": "2024", "programName": "ECE", "expectedStudents": 40,
+            "day": None, "periodStart": None, "periodEnd": None, "duration": 3,
+            "teacherName": "PGS.TS. Trần Thị B", "teacherOrg": "Đại học Bách khoa Hà Nội",
+            "teacherEmail": "ttb@example.edu.vn", "teacherPhone": "0900000002",
+            "teachingHoursLt": 45, "teachingHoursTh": 0,
+            "location": "Mỹ Đình", "teachingMode": "Trực tiếp", "language": "Tiếng Anh",
+            "notes": "Ghi 'học chung' / 'học ghép' nếu nhiều mã lớp học cùng 1 buổi",
+        },
+    ]
+    for i, cls in enumerate(samples):
+        for col0, val in enumerate(_class_row(cls)):
+            if val is not None:
+                ws.cell(row=_HEADER_ROW + i, column=col0 + 1, value=val)
+
+    for col_idx, width in enumerate((12, 34, 9, 14, 9, 9, 9, 9, 12, 12, 14, 7, 9, 9, 24, 24, 22, 14, 9, 9, 9, 14, 14, 14, 18, 28, 16, 12, 9), start=1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = width
+    ws.freeze_panes = f"A{_HEADER_ROW}"
+
+    guide = wb.create_sheet("Huong dan")
+    guide.append(["Cột / Quy ước", "Bắt buộc?", "Cách ghi"])
+    for item in [
+        ("Mã học phần (A)", "Có", "Ví dụ: CSE3003, ECE2011"),
+        ("Tên học phần (B)", "Có", "Tên đầy đủ của môn học"),
+        ("Mã lớp học phần (D)", "Có", "Duy nhất theo từng lớp, ví dụ: CSE3003-1"),
+        ("Khóa (H), CTĐT (I)", "Nên có", "Ví dụ Khóa: 2024; CTĐT: BCSE, ECE, FTH (ghép nhiều CTĐT: BCSE+MJM)"),
+        ("Số SV tối đa (J)", "Nên có", "Số nguyên (ví dụ: 45)"),
+        ("Thứ / Tiết đầu / Tiết cuối (L, M, N)", "Không bắt buộc", "Thứ = 2..7 hoặc 8 (CN). Để trống cả 3 nếu muốn hệ thống tự xếp."),
+        ("Họ tên GV (O)", "Nên có", "Đồng giảng cách nhau dấu phẩy: 'TS. A, ThS. B'. Để trống nếu chưa phân công."),
+        ("Đơn vị công tác (P)", "Nên có", "Ghi 'Trường ĐH Việt Nhật' cho GV cơ hữu; đơn vị khác sẽ hiểu là thỉnh giảng."),
+        ("Địa điểm (V)", "Nên có", "Hòa Lạc / Mỹ Đình (dùng để cảnh báo GV dạy 2 cơ sở trong ngày)"),
+        ("Tuần học (AB), Số tiết (AC)", "Không bắt buộc", "Tuần lẻ / Tuần chẵn (để trống = học cả kỳ). Số tiết dùng khi chưa ghi giờ."),
+        ("Lưu ý quan trọng", "—", "Xóa 2 dòng VÍ DỤ ở sheet FATE trước khi nhập dữ liệu thật. Giữ nguyên hàng tiêu đề 4 và 5."),
+    ]:
+        guide.append(list(item))
+    for col, width in zip("ABC", (34, 16, 72)):
+        guide.column_dimensions[col].width = width
+    guide.freeze_panes = "A2"
 
     buf = io.BytesIO()
     wb.save(buf)

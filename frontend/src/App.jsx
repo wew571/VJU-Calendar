@@ -116,6 +116,7 @@ function AppShell({ user, onLogout }) {
         resumeCheck={resumeCheck}
         onCheckResumed={() => setResumeCheck(null)}
         onReturnToCheck={resumeCheck ? () => goto("schedule") : null}
+        onReturnToSchedule={() => goto("schedule")}
       />
     </AppLayout>
   );

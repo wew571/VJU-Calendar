@@ -23,19 +23,21 @@ import re
 import unicodedata
 from collections import defaultdict
 
+from domain.programs import canonical_program_name
+
 # Ô email chuẩn: đúng một địa chỉ, không lẫn SĐT/địa chỉ thứ hai.
 _EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[a-z]{2,}$", re.IGNORECASE)
 # CTĐT phải là mã chương trình (BCSE, MJM, FTH + ESAS...) chứ không phải một câu.
 _CTDT_LA_RE = re.compile(r"[()]|\bvới\b|\bhọc ghép\b|\bchưa\b|\bđã\b", re.IGNORECASE)
 # Ma khoa: chu + NAM nhap hoc, vd "VJU2026". Ghep nhieu khoa thi ngan boi +/,/;
 # tung phan phai khop mau nay.
-#
-# Bat buoc phan so la nam (19xx/20xx) chu khong phai 4 chu so bat ky: "VNU1001"
-# la MA HOC PHAN lot vao cot Khoa (co that o HK2, 2 dong) - \\d{4} thi khong bat
-# duoc. Con ma hoc phan dang "XXX20xx" (vd MNS2006) thi van lot, khong the phan
-# biet bang hinh thuc - va KHONG the doi chieu voi danh sach ma hoc phan trong
-# file: ma HP that co ca VJU2021/VJU2022, trung voi ma khoa.
 _KHOA_RE = re.compile(r"^[A-Z]{2,4}(19|20)\d{2}$")
+# Dau hieu ghi chu thuc su bi dan vao o Ten hoc phan (khong bat nham ten mon dai).
+_TEN_GHI_CHU_RE = re.compile(
+    r"\n|\((?:dự kiến|khoa sẽ|hk\s*\d|do số|chia làm|chia thành|học\s+ghép|học\s+lms|lms)"
+    r"|chia thành\s+\d+\s+lớp|mỗi lớp\s+\d+\s+buổi",
+    re.IGNORECASE,
+)
 _SO_DONG_HIEN = 40  # so dong Excel gui kem moi nhom (UI con cat ngan nua)
 
 
@@ -47,15 +49,17 @@ def _bo_dau(s):
     return s.replace("đ", "d")
 
 
-def _nhom(loai, nhan, muc, chi_tiet, don_vi="trường hợp"):
-    """`so` dem TRUONG HOP (vd 5 ma lop bi dung cho nhieu hoc phan), khong phai so
-    dong - nen phai gui kem `donVi` de UI khong ghi "5 dong".
+def _khoa_ten(s):
+    """Khoa so sanh ten hoc phan bo qua khac biet dau gach/khoang trang
+    ('Mác - Lênin' == 'Mác-Lênin')."""
+    return " ".join(re.sub(r"[-–—]+", " ", _bo_dau(s)).split())
 
-    chi_tiet: danh sach (text, so, cac_dong). Moi truong hop mang so dong RIENG -
-    file xuat ra cho khoa sua can dung dong cua tung truong hop, chu khong phai
-    dong cua ca nhom."""
+
+def _nhom(loai, nhan, muc, chi_tiet, don_vi="trường hợp", goi_y=""):
+    """`so` dem TRUONG HOP, kem `goiY` de nguoi dung biet cach sua cu the."""
     return {
         "loai": loai, "nhan": nhan, "muc": muc, "so": len(chi_tiet), "donVi": don_vi,
+        "goiY": goi_y,
         "chiTiet": [{"text": t, "so": n, "dong": sorted(set(d))[:_SO_DONG_HIEN]}
                     for t, n, d in chi_tiet],
         "dong": sorted({x for _, _, d in chi_tiet for x in d})[:_SO_DONG_HIEN],
@@ -80,14 +84,14 @@ def _ten(r):
     return " ".join((r["courseName"] or "").split())
 
 
-def kiem_tra(rows, teachers=None):
-    """rows: fate_import.read_rows()["rows"]; teachers: data["teachers"] (de doi
-    chieu email sau khi da gop nguoi). Tra ve danh sach nhom, nang truoc nhe sau."""
+def kiem_tra(rows, teachers=None, is_grid=False):
+    """rows: fate_import.read_rows()["rows"]; teachers: data["teachers"].
+    is_grid=True bo qua cac canh bao thieu cot von khong ton tai tren luoi."""
     nhom = []
 
     # --- 1. Mot MA LOP dung cho nhieu hoc phan ---------------------------------
     g = _gom(rows, lambda r: (r["classCode"] or "").strip(), _ten)
-    xau = [(k, v) for k, v in g.items() if len(v[0]) > 1]
+    xau = [(k, v) for k, v in g.items() if len({_khoa_ten(x) for x in v[0]}) > 1]
     if xau:
         nhom.append(_nhom(
             "ma_lop_nhieu_hoc_phan",
@@ -95,12 +99,13 @@ def kiem_tra(rows, teachers=None):
             "nghiem_trong",
             [(f"{k} → {' | '.join(sorted(v[0]))}"[:220], sum(v[0].values()), v[1])
              for k, v in xau],
+            goi_y="Đặt hậu tố phân biệt cho mã lớp (vd -1, -2) hoặc xóa ghi chú thừa trong ô Tên học phần rồi nhập lại.",
         ))
 
     # --- 2. Mot MA HOC PHAN mang nhieu ten -------------------------------------
     g = _gom(rows, lambda r: (r["courseCode"] or "").strip(), _ten)
     xau = [(k, v) for k, v in g.items()
-           if len({_bo_dau(x) for x in v[0]}) > 1]  # khac han, khong phai khac dau
+           if len({_khoa_ten(x) for x in v[0]}) > 1]
     if xau:
         nhom.append(_nhom(
             "ma_hp_nhieu_ten",
@@ -108,38 +113,42 @@ def kiem_tra(rows, teachers=None):
             "nghiem_trong",
             [(f"{k} → {' | '.join(sorted(v[0]))}"[:220], sum(v[0].values()), v[1])
              for k, v in xau],
+            goi_y="Thống nhất 1 tên chuẩn (chuyển phần ghi chú sang cột Ghi chú) hoặc sửa lại mã học phần nếu bị gõ nhầm.",
         ))
 
     # --- 3. Cung TEN hoc phan nhung nhieu MA ----------------------------------
-    # Gom theo ten DA BO DAU (de "Hoá"/"Hóa" ve cung nhom) nhung hien lai ten NHU
-    # TRONG FILE - giao vu phai tim duoc dong do trong Excel.
     ten_that = {}
     for r in rows:
-        ten_that.setdefault(_bo_dau(_ten(r)), _ten(r))
-    g = _gom(rows, lambda r: _bo_dau(_ten(r)), lambda r: (r["courseCode"] or "").strip())
+        ten_that.setdefault(_khoa_ten(_ten(r)), _ten(r))
+    g = _gom(rows, lambda r: _khoa_ten(_ten(r)), lambda r: (r["courseCode"] or "").strip())
     xau = [(k, v) for k, v in g.items() if len(v[0]) > 1]
     if xau:
         nhom.append(_nhom(
             "ten_hp_nhieu_ma",
-            "Cùng một tên học phần nhưng ghi nhiều MÃ khác nhau (nghi sai chính tả mã)",
+            "Cùng một tên học phần nhưng ghi nhiều MÃ khác nhau",
             "nghiem_trong",
             [(f"{ten_that.get(k, k)[:60]} → {' | '.join(sorted(v[0]))}",
                sum(v[0].values()), v[1]) for k, v in xau],
+            goi_y="Nếu là 2 lớp học chung (vd BCE/ECE), ghi “học ghép” trong cột Ghi chú để hệ thống tự gom; nếu gõ sai mã thì sửa trong file gốc.",
         ))
 
     # --- 4. Ten hoc phan chi khac DAU / hoa thuong ----------------------------
-    g = _gom(rows, lambda r: _bo_dau(_ten(r)), _ten)
+    g = _gom(rows, lambda r: _khoa_ten(_ten(r)), _ten)
     xau = [(k, v) for k, v in g.items() if len(v[0]) > 1]
+    # Loai tru cap chi khac dau gach / khoang trang quanh gach (vd 'Mác - Lênin' vs 'Mác-Lênin').
+    xau = [(k, v) for k, v in xau
+           if len({re.sub(r"\s*[-–—]\s*", "-", x.lower()) for x in v[0]}) > 1]
     if xau:
         nhom.append(_nhom(
             "ten_hp_khac_dau",
-            "Cùng một học phần nhưng tên ghi khác dấu/khác hoa-thường → bị tách thành 2 học phần",
+            "Cùng một học phần nhưng tên ghi khác dấu/hoa-thường → tách thành 2 học phần",
             "nghiem_trong",
             [(" | ".join(sorted(v[0]))[:220], sum(v[0].values()), v[1]) for k, v in xau],
+            goi_y="Thống nhất 1 cách gõ dấu/hoa-thường trong cột Tên học phần của file gốc để tránh tách đôi môn.",
         ))
 
     # --- 5. So tin chi khac nhau giua cac dong cung hoc phan ------------------
-    g = _gom(rows, lambda r: ((r["courseCode"] or "").strip(), _bo_dau(_ten(r))),
+    g = _gom(rows, lambda r: ((r["courseCode"] or "").strip(), _khoa_ten(_ten(r))),
              lambda r: r["credits"] and str(r["credits"]))
     xau = [(k, v) for k, v in g.items() if len(v[0]) > 1]
     if xau:
@@ -150,26 +159,30 @@ def kiem_tra(rows, teachers=None):
             [(f"{k[0] or '(không mã)'} {ten_that.get(k[1], k[1])[:45]} → "
               f"{', '.join(sorted(v[0]))} tín chỉ", sum(v[0].values()), v[1])
              for k, v in xau],
+            goi_y="Đối chiếu khung CTĐT và sửa cột Số tín chỉ cho khớp nhau trên mọi dòng cùng môn.",
         ))
 
     # --- 6. Dong nghi bi nhap TRUNG LAP --------------------------------------
-    # Cung ma lop + cung GV + cung gio, o CAC DONG EXCEL KHAC NHAU. Moi ban trung
-    # se an mot phong rieng va lam TKB doi hai lan tai nguyen cho cung mot lop.
+    # Cung ma lop + GV + gio + CTDT + khoa: hai lop dai cuong cua 2 CTDT/khoa khac
+    # nhau (vd FLF1107 cho MJM va ECE) la hai lop rieng, KHONG phai nhap trung.
     dup = defaultdict(list)
     for r in rows:
         if not (r["classCode"] or "").strip() or r["day"] is None:
             continue
+        prog = canonical_program_name((r.get("program") or "").strip()).lower()
+        cohort = " ".join((r.get("cohort") or "").split()).lower()
         dup[(r["classCode"].strip(), r["teacherName"], r["day"],
-             r["periodStart"], r["periodEnd"])].append(r["excelRow"])
+             r["periodStart"], r["periodEnd"], prog, cohort)].append(r["excelRow"])
     xau = [(k, v) for k, v in dup.items() if len(set(v)) > 1]
     if xau:
         nhom.append(_nhom(
             "dong_nghi_trung_lap",
-            "Nghi NHẬP TRÙNG: cùng mã lớp, cùng giảng viên, cùng giờ ở nhiều dòng khác nhau",
+            "Nghi NHẬP TRÙNG: cùng mã lớp, giảng viên, giờ, CTĐT và khóa ở nhiều dòng",
             "nghiem_trong",
-            [(f"{k[0]} · {k[1][:28]} · thứ {k[2] + 2}, tiết {k[3]}-{k[4]} → dòng "
+            [(f"{k[0]} · {k[1][:28]} · {k[5] or '?'}/{k[6] or '?'} · thứ {k[2] + 2}, tiết {k[3]}-{k[4]} → dòng "
               f"{', '.join(str(x) for x in sorted(set(v)))}", len(set(v)), v)
              for k, v in xau],
+            goi_y="Xóa bớt dòng thừa trong file gốc; nếu là 2 lớp khác nhóm SV thì điền rõ Khóa/CTĐT hoặc mã lớp khác nhau.",
         ))
 
     # --- 7. Email --------------------------------------------------------------
@@ -190,13 +203,17 @@ def kiem_tra(rows, teachers=None):
         if chung:
             nhom.append(_nhom(
                 "email_nhieu_nguoi",
-                "Một địa chỉ email được gán cho NHIỀU giảng viên khác nhau (nghi copy-paste sai)",
-                "nghiem_trong", chung))
+                "Một địa chỉ email được gán cho NHIỀU giảng viên khác nhau",
+                "nghiem_trong", chung,
+                goi_y="Kiểm tra và sửa lại đúng email từng giảng viên (nghi copy-paste nhầm) trong file gốc hoặc mục Giảng viên.",
+            ))
         if loi_mail:
             nhom.append(_nhom(
                 "email_khong_hop_le",
-                "Ô email không phải một địa chỉ (lẫn SĐT, hoặc ghi nhiều email trong một ô)",
-                "luu_y", loi_mail))
+                "Ô email không đúng định dạng một địa chỉ (lẫn SĐT hoặc nhiều email)",
+                "luu_y", loi_mail,
+                goi_y="Chỉ giữ 1 email chính trong ô Email; chuyển SĐT/email phụ sang đúng cột hoặc Ghi chú.",
+            ))
 
     # --- 8. CTDT khong phai ma chuong trinh -----------------------------------
     ctdt = defaultdict(list)
@@ -206,76 +223,80 @@ def kiem_tra(rows, teachers=None):
     if ctdt:
         nhom.append(_nhom(
             "ctdt_khong_phai_ma",
-            "Cột CTĐT chứa cả câu giải thích → thành một “chương trình” riêng trong hệ thống",
+            "Cột CTĐT chứa cả câu giải thích → tách thành một “chương trình” riêng",
             "luu_y",
             [(k[:120], len(v), v) for k, v in ctdt.items()],
+            goi_y="Chỉ ghi mã CTĐT (vd ECE, BCSE+MJM) ở cột CTĐT; chuyển câu giải thích sang cột Ghi chú.",
         ))
 
     # --- 8b. Cot Khoa ---------------------------------------------------------
-    # Cot nay gio la mot BO LOC tren ca hai man (bang du lieu hoc phan va thoi
-    # khoa bieu), nen gia tri bay sai la hien thang vao danh sach chon.
     la_khoa, bien_the = defaultdict(list), defaultdict(dict)
     for r in rows:
         khoa = " ".join((r["cohort"] or "").split())
         if not khoa:
-            continue  # da co phep kiem "thieu_khoa" rieng
+            continue
         phan = [x.strip().upper() for x in re.split(r"[+,;/]", khoa) if x.strip()]
         if any(not _KHOA_RE.match(x) for x in phan):
             la_khoa[khoa].append(r["excelRow"])
         elif len(phan) > 1:
-            # Ghep nhieu khoa: "VJU2023+VJU2024" va "VJU2024+VJU2023" cung nghia
-            # nhung la HAI dong khac nhau trong bo loc.
             bien_the[tuple(sorted(set(phan)))].setdefault(khoa, []).extend([r["excelRow"]])
     if la_khoa:
         nhom.append(_nhom(
             "khoa_khong_hop_le",
-            "Cột Khoá có giá trị không phải mã khoá (vd mã học phần lọt vào) → thành một mục "
-            "lạ trong bộ lọc theo khoá",
+            "Cột Khóa có giá trị không phải mã khóa (vd mã học phần lọt vào)",
             "nghiem_trong",
             [(k[:120], len(v), v) for k, v in la_khoa.items()],
+            goi_y="Đổi về đúng mã khóa dạng VJU2024 / VJU2025 để bộ lọc theo khóa và kiểm tra trùng sinh viên hoạt động chính xác.",
         ))
     nhieu_kieu = {k: v for k, v in bien_the.items() if len(v) > 1}
     if nhieu_kieu:
         nhom.append(_nhom(
             "khoa_ghep_nhieu_kieu",
-            "Cùng một nhóm khoá nhưng viết nhiều kiểu (khác thứ tự/dấu cách) — bộ lọc đã tách "
-            "theo từng khoá nên không ảnh hưởng, nhưng nên viết thống nhất trong file",
+            "Cùng một nhóm khóa nhưng viết nhiều thứ tự/dấu cách",
             "luu_y",
             [(" | ".join(f"“{x}”" for x in sorted(v)), sum(len(d) for d in v.values()),
               [d for ds in v.values() for d in ds]) for v in nhieu_kieu.values()],
+            goi_y="Không ảnh hưởng bộ lọc (đã tự tách); nên viết thống nhất 1 thứ tự (vd VJU2023+VJU2024) cho dễ đọc.",
         ))
 
     # --- 9. Ten hoc phan chua ghi chu ----------------------------------------
     gc = defaultdict(list)
     for r in rows:
-        t = _ten(r)
-        if len(t) > 55 or re.search(r"\((?:dự kiến|khoa sẽ|hk|do số|chia làm)", t, re.IGNORECASE):
-            gc[t].append(r["excelRow"])
+        raw_name = r["courseName"] or ""
+        if _TEN_GHI_CHU_RE.search(raw_name):
+            gc[_ten(r)].append(r["excelRow"])
     if gc:
         nhom.append(_nhom(
             "ten_hp_co_ghi_chu",
-            "Ghi chú bị viết vào ô Tên học phần → thành một phần của tên học phần",
+            "Ghi chú bị viết lẫn vào ô Tên học phần",
             "luu_y",
             [(k[:120], len(v), v) for k, v in gc.items()],
+            goi_y="Tách phần “(chia làm 2 lớp…)” / xuống dòng sang cột Ghi chú để tên học phần gọn và không bị tách đôi môn.",
         ))
 
-    # --- 10. Thieu du lieu ----------------------------------------------------
-    thieu = [
-        ("thieu_ma_lop", "Dòng không có Mã lớp học phần",
-         lambda r: not (r["classCode"] or "").strip()),
-        ("thieu_ma_hp", "Dòng không có Mã học phần",
-         lambda r: not (r["courseCode"] or "").strip()),
-        ("thieu_so_tc", "Dòng không có Số tín chỉ", lambda r: not r["credits"]),
-        ("thieu_khoa", "Dòng không có Khoá", lambda r: not (r["cohort"] or "").strip()),
-        ("thieu_so_sv", "Dòng không có Số SV dự kiến", lambda r: not r["expectedStudents"]),
-    ]
-    for loai, nhan, dk in thieu:
-        dong = sorted({r["excelRow"] for r in rows if dk(r)})
-        if dong:
-            nhom.append({
-                "loai": loai, "nhan": nhan, "muc": "luu_y", "so": len(dong),
-                "donVi": "dòng", "chiTiet": [], "dong": dong[:_SO_DONG_HIEN],
-            })
+    # --- 10. Thieu du lieu (bo qua voi file dang LUOI vi grid_import da bao 1 lan) ---
+    if not is_grid:
+        thieu = [
+            ("thieu_ma_lop", "Dòng không có Mã lớp học phần",
+             lambda r: not (r["classCode"] or "").strip(),
+             "Điền mã lớp duy nhất (vd CSE3003-1) trong file gốc hoặc mục Dữ liệu học phần để dễ theo dõi & tái nhập."),
+            ("thieu_ma_hp", "Dòng không có Mã học phần",
+             lambda r: not (r["courseCode"] or "").strip(),
+             "Bổ sung mã học phần trong file gốc để tránh nhầm giữa các môn trùng tên."),
+            ("thieu_so_tc", "Dòng không có Số tín chỉ", lambda r: not r["credits"],
+             "Bổ sung cột Số tín chỉ trong file gốc nếu cần thống kê tải học tập."),
+            ("thieu_khoa", "Dòng không có Khóa", lambda r: not (r["cohort"] or "").strip(),
+             "Bổ sung cột Khóa (vd VJU2026) để hệ thống kiểm tra được trùng lịch sinh viên."),
+            ("thieu_so_sv", "Dòng không có Số SV dự kiến", lambda r: not r["expectedStudents"],
+             "Bổ sung Số SV dự kiến trong file gốc hoặc mục Dữ liệu học phần để đối chiếu sức chứa phòng."),
+        ]
+        for loai, nhan, dk, goi_y in thieu:
+            dong = sorted({r["excelRow"] for r in rows if dk(r)})
+            if dong:
+                nhom.append({
+                    "loai": loai, "nhan": nhan, "muc": "luu_y", "so": len(dong),
+                    "donVi": "dòng", "goiY": goi_y, "chiTiet": [], "dong": dong[:_SO_DONG_HIEN],
+                })
 
     return sorted(nhom, key=lambda g: (g["muc"] != "nghiem_trong", -g["so"]))
 

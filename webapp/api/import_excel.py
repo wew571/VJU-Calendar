@@ -59,6 +59,14 @@ def api_manual_import_preview():
     return jsonify(response)
 
 
+@bp.get("/api/manual/import/template.xlsx")
+def api_manual_import_template_xlsx():
+    """Tai file Excel khuon mau chuan FATE (29 cot) + sheet Huong dan."""
+    buf = fate_export.build_template_workbook()
+    return send_file(buf, as_attachment=True, download_name="Mau-nhap-TKB-FATE.xlsx",
+                     mimetype=XLSX_MIME)
+
+
 @bp.get("/api/manual/import/issues.xlsx")
 def api_manual_import_issues_xlsx():
     """Tai danh sach loi du lieu cua ban xem truoc ra .xlsx - de gui khoa/CTDT sua
@@ -66,7 +74,11 @@ def api_manual_import_issues_xlsx():
     pending, error = import_sessions.resolve(g.current_user["id"], "schedule", request.args.get("importId"))
     if error:
         return loi(*error)
-    nhom = fate_audit.kiem_tra(pending["result"]["rows"], pending["data"]["teachers"])
+    nhom = fate_audit.kiem_tra(
+        pending["result"]["rows"],
+        pending["data"]["teachers"],
+        is_grid=pending["result"].get("sourceKind") in ("grid", "cohort_sheet"),
+    )
     buf = fate_export.build_issues_workbook(nhom, pending.get("fileName") or "")
     ten = (pending.get("fileName") or "file").rsplit(".", 1)[0]
     return send_file(buf, as_attachment=True, download_name=f"Loi-du-lieu.{ten}.xlsx",

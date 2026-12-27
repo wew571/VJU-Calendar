@@ -82,6 +82,7 @@ def test_generated_windows_are_preview_only(automatic_api):
     data["teachers"][1]["availability_source"] = "generated"
     normal = _report(client.post("/api/solve-automatic", json={}))
     assert normal["placed"] == 2 and not normal["canSave"]
+    assert normal["waiting"][0]["detail"] and normal["waiting"][0]["fix"] and normal["waiting"][0]["focusFields"]
     tester = _report(client.post("/api/solve-automatic", json={"testerMode": True}))
     assert tester["placed"] == 3 and not tester["canSave"]
     assert client.post("/api/manual/save-schedule").status_code == 409
@@ -119,3 +120,24 @@ def test_shared_session_uses_one_room_and_can_complete_a_manually_fixed_group():
     assignments, report = plan_automatic_schedule(data, {0, 1, 2}, {0: 1, 1: 1, 2: None})
     assert assignments == {0: ((0,), 1), 1: ((1,), 1), 2: ((2,), 8)}
     assert report["canSave"]
+
+
+def test_unconfirmed_excel_teachers_move_in_tester_mode_and_keep_placeholder_time():
+    data = scenario()
+    # Simulate Excel import: teacher 1 has NO availability_source, teacher 0 is PĐT placeholder.
+    data["teachers"][0].update(name="Phòng Đào tạo điều phối", placeholder=True, availability_source=None)
+    data["teachers"][1].update(availability_source=None)
+    data["teachers"][2].update(availability_source=None)
+    data["manual_teacher_windows"] = {0: [], 1: [], 2: []}
+    data["sections"][0].update(chot={"tuFile": True}, don_vi_dieu_phoi=True)
+    data["sections"][1].update(original_slot=1, chot={"tuFile": True})
+    assignments, report = plan_automatic_schedule(data, {0, 1, 2}, {0: 1, 1: 1, 2: None}, tester_mode=True)
+    assert assignments[0] == ((0,), 1)
+    assert report["placed"] == 3 and report["moved"] == 1
+    assert report["usedFallbackWindows"] is True
+    assert report["conflicts"]["students"] == 0
+    assert report["canSave"] is False
+    # Non-tester mode stays strict and does not invent fallback windows.
+    _, normal = plan_automatic_schedule(data, {0, 1, 2}, {0: 1, 1: 1, 2: None}, tester_mode=False)
+    assert normal["moved"] == 0 and normal["canSave"] is False
+    assert any(w["reason"] == "CONSTRAINTS" and "M0" in w["detail"] for w in normal["waiting"])

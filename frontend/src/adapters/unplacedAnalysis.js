@@ -30,31 +30,31 @@ export const REASON_META = {
     label: "Trùng giảng viên",
     cls: "teacher",
     hint: "Buổi khác của chính GV này đã chiếm khung giờ đó",
-    fix: "Đổi giờ một trong hai buổi",
+    fix: "Kéo buổi sang ô trống, nới khung giờ GV hoặc chạy “Xếp lịch tự động”.",
   },
   ROOM: {
     label: "Hết phòng",
     cls: "room",
     hint: "Mọi khung giờ đã báo đều kín phòng cùng loại",
-    fix: "Thêm phòng, hoặc báo thêm khung giờ khác",
+    fix: "Tăng số phòng ở Cấu hình, báo thêm khung giờ hoặc kéo sang giờ vắng hơn.",
   },
   MIXED: {
     label: "Trùng GV + hết phòng",
     cls: "mixed",
     hint: "Mỗi khung giờ bị chặn bởi một lý do khác nhau",
-    fix: "Báo thêm khung giờ khác",
+    fix: "Mở lớp báo thêm khung giờ hoặc chạy “Xếp lịch tự động” để xoay lại.",
   },
   NOT_SUBMITTED: {
     label: "Chưa nộp giờ",
     cls: "pending",
-    hint: "Không có khung giờ nào để xếp",
-    fix: "Điều phối viên nộp giờ ở tab \"Học phần\"",
+    hint: "Chưa có khung giờ nào để xếp",
+    fix: "Khai khung giờ ở “Giờ rảnh GV” / “Khung giờ”, hoặc chạy “Xếp lịch tự động”.",
   },
   OTHER: {
     label: "Chưa xác định được",
     cls: "other",
-    hint: "Còn khung giờ trống nhưng CP-SAT vẫn không dùng — do ràng buộc kết hợp",
-    fix: "Xem lại toàn cục ở lưới bên dưới",
+    hint: "Còn ô trống riêng lẻ nhưng vướng ràng buộc kết hợp (giới hạn ngày/cơ sở/phòng)",
+    fix: "Mở lớp kiểm tra giờ rảnh/cơ sở hoặc chạy “Xếp lịch tự động” để xoay lại.",
   },
 };
 

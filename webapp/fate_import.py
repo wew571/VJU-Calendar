@@ -503,11 +503,11 @@ def parse_time_sources(row, columns, excel_row):
         if len(days) > 1 and len(starts) == len(ends) == 1:
             repeat_review = True
             starts, ends = starts * len(days), ends * len(days)
-            warn("Nhiều ngày cùng một khoảng tiết. Kiểm tra các buổi trước khi nhập.")
+            warn(f"Nhiều ngày cùng khoảng tiết {fields[1]}–{fields[2]}. Xác nhận các buổi trước khi nhập hoặc tách mỗi buổi 1 dòng.")
         if len(days) == 1 and len(starts) == len(ends) > 1:
             days = days * len(starts)
         if not (len(days) == len(starts) == len(ends)) or any(not isinstance(n, int) for col in parts for n in col):
-            warn(f"Thiếu hoặc lệch dữ liệu thứ và tiết {fields}. Cần xác nhận.")
+            warn(f"Thiếu hoặc lệch dữ liệu (Thứ='{fields[0]}', Tiết đầu='{fields[1]}', Tiết cuối='{fields[2]}'). Điền đủ 3 ô khớp từng buổi hoặc để trống cả 3 để tự xếp.")
         else:
             items = [(d - 2, a, b) for d, a, b in zip(days, starts, ends)]
             meetings = _hop_le(items)
@@ -653,7 +653,14 @@ def read_rows(source):
 
     sheet_name, layout, err = detect_sheet(wb)
     if err:
+        cohort_res = _read_cohort_sheets_workbook(wb)
+        if cohort_res is not None:
+            wb.close()
+            return cohort_res, None
+        grid_res = _read_grid_workbook(wb)
         wb.close()
+        if grid_res is not None:
+            return grid_res, None
         return None, err
 
     sh = wb[sheet_name]
@@ -748,7 +755,7 @@ def read_rows(source):
         source = parse_time_sources(row, layout, excel_row)
         week_text = _text(col(row, "weekPattern"))
         note = _text(col(row, "notes"))
-        if not week_text and re.search(r"\b(tuần|tuan|weeks?)\b", note, re.I):
+        if not week_text and _note_has_week_pattern(note):
             week_text = note
         pattern = parse_week(week_text)
         if pattern == "review":
@@ -919,6 +926,539 @@ def read_rows(source):
         },
         "rows": rows, "skipped": skipped, "warnings": warnings,
     }, None
+
+
+_GRID_PERIOD_RE = re.compile(r"^ti[eế]t\s*(\d+)$", re.I)
+_GRID_DAY_RE = re.compile(r"^(?:th[uứ]\s*|t)([2-7])$", re.I)
+_GRID_COURSE_CODE_RE = re.compile(r"\(([A-Z]{2,}[A-Z0-9._-]*\d+[A-Z0-9._-]*)\)\s*$")
+_GRID_TEACHER_TAG_RE = re.compile(r"\s*\(GV#\d+\)\s*$", re.I)
+_GRID_DURATION_LINE_RE = re.compile(r"^(\d+)\s*ti[eế]t(?:\s*[·•\-]\s*(.*))?$", re.I)
+_GRID_HC_RE = re.compile(r"×\s*(\d+)")
+_GRID_LOC_WARN_RE = re.compile(r"\s*⚠.*$")
+_GRID_ICON_RE = re.compile(r"[📌⚠!]+")
+
+
+def _grid_day_index(val):
+    s = _chuan(val)
+    if s in ("cn", "chủ nhật", "chu nhat"):
+        return 6
+    m = _GRID_DAY_RE.match(s)
+    return int(m.group(1)) - 2 if m else None
+
+
+def _parse_grid_cell(text, span_rows):
+    """Tach noi dung mot o luoi (dinh dang fate_export_luoi._noi_dung_o)."""
+    lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
+    if not lines:
+        return None
+
+    dong1 = lines[0]
+    parts1 = re.split(r"\s*[·•]\s*", dong1, maxsplit=1)
+    left1 = parts1[0]
+    hc_match = _GRID_HC_RE.search(left1)
+    hc_count = int(hc_match.group(1)) if hc_match else 0
+    class_code = " ".join(_GRID_ICON_RE.sub(" ", _GRID_HC_RE.sub(" ", left1)).split())
+    if re.fullmatch(r"#\d+", class_code):
+        class_code = ""
+
+    rest = lines[1:]
+    duration = span_rows
+    location = ""
+    if rest:
+        dm = _GRID_DURATION_LINE_RE.match(rest[-1])
+        if dm:
+            if span_rows <= 1:
+                duration = max(1, int(dm.group(1)))
+            loc_raw = (dm.group(2) or "").strip()
+            location = _GRID_LOC_WARN_RE.sub("", loc_raw).strip()
+            rest = rest[:-1]
+
+    course_name = ""
+    course_code = ""
+    teacher_name = ""
+    if len(rest) == 1:
+        course_name = rest[0]
+    elif len(rest) >= 2:
+        course_name = " ".join(rest[:-1])
+        teacher_name = rest[-1]
+
+    cm = _GRID_COURSE_CODE_RE.search(course_name)
+    if cm:
+        course_code = cm.group(1)
+        course_name = course_name[:cm.start()].strip()
+
+    teacher_name = _GRID_TEACHER_TAG_RE.sub("", teacher_name).strip()
+    chua_phan_cong = (not teacher_name) or _is_placeholder(teacher_name)
+    if not course_name:
+        course_name = class_code or "(chưa đặt tên học phần)"
+
+    return {
+        "classCode": class_code,
+        "courseCode": course_code,
+        "courseName": course_name,
+        "teacherName": teacher_name or "(Chưa phân công)",
+        "chuaPhanCong": chua_phan_cong,
+        "duration": max(1, duration),
+        "location": location,
+        "hcCount": hc_count,
+    }
+
+
+_NOTE_WEEK_PATTERN_RE = re.compile(
+    r"(?:tu[aầ]n\s*(?:l[eẻ]|ch[aẵ]n|đ[aầ]u|dau|sau|cu[oố]i|cuoi|th[uứ]|thu|\d+(?!\s*(?:bu[oổ]i|ti[eế]t|l[aầ]n|gi[oờ])))"
+    r"|\d+\s*tu[aầ]n\s*(?:đ[aầ]u|dau|sau|cu[oố]i|cuoi)"
+    r"|t[uừ]\s*tu[aầ]n|c[aá]c\s*tu[aầ]n"
+    r"|trong\s*\d+\s*tu[aầ]n"
+    r"|(?:odd|even)\s*weeks?|weeks?\s*\d)",
+    re.I,
+)
+
+
+def _note_has_week_pattern(note):
+    """Chi lay ghi chu vao week_text khi no mo ta tuan hoc cu the (le/chan/dot),
+    bo qua tan suat kieu 'Xep 3 tiet/tuan' hay '1 tuan 2 buoi'."""
+    return bool(note and _NOTE_WEEK_PATTERN_RE.search(note))
+
+
+_COHORT_SHEET_RE = re.compile(r"^fate\s*(\d{4})$", re.I)
+_COHORT_PROG_HDR_RE = re.compile(r"^([A-Z]{2,6})(?:\s*\((\d+)\)|\s*$)")
+_COHORT_DAY_RE = re.compile(r"th[uứ]\s*([2-7])|mon|tue|wed|thu|fri|sat|ch[uủ]\s*nh[aậ]t|\bcn\b", re.I)
+_COHORT_ROOM_HL_RE = re.compile(r"\b(?:QG-[A-Z0-9-]+|G[ĐD][\s-]*\d{3,4}[A-Z]?)\b", re.I)
+_COHORT_ROOM_MD_RE = re.compile(r"\bM[ĐD][\s-]*\d{3,4}[A-Z]?\b", re.I)
+_COHORT_CLASS_SUFFIX_RE = re.compile(r"(?:\s*[_.]\s*|\s+HP\s*|\s+)(\d+)\s*$", re.I)
+
+
+def _cohort_day_index(val):
+    s = _chuan(val)
+    if not s:
+        return None
+    if "chủ nhật" in s or "chu nhat" in s or re.search(r"\bcn\b|\bsun\b", s):
+        return 6
+    m = re.search(r"th[uứ]\s*([2-7])", s)
+    if m:
+        return int(m.group(1)) - 2
+    for key, idx in (("mon", 0), ("tue", 1), ("wed", 2), ("thu", 3), ("fri", 4), ("sat", 5)):
+        if re.search(rf"\b{key}\b", s):
+            return idx
+    return None
+
+
+def _read_email_directory(wb):
+    """Doc tab 'Email giang vien' (neu co) de dien don vi & email GV ngoai VJU."""
+    directory = {}
+    for name in wb.sheetnames:
+        if "email" not in _chuan(name):
+            continue
+        sh = wb[name]
+        for r in range(1, (sh.max_row or 0) + 1):
+            tname = _text(sh.cell(r, 5).value)
+            if not tname or _chuan(tname) in ("họ và tên", "ho va ten"):
+                continue
+            title = _text(sh.cell(r, 4).value)
+            org = _text(sh.cell(r, 6).value)
+            email = _text(sh.cell(r, 7).value)
+            full = f"{title} {tname}".strip() if title else tname
+            k = khoa_gv(full)
+            if k and k not in directory:
+                directory[k] = {"org": org, "email": email, "title": title}
+    return directory
+
+
+def _parse_cohort_cell(text, email_dir):
+    """Tach mot o lich tren tab FATE2026..2023 thanh thong tin lop chuan hoa."""
+    lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
+    if not lines:
+        return None
+    joined = " | ".join(lines)
+    low = _chuan(joined)
+
+    # Bo qua dong ghi chu/header trong vung cuoi
+    if low.startswith(("danh sách các học phần", "tổng số tín chỉ")):
+        return None
+
+    course_line = lines[0]
+    teacher_line = ""
+    room_line = ""
+    for ln in lines[1:]:
+        l_low = _chuan(ln)
+        if (_COHORT_ROOM_HL_RE.search(ln) or _COHORT_ROOM_MD_RE.search(ln)
+                or re.fullmatch(r"\(?online\)?", l_low) or "phòng" in l_low and re.search(r"\d", ln)
+                or re.match(r"^(?:hp\s*\d+|lớp\s*\d+|nhóm\s*\d+|tuần\s*\d+)\b", l_low)):
+            room_line = f"{room_line} {ln}".strip()
+        elif not teacher_line:
+            teacher_line = ln
+        else:
+            room_line = f"{room_line} {ln}".strip()
+
+    is_phong_dt = "phòng đào tạo" in low or "phòng đt" in low or "hướng dẫn của phòng đt" in low
+    is_online = bool(re.search(r"\bonline\b", low))
+    is_lms = "lms" in low
+    is_hybrid = bool(re.search(r"trực tiếp|\boff\b|offline|hybrid|xen|kết hợp", low)) or (
+        is_online and bool(_COHORT_ROOM_HL_RE.search(joined) or _COHORT_ROOM_MD_RE.search(joined))
+    )
+
+    if _COHORT_ROOM_HL_RE.search(joined):
+        location = "Hòa Lạc"
+    elif _COHORT_ROOM_MD_RE.search(joined):
+        location = "Mỹ Đình"
+    elif is_online and not is_hybrid:
+        location = "Online"
+    else:
+        location = ""
+
+    if is_lms:
+        teaching_mode = "LMS"
+    elif is_hybrid:
+        teaching_mode = "Online + Trực tiếp"
+    elif is_online:
+        teaching_mode = "Online"
+    else:
+        teaching_mode = "Trực tiếp" if location else ""
+
+    # Tach ten hoc phan & ma phu HP1 / _1 / .1 neu co
+    clean_course = re.sub(r"\s*\((?:lịch học theo hướng dẫn[^)]*|ghép|online|lms)\)\s*", " ", course_line, flags=re.I).strip()
+    clean_course = " ".join(clean_course.split()) or course_line
+
+    # GV
+    teacher_name = ""
+    chua_phan_cong = False
+    teacher_org = ""
+    teacher_email = ""
+    teacher_title = ""
+    if is_phong_dt:
+        teacher_name = "Phòng Đào tạo điều phối"
+        chua_phan_cong = True
+    else:
+        raw_t = re.sub(r"\s*\(online\)\s*$", "", teacher_line, flags=re.I).strip()
+        if not raw_t or _is_placeholder(raw_t):
+            teacher_name = raw_t or "(Chưa phân công)"
+            chua_phan_cong = True
+        else:
+            names = _split_names(raw_t)
+            if names:
+                teacher_name = names[0]
+                meta = email_dir.get(khoa_gv(teacher_name))
+                if meta:
+                    teacher_org = meta["org"]
+                    teacher_email = meta["email"]
+                    # Avoid doubling "PGS. TS. PGS. TS. ..." when cell already includes the title.
+                    teacher_title = "" if _PERSON_TITLE_RE.match(teacher_name) else meta["title"]
+            else:
+                teacher_name = raw_t
+                chua_phan_cong = True
+
+    co_teachers = []
+    if not chua_phan_cong and teacher_line:
+        all_names = _split_names(re.sub(r"\s*\(online\)\s*$", "", teacher_line, flags=re.I))
+        co_teachers = all_names[1:]
+
+    return {
+        "courseName": clean_course,
+        "teacherName": teacher_name,
+        "chuaPhanCong": chua_phan_cong,
+        "coTeacherNames": co_teachers,
+        "teacherOrg": teacher_org,
+        "teacherEmail": teacher_email,
+        "teacherTitle": teacher_title,
+        "location": location,
+        "teachingMode": teaching_mode,
+        "notes": room_line or (joined if ("ghép" in low or "hướng dẫn" in low) else ""),
+    }
+
+
+def _read_cohort_sheets_workbook(wb):
+    """Doc Google Sheet/Excel chia tab theo khoa (FATE2026..2023) + tab Email GV."""
+    from domain.programs import _chuan_ma_ctdt
+
+    cohort_sheets = []
+    for name in wb.sheetnames:
+        m = _COHORT_SHEET_RE.match(name.strip())
+        if m:
+            cohort_sheets.append((name, f"VJU{m.group(1)}"))
+    if not cohort_sheets:
+        return None
+
+    email_dir = _read_email_directory(wb)
+    rows, warnings = [], []
+    tabs_used = []
+    for sheet_name, cohort in cohort_sheets:
+        sh = wb[sheet_name]
+        # Tim hang tieu de ma CTDT (uu tien hang co 'Day' + 'Session', tranh nhan nham hang ten day du co 'Khoa ...')
+        hdr_row = None
+        for r in range(1, min(8, (sh.max_row or 0) + 1)):
+            c1 = _chuan(sh.cell(r, 1).value)
+            c2 = _chuan(sh.cell(r, 2).value)
+            if c1 == "day" and c2 == "session":
+                hdr_row = r
+                break
+        if hdr_row is None:
+            for r in range(1, min(8, (sh.max_row or 0) + 1)):
+                c1 = _chuan(sh.cell(r, 1).value)
+                c2 = _chuan(sh.cell(r, 2).value)
+                if c1 == "day" or c2 == "session":
+                    hdr_row = r
+                    break
+        if hdr_row is None:
+            continue
+
+        col_info = {}  # col -> (program_code, headcount)
+        for rng in sh.merged_cells.ranges:
+            if rng.min_row <= hdr_row <= rng.max_row and rng.min_col >= 4:
+                raw_h = _text(sh.cell(rng.min_row, rng.min_col).value)
+                pm = _COHORT_PROG_HDR_RE.match(raw_h)
+                if pm:
+                    prog = _chuan_ma_ctdt(pm.group(1))
+                    hc = int(pm.group(2)) if pm.group(2) else None
+                    for c in range(rng.min_col, rng.max_col + 1):
+                        col_info[c] = (prog, hc)
+        for c in range(4, (sh.max_column or 0) + 1):
+            if c in col_info:
+                continue
+            raw_h = _text(sh.cell(hdr_row, c).value)
+            pm = _COHORT_PROG_HDR_RE.match(raw_h)
+            if pm:
+                col_info[c] = (_chuan_ma_ctdt(pm.group(1)), int(pm.group(2)) if pm.group(2) else None)
+        if not col_info:
+            continue
+
+        row_day, row_period = {}, {}
+        cur_day = None
+        stop_row = sh.max_row or 0
+        for r in range(hdr_row + 1, (sh.max_row or 0) + 1):
+            dv = _text(sh.cell(r, 1).value)
+            sv = _text(sh.cell(r, 2).value)
+            if "danh sách các học phần" in _chuan(dv) or "danh sách các học phần" in _chuan(sv):
+                stop_row = r - 1
+                break
+            di = _cohort_day_index(dv)
+            if di is not None:
+                cur_day = di
+            pnum = _num(sv)
+            if cur_day is not None and isinstance(pnum, int) and 1 <= pnum <= MAX_TIET:
+                row_day[r] = cur_day
+                row_period[r] = pnum
+
+        merge_span = {}
+        skip_cells = set()
+        for rng in sh.merged_cells.ranges:
+            if rng.min_row <= hdr_row or rng.min_row > stop_row or rng.min_col < 4:
+                continue
+            merge_span[(rng.min_row, rng.min_col)] = (rng.max_row, rng.max_col)
+            for rr in range(rng.min_row, rng.max_row + 1):
+                for cc in range(rng.min_col, rng.max_col + 1):
+                    if (rr, cc) != (rng.min_row, rng.min_col):
+                        skip_cells.add((rr, cc))
+
+        count_before = len(rows)
+        for r in sorted(row_period):
+            for c in sorted(col_info):
+                if (r, c) in skip_cells:
+                    continue
+                raw = _text(sh.cell(r, c).value)
+                if not raw:
+                    continue
+                parsed = _parse_cohort_cell(raw, email_dir)
+                if not parsed:
+                    continue
+                end_r, end_c = merge_span.get((r, c), (r, c))
+                # Dem so tiet that trong vung gop doc (bo qua dong nghi trua '-')
+                p_nums = [row_period[rr] for rr in range(r, end_r + 1) if rr in row_period]
+                if not p_nums:
+                    continue
+                p_start, p_end = min(p_nums), max(p_nums)
+                duration = p_end - p_start + 1
+
+                # Hop tat ca CTDT nam trong vung gop ngang
+                progs = []
+                total_sv = 0
+                seen_prog = set()
+                for cc in range(c, end_c + 1):
+                    if cc not in col_info:
+                        continue
+                    prog, hc = col_info[cc]
+                    if prog not in seen_prog:
+                        seen_prog.add(prog)
+                        progs.append(prog)
+                        if hc:
+                            total_sv += hc
+                program_str = "+".join(sorted(progs)) or "Chung"
+
+                rows.append({
+                    "excelRow": r,
+                    "weekPattern": "all", "weekText": "",
+                    "courseCode": "",
+                    "courseName": parsed["courseName"],
+                    "credits": None,
+                    "classCode": "",
+                    "soTiet": duration, "soTietTho": "",
+                    "ltCredits": None, "thCredits": None,
+                    "cohort": cohort,
+                    "program": program_str,
+                    "expectedStudents": total_sv or None,
+                    "teacherTitle": parsed["teacherTitle"],
+                    "teacherName": parsed["teacherName"],
+                    "chuaPhanCong": parsed["chuaPhanCong"],
+                    "coTeacherNames": parsed["coTeacherNames"],
+                    "coTeacherEmails": [""] * len(parsed["coTeacherNames"]),
+                    "coTeacherPhones": [""] * len(parsed["coTeacherNames"]),
+                    "coTeacherOrgs": [""] * len(parsed["coTeacherNames"]),
+                    "teacherOrg": parsed["teacherOrg"],
+                    "teacherEmail": parsed["teacherEmail"],
+                    "teacherPhone": "",
+                    "teachingHoursLt": None, "teachingHoursTh": None,
+                    "location": parsed["location"],
+                    "teachingMode": parsed["teachingMode"],
+                    "language": "",
+                    "otherRequirements": "",
+                    "notes": parsed["notes"],
+                    "coordinatorOverride": "",
+                    "prevTeacherName": "", "prevTeacherOrg": "",
+                    "timeSourceInfo": {
+                        "sheet": sheet_name, "row": r, "index": 0,
+                        "missingClassAndProgram": False,
+                        "count": 1, "cells": [f"{openpyxl.utils.get_column_letter(c)}{r}"],
+                        "repeatReview": False, "hints": [],
+                    },
+                    "day": row_day[r], "periodStart": p_start, "periodEnd": p_end,
+                    "autoSchedule": False, "duration": duration,
+                })
+        if len(rows) > count_before:
+            tabs_used.append(f"{sheet_name} ({len(rows) - count_before})")
+
+    if not rows:
+        return None
+    warnings.append({
+        "row": 1, "kind": "cohort_sheet_import",
+        "detail": f"Đọc {len(rows)} buổi từ {', '.join(tabs_used)}",
+    })
+    return {
+        "sheet": ", ".join(name for name, _ in cohort_sheets),
+        "sourceKind": "cohort_sheet",
+        "columns": {},
+        "rows": rows, "skipped": [], "warnings": warnings,
+    }
+
+
+def _read_grid_workbook(wb):
+    """Doc file Excel dang LUOI (xuat boi fate_export_luoi.py) thanh cung khuon
+    ket qua voi read_rows(). Tra ve None neu khong nhan dien duoc luoi."""
+    for sheet_name in wb.sheetnames:
+        sh = wb[sheet_name]
+        header_row = None
+        col_to_day = {}
+        max_scan = min(20, sh.max_row or 0)
+        for r in range(1, max_scan + 1):
+            if _chuan(sh.cell(r, 1).value) != "tiet" and _chuan(sh.cell(r, 1).value) != "tiết":
+                continue
+            found = {}
+            for rng in sh.merged_cells.ranges:
+                if rng.min_row <= r <= rng.max_row and rng.min_col >= 2:
+                    di = _grid_day_index(sh.cell(rng.min_row, rng.min_col).value)
+                    if di is not None:
+                        for c in range(rng.min_col, rng.max_col + 1):
+                            found[c] = di
+            for c in range(2, (sh.max_column or 0) + 1):
+                if c in found:
+                    continue
+                di = _grid_day_index(sh.cell(r, c).value)
+                if di is not None:
+                    found[c] = di
+            if len(set(found.values())) >= 2:
+                header_row = r
+                col_to_day = found
+                break
+        if header_row is None:
+            continue
+
+        row_to_period = {}
+        for r in range(header_row + 1, (sh.max_row or 0) + 1):
+            pm = _GRID_PERIOD_RE.match(_chuan(sh.cell(r, 1).value))
+            if pm:
+                row_to_period[r] = int(pm.group(1))
+        if not row_to_period:
+            continue
+
+        merge_span = {}
+        skip_cells = set()
+        for rng in sh.merged_cells.ranges:
+            if rng.max_row <= header_row or rng.min_col < 2:
+                continue
+            merge_span[(rng.min_row, rng.min_col)] = rng.max_row - rng.min_row + 1
+            for rr in range(rng.min_row, rng.max_row + 1):
+                for cc in range(rng.min_col, rng.max_col + 1):
+                    if (rr, cc) != (rng.min_row, rng.min_col):
+                        skip_cells.add((rr, cc))
+
+        rows, warnings = [], []
+        for r in sorted(row_to_period):
+            p_start = row_to_period[r]
+            for c in sorted(col_to_day):
+                if (r, c) in skip_cells:
+                    continue
+                raw = _text(sh.cell(r, c).value)
+                if not raw:
+                    continue
+                parsed = _parse_grid_cell(raw, merge_span.get((r, c), 1))
+                if not parsed:
+                    continue
+                day = col_to_day[c]
+                p_end = p_start + parsed["duration"] - 1
+                if p_end > MAX_TIET:
+                    warnings.append({
+                        "row": r, "kind": "gio_ngoai_pham_vi_tiet",
+                        "detail": f"{_session_label((day, p_start, p_end))} — tiết lớn hơn {MAX_TIET}",
+                    })
+                if parsed["hcCount"] > 1:
+                    warnings.append({
+                        "row": r, "kind": "grid_hoc_chung",
+                        "detail": f"“{parsed['classCode'] or parsed['courseName']}” (×{parsed['hcCount']})",
+                    })
+                rows.append({
+                    "excelRow": r,
+                    "weekPattern": "all", "weekText": "",
+                    "courseCode": parsed["courseCode"],
+                    "courseName": parsed["courseName"],
+                    "credits": None,
+                    "classCode": parsed["classCode"],
+                    "soTiet": parsed["duration"],
+                    "soTietTho": "",
+                    "ltCredits": None, "thCredits": None,
+                    "cohort": "", "program": "Chung",
+                    "expectedStudents": None,
+                    "teacherTitle": "",
+                    "teacherName": parsed["teacherName"],
+                    "chuaPhanCong": parsed["chuaPhanCong"],
+                    "coTeacherNames": [], "coTeacherEmails": [],
+                    "coTeacherPhones": [], "coTeacherOrgs": [],
+                    "teacherOrg": "", "teacherEmail": "", "teacherPhone": "",
+                    "teachingHoursLt": None, "teachingHoursTh": None,
+                    "location": parsed["location"],
+                    "teachingMode": "", "language": "",
+                    "otherRequirements": "", "notes": "",
+                    "coordinatorOverride": "",
+                    "prevTeacherName": "", "prevTeacherOrg": "",
+                    "timeSourceInfo": {
+                        "sheet": sheet_name, "row": r, "index": 0,
+                        "missingClassAndProgram": not parsed["classCode"],
+                        "count": 1, "cells": [f"{openpyxl.utils.get_column_letter(c)}{r}"],
+                        "repeatReview": False, "hints": [],
+                    },
+                    "day": day, "periodStart": p_start, "periodEnd": p_end,
+                    "autoSchedule": False, "duration": parsed["duration"],
+                })
+
+        if rows:
+            warnings.insert(0, {
+                "row": header_row, "kind": "grid_import",
+                "detail": f"Đọc {len(rows)} buổi từ lưới “{sheet_name}”",
+            })
+            return {
+                "sheet": sheet_name,
+                "sourceKind": "grid",
+                "columns": {},
+                "rows": rows, "skipped": [], "warnings": warnings,
+            }
+    return None
 
 
 def summarize(result):

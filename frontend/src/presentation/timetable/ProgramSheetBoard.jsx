@@ -6,11 +6,17 @@
 // Du lieu do adapters/programSheet.js dung (gom o, gop doc, chong gio).
 // Keo-tha van hoat dong: tha vao o bat ky = dat buoi bat dau tai (ngay, tiet)
 // cua hang do - cot chuong trinh chi la cach nhom de nhin, khong doi ngu nghia.
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Pin, TriangleAlert } from "lucide-react";
 import { getColor } from "../../adapters/colorPalette";
 import { groupKeyOf, statusKeyOf, STATUS_COLORS } from "../../adapters/colorGrouping";
-import { dungSheetChuongTrinh, gioTiet } from "../../adapters/programSheet";
+import {
+  danhSachKhoa,
+  dungSheetChuongTrinh,
+  gioTiet,
+  NOON_BREAK_AFTER,
+  NOON_BREAK_TIME,
+} from "../../adapters/programSheet";
 import { cn } from "@/lib/utils";
 
 // Be rong 3 cot dinh ben trai (Ngay | Tiet | Gio) - khop --stick-l-* trong
@@ -90,10 +96,15 @@ export default function ProgramSheetBoard({
 }) {
   const dragEnabled = !!onMoveLesson;
   const [dragOver, setDragOver] = useState(null); // `${day}-${period}`
+  const [cohortTab, setCohortTab] = useState("");
+  const cohorts = useMemo(() => danhSachKhoa(lessons), [lessons]);
+  const activeCohort = cohorts.includes(cohortTab) ? cohortTab : "";
   const sheet = useMemo(
-    () => dungSheetChuongTrinh(lessons, numDays, slotsPerDay),
-    [lessons, numDays, slotsPerDay],
+    () => dungSheetChuongTrinh(lessons, numDays, slotsPerDay, activeCohort || null),
+    [lessons, numDays, slotsPerDay, activeCohort],
   );
+  const showNoon = slotsPerDay > NOON_BREAK_AFTER;
+  const dayRowSpan = slotsPerDay + (showNoon ? 1 : 0);
   // It cot (loc ve 1-vai chuong trinh): moi cot gian rat rong - bat "roomy" de
   // hang cao hon, chu lon hon, doc nhu sheet giay cho 1 nganh thay vi bang mat
   // do toan khoa.
@@ -118,7 +129,35 @@ export default function ProgramSheetBoard({
       : {};
 
   return (
-    <div className="prog-sheet-wrap">
+    <div className="prog-sheet-shell">
+      {cohorts.length > 1 && (
+        <div className="prog-sheet-tabbar">
+          <div className="prog-sheet-tabs" role="tablist" aria-label="Chọn khóa">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!activeCohort}
+              className={cn("prog-sheet-tab", !activeCohort && "active")}
+              onClick={() => setCohortTab("")}
+            >
+              Tất cả khóa
+            </button>
+            {cohorts.map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={activeCohort === k}
+                className={cn("prog-sheet-tab", activeCohort === k && "active")}
+                onClick={() => setCohortTab(k)}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="prog-sheet-wrap">
       <table className={cn("prog-sheet", roomy && "roomy")}>
         <colgroup>
           <col style={{ width: W_NGAY }} />
@@ -142,7 +181,7 @@ export default function ProgramSheetBoard({
           <tr>
             {sheet.columns.map((c) => (
               <th key={c.key} className="stick-t prog">
-                {c.program}
+                {c.program}{c.headcount ? ` (${c.headcount})` : ""}
               </th>
             ))}
           </tr>
@@ -150,50 +189,70 @@ export default function ProgramSheetBoard({
         <tbody>
           {sheet.days.map((tenNgay, di) =>
             Array.from({ length: slotsPerDay }, (_, p) => (
-              <tr key={`${di}-${p}`}>
-                {p === 0 && (
-                  <td className="stick-l day-label" rowSpan={slotsPerDay}>
-                    {tenNgay}
-                  </td>
-                )}
-                <td className="stick-l tiet">Tiết {p + 1}</td>
-                <td className="stick-l gio">{gioTiet(p)}</td>
-                {sheet.columns.map((col) => {
-                  if (sheet.covered.has(`${col.key}|${di}|${p}`)) return null;
-                  const cKey = sheet.cellKey(col, di, p);
-                  const cell = sheet.cells.get(cKey);
-                  return (
-                    <td
-                      key={col.key}
-                      rowSpan={cell ? sheet.rowspan.get(cKey) : 1}
-                      className={cn(
-                        "prog-cell",
-                        dragOver === `${di}-${p}` && "drag-over",
-                      )}
-                      {...dropHandlers(di, p)}
-                    >
-                      <div className="prog-cell-stack">
-                        {cell?.lessons.map((l) => (
-                          <SheetLesson
-                            key={l.id}
-                            lesson={l}
-                            colorBy={colorBy}
-                            dragEnabled={dragEnabled}
-                            dim={
-                              searchState === "none"
-                              || (searchState === "match" && hasHighlight && !highlightedIds.has(l.id))
-                            }
-                          />
-                        ))}
-                      </div>
+              <Fragment key={`${di}-${p}`}>
+                <tr>
+                  {p === 0 && (
+                    <td className="stick-l day-label" rowSpan={dayRowSpan}>
+                      {tenNgay}
                     </td>
-                  );
-                })}
-              </tr>
+                  )}
+                  <td className="stick-l tiet">Tiết {p + 1}</td>
+                  <td className="stick-l gio">{gioTiet(p)}</td>
+                  {sheet.columns.map((col) => {
+                    if (sheet.covered.has(`${col.key}|${di}|${p}`)) return null;
+                    const cKey = sheet.cellKey(col, di, p);
+                    const cell = sheet.cells.get(cKey);
+                    return (
+                      <td
+                        key={col.key}
+                        rowSpan={cell ? sheet.rowspan.get(cKey) : 1}
+                        className={cn(
+                          "prog-cell",
+                          dragOver === `${di}-${p}` && "drag-over",
+                        )}
+                        {...dropHandlers(di, p)}
+                      >
+                        <div className="prog-cell-stack">
+                          {cell?.lessons.map((l) => (
+                            <SheetLesson
+                              key={l.id}
+                              lesson={l}
+                              colorBy={colorBy}
+                              dragEnabled={dragEnabled}
+                              dim={
+                                searchState === "none"
+                                || (searchState === "match" && hasHighlight && !highlightedIds.has(l.id))
+                              }
+                            />
+                          ))}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+                {showNoon && p + 1 === NOON_BREAK_AFTER && (
+                  <tr className="noon-break">
+                    <td className="stick-l tiet">-</td>
+                    <td className="stick-l gio">{NOON_BREAK_TIME}</td>
+                    <td colSpan={Math.max(1, sheet.columns.length)} className="noon-cell">
+                      <span className="noon-label">Nghỉ trưa</span>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             )),
           )}
         </tbody>
       </table>
+      {sheet.phongDtCourses.length > 0 && (
+        <div className="prog-sheet-footer">
+          <strong>Học phần do Phòng Đào tạo / đơn vị khác tổ chức:</strong>{" "}
+          {sheet.phongDtCourses
+            .map((c) => (c.credits ? `${c.name} (${c.credits} TC)` : c.name))
+            .join(" · ")}
+        </div>
+      )}
+      </div>
     </div>
   );
 }

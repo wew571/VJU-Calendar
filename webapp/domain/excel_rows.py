@@ -9,6 +9,8 @@ pending_section_ids, room_type... deu do cung mot doan code sinh ra. Neu sau nay
 sua luat o do thi ca hai duong deu doi theo.
 """
 
+import re
+
 import fate_import
 import scheduler_core as sc
 from domain.excel_trung import bo_dong_nhap_trung
@@ -21,6 +23,18 @@ from state import DAY_LABELS_VN
 
 # Bo dong nhap trung nam o domain/excel_trung.py; bao cao xem truoc o
 # domain/excel_preview.py - xem docstring cua tung file.
+
+
+_ONE_PERIOD_OK_RE = re.compile(r"\bonline\b|\b1\s*ti[eế]t\b", re.I)
+
+
+def _chuan_don_vi(org):
+    s = fate_import._chuan(org)
+    s = re.sub(r"[.,;:()\-–—]+", " ", s)
+    s = re.sub(r"\bđh\b", "đại học", s)
+    s = re.sub(r"\bdh\b", "dai hoc", s)
+    s = re.sub(r"\s+(?:đhqghn|dhqghn|vnu)$", "", s)
+    return " ".join(s.split())
 
 
 def build_manual_data_from_rows(rows):
@@ -84,7 +98,7 @@ def build_manual_data_from_rows(rows):
                 bien_the.setdefault(t["id"], {t["name"]}).add(name)
                 if len(name) > len(t["name"]):
                     t["name"] = name  # ban ghi day du hon (thuong la co hoc ham)
-            if org and org != t["org"]:
+            if org and _chuan_don_vi(org) != _chuan_don_vi(t["org"]):
                 if t["org"]:
                     org_khac.setdefault(t["id"], {t["org"]}).add(org)
                 else:
@@ -92,6 +106,8 @@ def build_manual_data_from_rows(rows):
                     # va phan loai lai GUEST/RESIDENT theo no.
                     t["org"] = org
                     t["type"] = loai_gv(org, t["name"])
+            elif org and len(org) > len(t["org"] or "") and t["org"]:
+                t["org"] = org
             # Cac truong con lai: lap day cho nao con trong.
             for field, val in (("title", title), ("email", email), ("phone", phone)):
                 if not t[field] and val:
@@ -244,21 +260,28 @@ def build_manual_data_from_rows(rows):
                 ),
             })
         elif time_info is not None and time_info["day"] > sc.max_day_index(teacher["type"]):
-            # Gio da chot -> GIU NGUYEN, nhung phai noi ra: day la ngoai le so voi
-            # quy dinh (thinh giang toi Thu 7, co huu toi Thu 6).
+            # Gio da chot -> GIU NGUYEN, nhung phai noi ro yeu cau xac nhan GV (nhat la Thu 7).
             loai = "Thỉnh giảng" if teacher["type"] == "GUEST" else "Cơ hữu"
-            canh_bao.append({
-                "row": r["excelRow"], "kind": "ngay_ngoai_quy_dinh_giu_nguyen",
-                "detail": (
+            if time_info["day"] == 5:
+                detail = (
+                    f"{loai} “{r['teacherName']}” có lịch Thứ 7 — cần liên hệ và xác nhận "
+                    "giảng viên đồng ý trước khi chốt (tạm giữ giờ từ file)"
+                )
+            else:
+                detail = (
                     f"{loai} “{r['teacherName']}” dạy {DAY_LABELS_VN[time_info['day']]} — "
                     f"ngoài quy định ({loai} chỉ tới "
                     f"{DAY_LABELS_VN[sc.max_day_index(teacher['type'])]}), "
                     f"nhưng GIỮ NGUYÊN vì là giờ đã chốt trong file"
-                ),
+                )
+            canh_bao.append({
+                "row": r["excelRow"], "kind": "ngay_ngoai_quy_dinh_giu_nguyen",
+                "detail": detail,
             })
-        if r["duration"] and r["duration"] < SO_TIET_TOI_THIEU:
+        if (r["duration"] and r["duration"] < SO_TIET_TOI_THIEU
+                and not _ONE_PERIOD_OK_RE.search(f"{r.get('teachingMode', '')} {r.get('notes', '')}")):
             # GIU NGUYEN gio trong file (do la gio da chot), chi noi ra: mot buoi
-            # 1 tiet gan nhu chac chan la go nham Tiet dau/Tiet cuoi.
+            # 1 tiet khong giai thich gan nhu chac chan la go nham Tiet dau/Tiet cuoi.
             canh_bao.append({
                 "row": r["excelRow"], "kind": "so_tiet_qua_ngan",
                 "detail": (f"“{r['classCode'] or str(r['courseName'])[:30]}” — tiết "
