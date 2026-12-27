@@ -1327,6 +1327,34 @@ def _read_cohort_sheets_workbook(wb):
 
     if not rows:
         return None
+    # Merge identical classes written across non-adjacent columns/tabs (e.g. "Luật và Xã hội"
+    # in BCSE + "Luật và Xã hội (ghép với BCSE)" in MJM with the same teacher and exact slot).
+    merged_rows, by_session = [], {}
+    for row in rows:
+        if row["chuaPhanCong"] or not row["teacherName"]:
+            merged_rows.append(row)
+            continue
+        base_course = _chuan(re.sub(r"\s*\((?:ghép|học ghép)[^)]*\)\s*", " ", row["courseName"], flags=re.I))
+        base_course = " ".join(base_course.split())
+        tkey = tuple(sorted(khoa_gv(n) for n in [row["teacherName"], *row["coTeacherNames"]] if n))
+        loc_key = _chuan(row["location"])
+        skey = (base_course, tkey, row["day"], row["periodStart"], row["periodEnd"])
+        existing = by_session.get(skey)
+        if existing and (not loc_key or not _chuan(existing["location"]) or loc_key == _chuan(existing["location"])):
+            progs = sorted({*existing["program"].split("+"), *row["program"].split("+")} - {""})
+            cohorts = sorted({*existing["cohort"].split("+"), *row["cohort"].split("+")} - {""})
+            existing["program"] = "+".join(progs)
+            existing["cohort"] = "+".join(cohorts)
+            if existing["expectedStudents"] or row["expectedStudents"]:
+                existing["expectedStudents"] = (existing["expectedStudents"] or 0) + (row["expectedStudents"] or 0)
+            if not existing["location"] and row["location"]:
+                existing["location"] = row["location"]
+            existing["timeSourceInfo"]["count"] += 1
+            existing["timeSourceInfo"]["cells"].extend(row["timeSourceInfo"]["cells"])
+        else:
+            by_session[skey] = row
+            merged_rows.append(row)
+    rows = merged_rows
     warnings.append({
         "row": 1, "kind": "cohort_sheet_import",
         "detail": f"Đọc {len(rows)} buổi từ {', '.join(tabs_used)}",

@@ -108,7 +108,7 @@ export default function SectionTable({
         x += th.getBoundingClientRect().width;
         // --fz-1 la moc trai cua cot THU HAI (= be rong cot dau), nen ghi sau
         // khi da cong. Cot dau luon left:0, khong can bien.
-        table.style.setProperty(`--fz-${i + 1}`, `${x}px`);
+        table.style.setProperty(`--fz-${i + 1}`, `${Math.floor(x)}px`);
       });
     };
 

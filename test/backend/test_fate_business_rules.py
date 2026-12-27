@@ -137,3 +137,24 @@ def test_cohort_sheet_workbook_imports_with_email_enrichment_and_noon_break():
     assert sc.chuan_dia_diem("GĐ-3101") == "Hòa Lạc"
     assert sc.chuan_dia_diem("GĐ3105") == "Hòa Lạc"
     assert sc.chuan_dia_diem("MĐ-504") == "Mỹ Đình"
+
+
+def test_cohort_sheet_merges_non_adjacent_ghep_classes():
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "FATE2025"
+    ws.cell(1, 4, "Khóa VJU2025")
+    ws.cell(3, 1, "Day"); ws.cell(3, 2, "Session"); ws.cell(3, 3, "Time")
+    ws.cell(3, 4, "BCSE (100)"); ws.cell(3, 5, "ECE (50)"); ws.cell(3, 6, "MJM (40)")
+    ws.cell(4, 1, "Thứ 2 (Mon)"); ws.cell(4, 2, 6); ws.cell(5, 2, 7)
+    ws.cell(4, 4, "Luật và Xã hội\nPGS.TS. Phan Thị Thanh Thủy\nGĐ3102")
+    ws.merge_cells("D4:D5")
+    ws.cell(4, 6, "Luật và Xã hội (ghép với BCSE)\nPGS.TS. Phan Thị Thanh Thủy\nGĐ3102")
+    ws.merge_cells("F4:F5")
+    buf = io.BytesIO(); wb.save(buf); wb.close()
+    res, err = fate_import.read_rows(io.BytesIO(buf.getvalue()))
+    assert err is None
+    assert len(res["rows"]) == 1
+    assert res["rows"][0]["program"] == "BCSE+MJM"
+    assert res["rows"][0]["expectedStudents"] == 140
+    assert res["rows"][0]["location"] == "Hòa Lạc"

@@ -20,7 +20,7 @@ const ROLE_MAP = {
   assistant: { label: 'Trợ lý khoa', tone: 'violet' },
   resident: { label: 'Giảng viên cơ hữu', tone: 'emerald' },
   viewer: { label: 'Xem thôi', tone: 'slate' },
-  tester: { label: 'Tester', tone: 'blue' },
+  tester: { label: 'Kiểm thử', tone: 'blue' },
 };
 function RoleTag({ role, className }) {
   const cfg = ROLE_MAP[role];
@@ -65,8 +65,8 @@ const SECTIONS = [
 const WORKFLOW_STEPS = [
   {
     title: 'Nạp dữ liệu học phần',
-    desc: 'Ứng dụng hiện hỗ trợ nhập tay hoặc nạp Excel. Màn này không được cấp cho hồ sơ vai trò nào vì yêu cầu hiện tại chưa chỉ định ai được phép nhập/sửa dữ liệu lớp học phần.',
-    roles: [],
+    desc: 'Trợ lý khoa nhập tay hoặc nạp Excel (hỗ trợ cả file bảng chuẩn FATE, file lưới đã xuất và workbook nhiều tab khóa) tại màn Dữ liệu học phần.',
+    roles: ['assistant'],
   },
   {
     title: 'Quản lý giảng viên thỉnh giảng',
@@ -111,10 +111,10 @@ const SCREENS = [
   {
     icon: '📋',
     title: 'Dữ liệu học phần',
-    desc: 'Ứng dụng có màn nhập liệu mirror 29 cột Excel, nhưng hiện chưa cấp màn này cho hồ sơ vai trò nào.',
+    desc: 'Bảng quản lý học phần, giảng viên và lớp học phần (mirror 29 cột Excel) dành cho Trợ lý khoa.',
     items: [
-      'Người được phép nhập/sửa học phần và nạp Excel chưa được phân công',
-      'Các hồ sơ vai trò hiện không thấy mục này trên menu',
+      'Nạp file Excel (thay thế hoặc gộp thêm), tải file mẫu Mau-nhap-TKB-FATE.xlsx và xuất danh sách lỗi',
+      'Sửa lớp kèm khoanh màu vị trí cần sửa, gợi ý ô trống nhanh và chốt/bỏ chốt lịch',
     ],
   },
   {

@@ -15,19 +15,19 @@ describe("SubmissionWindowGrid - o dang day", () => {
     fireEvent.pointerUp(window);
     fireEvent.keyDown(busy, { key: " " });
     expect(busy).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("0 ô")).toBeInTheDocument();
+    expect(screen.getByText("0 ô rảnh · 1 ô đang dạy")).toBeInTheDocument();
     fireEvent.pointerDown(cell("Thứ 4 tiết 7"));
     fireEvent.pointerUp(window);
-    expect(screen.getByText("1 ô")).toBeInTheDocument();
+    expect(screen.getByText("1 ô rảnh · 1 ô đang dạy")).toBeInTheDocument();
   });
 
   it("chon ca ngay/cot/keo vung bo qua o dang day va khong luu no", () => {
     const onSave = vi.fn();
     render(<SubmissionWindowGrid {...props} onSave={onSave} saveLabel={() => "Luu"} />);
     fireEvent.click(screen.getByRole("button", { name: "Thứ 4".replace("Thứ ", "T") }));
-    expect(screen.getByText("11 ô")).toBeInTheDocument();
+    expect(screen.getByText("11 ô rảnh · 1 ô đang dạy")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tiết 6" }));
-    expect(screen.getByText("16 ô")).toBeInTheDocument();
+    expect(screen.getByText("16 ô rảnh · 1 ô đang dạy")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Luu" }));
     const slots = onSave.mock.calls[0][0];
     expect(slots).not.toContain(29);
@@ -36,7 +36,7 @@ describe("SubmissionWindowGrid - o dang day", () => {
 
   it("bo o dang day khoi ban nhap khi du lieu cu lo chua no", () => {
     render(<SubmissionWindowGrid {...props} initialSlots={[29, 30]} onSave={() => {}} />);
-    expect(screen.getByText("1 ô")).toBeInTheDocument();
+    expect(screen.getByText("1 ô rảnh · 1 ô đang dạy")).toBeInTheDocument();
     expect(screen.queryByText("chưa lưu")).not.toBeInTheDocument();
   });
 });

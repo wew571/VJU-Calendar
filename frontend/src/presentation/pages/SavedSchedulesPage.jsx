@@ -139,7 +139,11 @@ export default function SavedSchedulesPage({ role, onSubmitted }) {
     {notice && <p role="status" className="rounded-lg bg-muted p-3">{notice}</p>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {!history && !error && <p>Đang tải phương án…</p>}
-    {history?.plans.length === 0 && <p>Chưa có phương án. Xếp thử hoặc kéo thả một buổi để tạo nháp.</p>}
+    {history?.plans.length === 0 && (
+      <div className="glass-panel text-muted-foreground rounded-xl border p-6 text-center text-sm">
+        Chưa có phương án. Xếp thử hoặc kéo thả một buổi để tạo nháp.
+      </div>
+    )}
     {plan && <div className="grid items-start gap-4 xl:grid-cols-[18rem_1fr]">
       <aside className="max-h-[70vh] space-y-2 overflow-auto">
         {history.plans.map(p => <button key={p.planId} disabled={busy} type="button" aria-label={p.name}

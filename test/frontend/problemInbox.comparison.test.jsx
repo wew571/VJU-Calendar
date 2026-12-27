@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { buildScheduleView } from "@/adapters/scheduleView";
+import { buildProblemInbox } from "@/adapters/problemInbox";
 import ScheduleComparison from "@/presentation/schedule/ScheduleComparison";
 import ProblemInbox from "@/presentation/schedule/ProblemInbox";
 
@@ -47,4 +48,34 @@ it("directs an unfinished guest run to the resident step", () => {
   render(<ScheduleComparison report={{ ...comparison, phase: "guest", missingTeachers: [],
     changes: [{ sectionId: 0, reason: "NEXT_PHASE" }] }} canManageData />);
   expect(screen.getByText(/Hãy ghép cơ hữu/)).toBeVisible();
+});
+
+it("does not report phantom teacher clashes for waiting sections or duplicate co-teacher names in DI_LAI", () => {
+  const data = {
+    slotsPerDay: 13,
+    khoiCaHoc: { "hoa lac": [[1, 10]] },
+    teachers: [
+      { id: 1, name: "GV Chinh", type: "GUEST" },
+      { id: 2, name: "GV Dong Giang", type: "GUEST" },
+    ],
+    classes: [
+      { sectionId: 10, courseName: "Mon A", teacherId: 1, teacherIds: [1], teacherName: "GV Chinh", teacherType: "GUEST", day: 0, periodStart: 1, periodEnd: 2, duration: 2, location: "Hòa Lạc", program: "BCSE", cohort: "VJU2026" },
+      { sectionId: 11, courseName: "Mon B", teacherId: 1, teacherIds: [1], teacherName: "GV Chinh", teacherType: "GUEST", day: 0, periodStart: 1, periodEnd: 2, duration: 2, location: "Hòa Lạc", program: "BCSE", cohort: "VJU2026" },
+      { sectionId: 20, courseName: "Mon C1", teacherId: 1, teacherIds: [1, 2], teacherName: "GV Chinh", teacherType: "GUEST", day: 1, periodStart: 1, periodEnd: 2, duration: 2, location: "Hòa Lạc", program: "BCSE", cohort: "VJU2026" },
+      { sectionId: 21, courseName: "Mon C2", teacherId: 1, teacherIds: [1, 2], teacherName: "GV Chinh", teacherType: "GUEST", day: 2, periodStart: 1, periodEnd: 2, duration: 2, location: "Hòa Lạc", program: "BCSE", cohort: "VJU2026" },
+    ],
+  };
+  const guestResult = {
+    overrides: { 20: { slot: 13 }, 21: { slot: 26 } },
+    lessons: [
+      { id: 10, courseName: "Mon A", teacherId: 1, teacherIds: [1], teacherName: "GV Chinh", teacherType: "GUEST", slot: 0, day: 0, period: 0, duration: 2, location: "Hòa Lạc", khuVuc: "hoa lac" },
+      { id: 20, courseName: "Mon C1", teacherId: 1, teacherIds: [1, 2], teacherName: "GV Chinh", teacherType: "GUEST", slot: 13, day: 1, period: 0, duration: 2, location: "Hòa Lạc", khuVuc: "hoa lac" },
+      { id: 21, courseName: "Mon C2", teacherId: 1, teacherIds: [1, 2], teacherName: "GV Chinh", teacherType: "GUEST", slot: 26, day: 2, period: 0, duration: 2, location: "Hòa Lạc", khuVuc: "hoa lac" },
+    ],
+  };
+  const residentResult = { lessons: [], automaticSchedule: { waiting: [{ sectionId: 11 }] } };
+  const inbox = buildProblemInbox(data, guestResult, residentResult, null);
+  expect(inbox.items.filter((i) => i.type === "CLASH")).toEqual([]);
+  const diLai = inbox.items.filter((i) => i.type === "DI_LAI");
+  expect(diLai.map((i) => i.teacherName).sort()).toEqual(["GV Chinh", "GV Dong Giang"]);
 });

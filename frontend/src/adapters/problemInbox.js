@@ -139,7 +139,7 @@ function pairKey(a, b) {
 function scanTeacherClashes(rows, cungBuoi = () => false) {
   const byTeacher = new Map();
   for (const r of rows) {
-    if (r.state !== SUB_STATE.SET) continue;
+    if (r.state !== SUB_STATE.SET || !r.windowSlots?.length) continue;
     // Gom theo TUNG GV cua lop (dong giang day), khong chi GV chinh - cung ly le
     // voi scanPlacedClashes ben duoi.
     for (const tid of r.teacherIds?.length ? r.teacherIds : [r.teacherId]) {
@@ -820,6 +820,10 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
       theoGvKhuVuc.get(k).buoi.push(l);
     }
   }
+  const teacherNameById = new Map(
+    (Array.isArray(data?.teachers) ? data.teachers : Object.values(data?.teachers ?? {}))
+      .map((t) => [String(t.id), t.name]),
+  );
   for (const { tid, khuVuc, buoi } of theoGvKhuVuc.values()) {
     const ngays = [...new Set(buoi.map((l) => l.day))].sort((a, b) => a - b);
     const sucChua = sucChuaMotNgay(khoiCaHoc, khuVuc);
@@ -840,7 +844,7 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
     if (ghim.length === 0) continue;
 
     const noi = buoi[0].location || khuVuc;
-    const ten = buoi[0].teacherName;
+    const ten = teacherNameById.get(String(tid)) || buoi[0].teacherName;
     const ke = ghim.slice(0, 3).map((l) => codeOf(l.id)).join(", ");
     items.push({
       id: `${PROBLEM_TYPE.DI_LAI}:${tid}:${khuVuc}`,
