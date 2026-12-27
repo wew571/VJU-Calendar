@@ -49,7 +49,7 @@ export default function ScheduleReadiness({ mode, scope, testerMode = false, dat
             <ul className="max-h-56 divide-y overflow-auto">
               {rows.map(({ sectionId, classCode, courseName, issues }) => (
                 <li key={sectionId} className="space-y-1 py-2">
-                  <strong>{classCode || `#${sectionId}`}</strong> · {courseName} · #{sectionId}
+                  {classCode ? <><strong>{classCode}</strong> · {courseName} · #{sectionId}</> : <><strong>#{sectionId}</strong> · {courseName}</>}
                   {issues.map((issue) => (
                     <div key={issue.reason} className="flex flex-wrap items-center justify-between gap-1 text-xs">
                       <span>{issue.severity === "blocking" && "Bắt buộc · "}{guidance[issue.reason]}</span>

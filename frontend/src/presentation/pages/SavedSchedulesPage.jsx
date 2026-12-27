@@ -96,7 +96,11 @@ export default function SavedSchedulesPage({ role, onSubmitted }) {
     return () => { active = false; };
   }, [id, compare, plan?.version]);
 
-  if (!canSchedule) return <p>Bản đã lưu dành cho người có quyền xếp lịch.</p>;
+  if (!canSchedule) return (
+    <div className="glass-panel text-muted-foreground rounded-xl border p-6 text-center text-sm">
+      Bản đã lưu dành cho người có quyền xếp lịch.
+    </div>
+  );
   const mine = plan && plan.ownerId === history.userId;
   const editable = plan && !plan.stale && plan.status === "draft" && !busy;
 

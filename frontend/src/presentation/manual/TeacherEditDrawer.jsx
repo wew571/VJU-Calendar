@@ -313,6 +313,7 @@ export default function TeacherEditDrawer({ data, teacher, onClose, mode = "full
                   showInstructions={false}
                   saveLabel={(n) => (n === 0 ? "Xóa hết giờ rảnh" : `Lưu ${n} khung giờ`)}
                   onSave={handleSaveAvailability}
+                  onCancel={!canEditProfile ? onClose : undefined}
                   onGenerateAvailability={mode === "full" && testerMode ? handleGenerateAvailability : undefined}
                 />
               </DrawerSection>

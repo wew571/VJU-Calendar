@@ -646,7 +646,15 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
               aria-pressed={xemToanTruong}
               onClick={() => {
                 setPendingMove(null);
-                setXemToanTruong((v) => !v);
+                const next = !xemToanTruong;
+                setXemToanTruong(next);
+                onFilterChange({
+                  ...DEFAULT_FILTER,
+                  ...(filter ?? {}),
+                  programs: next ? [] : (programCuaGdct ? [programCuaGdct] : []),
+                  khoas: [],
+                  chiXemPhamVi: false,
+                });
               }}
             >
               {xemToanTruong ? `Về CTĐT ${programCuaGdct}` : "Xem toàn trường (chỉ đọc)"}

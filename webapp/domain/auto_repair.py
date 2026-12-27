@@ -21,6 +21,7 @@ import uuid
 from ortools.sat.python import cp_model
 
 import scheduler_core as sc
+from domain.automatic_schedule import _fallback_week_windows
 from domain.availability import valid_starts_from_slots
 from domain.bo_qua import la_don_vi_dieu_phoi
 from domain.imported_conflict_repair import is_import_lock
@@ -281,21 +282,26 @@ def _solve_time_model(
             opts = set()
             if x in movable_sids and current_slot is not None:
                 opts.add(current_slot)
+            missing_src = any(teachers[tid].get("availability_source") not in accepted_sources for tid in tids)
             if any(teachers.get(tid, {}).get("placeholder") for tid in tids):
                 if not opts:
                     member_fail[x] = "MISSING_TEACHER"
-            elif any(teachers[tid].get("availability_source") not in accepted_sources for tid in tids):
+            elif missing_src and "generated" not in accepted_sources:
                 if not opts:
                     member_fail[x] = "NO_CONFIRMED_WINDOW"
             else:
-                windows = set.intersection(
-                    *(set(data.get("manual_teacher_windows", {}).get(tid, [])) for tid in tids)
+                windows = (
+                    _fallback_week_windows(data, sx, tids)
+                    if missing_src
+                    else set.intersection(
+                        *(set(data.get("manual_teacher_windows", {}).get(tid, [])) for tid in tids)
+                    )
                 )
                 blocks = sc.khoi_ca_hoc(sx)
                 for slot in valid_starts_from_slots(windows, sx["duration"], spd):
                     if not _valid_time(data, sx, slot):
                         continue
-                    if any(
+                    if not missing_src and any(
                         teachers[tid].get("availability_source") == "generated"
                         and slot // spd > sc.max_day_index(teachers[tid]["type"])
                         for tid in tids

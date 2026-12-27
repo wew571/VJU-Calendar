@@ -114,9 +114,10 @@ export default function TeacherAvailabilityPage({ role, teacherId, assignedProgr
   const thuocCtdt = (teacher) =>
     !ctdtCuaToi || teacher.type !== "GUEST" || !(teacher.programs?.length)
     || teacher.programs.some((p) => p.toLowerCase() === ctdtCuaToi);
-  const cuaLoai = (theoLoai[loai] ?? []).filter((teacher) =>
+  const visibleByType = (type) => (theoLoai[type] ?? []).filter((teacher) =>
     (!permissions.canDeclareOwnAvailability || String(teacher.id) === myTeacherId) && thuocCtdt(teacher),
   );
+  const cuaLoai = visibleByType(loai);
 
   const orgs = useMemo(
     () => [...new Set(cuaLoai.map((t) => (t.org || "").trim()).filter(Boolean))].sort(),
@@ -203,7 +204,7 @@ export default function TeacherAvailabilityPage({ role, teacherId, assignedProgr
               >
                 {m.nhan}
                 <span className="bg-muted-foreground/15 rounded px-1.5 text-xs tabular-nums">
-                  {theoLoai[key]?.length ?? 0}
+                  {visibleByType(key).length}
                 </span>
               </button>
               );

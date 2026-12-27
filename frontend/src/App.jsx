@@ -147,6 +147,7 @@ export default function App() {
       await logout();
       setUser(null);
       setSessionError("");
+      if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
     } catch (error) {
       setSessionError(error.message);
     }
