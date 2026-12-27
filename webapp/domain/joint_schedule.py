@@ -337,6 +337,7 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
             best = proposal
 
     score = problem.score(best)
+    selected_status = calls[0] if calls else "DSATUR"
     base_count = score[0]
     done = {sid for i in best for sid in problem.sessions[i].members}
     blocked = targets - done
@@ -375,6 +376,7 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
                 calls.append(status)
                 if candidate is not None and small.score(candidate) > score and small.score(candidate)[0] > base_count:
                     problem, best, score = small, candidate, small.score(candidate)
+                    selected_status = status
                     opened = len(movable)
                     if score[0] == sum(len(s.members) for s in trial.sessions.values()
                                        if s.options and s.members[0] not in movable):
@@ -385,6 +387,7 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
                 continue
             if trial.score(candidate) > score:
                 problem, best, score = trial, candidate, trial.score(candidate)
+                selected_status = status
                 opened = len(movable)
                 if score[0] == len(targets | tiers.keys()) and score[1] == -1:
                     break
@@ -433,5 +436,6 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
                                assignedCount=len(assignments), unresolved=waiting(tiers.keys())),
         "autoSchedule": report,
         "jointStats": dict(dsaturPlaced=initial, completed=score[0], total=len(targets | tiers.keys()),
-                           cpCalls=len(calls), cpStatuses=calls, elapsedSeconds=round(monotonic() - start, 4)),
+                           solverStatus=selected_status, cpCalls=len(calls), cpStatuses=calls,
+                           elapsedSeconds=round(monotonic() - start, 4)),
     }

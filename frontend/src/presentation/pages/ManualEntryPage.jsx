@@ -48,8 +48,34 @@ const TIME_SCHEDULE_REASONS = {
   NO_VALID_WINDOW: "Không có khung giờ rảnh đủ số tiết / đúng khối ca",
   SHARED_SESSION: "Lớp học chung chưa khớp khung giờ / cơ sở",
   LOCKED_WITHOUT_TIME: "Lớp đang chốt lịch nhưng chưa có giờ",
-  CONFLICT_OR_TIMEOUT: "Không tìm được khung trống không xung đột",
+  CONFLICT_OR_TIMEOUT: "Chưa xếp được giờ trong lượt tìm kiếm này",
 };
+
+function WaitingReason({ item }) {
+  const d = item.diagnostic;
+  if (!d) return TIME_SCHEDULE_REASONS[item.reason] || "Chưa xếp được giờ phù hợp";
+  const t = d.trace;
+  const source = { peer: "ước tính theo lớp cùng học phần", semester: "ước tính từ giờ học kỳ",
+    default: "thời lượng mặc định", explicit: "số tiết đã nhập", structured: "giờ trong Excel" }[t?.source];
+  return <>
+    {d.message}. {d.suggestion}
+    {!!d.blockingClasses?.length && <div>Lớp liên quan · {d.blockingClasses.join(", ")}</div>}
+    {t && <details className="mb-2">
+      <summary className="cursor-pointer">Xem cách lọc phương án{t.excelRow ? ` · dòng Excel ${t.excelRow}` : ""}</summary>
+      <p>{t.teams} nhóm GV · {t.common} tiết rảnh cộng theo nhóm · cần {t.duration} tiết liên tiếp{source && " (" + source + ")"}.</p>
+      <p>Số phương án theo nhóm GV và giờ bắt đầu · {t.consecutive} đủ tiết → {t.valid} đúng ca và ngày → {t.free} tránh lịch có sẵn → {t.remaining} tránh cả lớp mới.</p>
+    </details>}
+  </>;
+}
+
+function ScheduleSummary({ summary: s, preview = false }) {
+  if (!s) return null;
+  return <div className="rounded-md border p-2 text-sm">
+    <strong>{s.simulation ? "Lịch kiểm thử · cần xác minh trước khi dùng" : "Theo giờ rảnh đã xác nhận"}</strong>
+    <p>Đủ giờ {s.withTime}/{s.total} · Có giảng viên {s.withTeacher}/{s.total} · Còn chờ {s.waiting}</p>
+    <p>Thời lượng ước tính {s.estimated} buổi · {preview ? "Sẽ đổi giờ" : "Đã đổi giờ"} {s.changes} buổi</p>
+  </div>;
+}
 
 const isUnscheduledSection = (c) => !c.boQua && !c.donViDieuPhoi && !c.sectionChot && Boolean(c.timeAssumed);
 
@@ -365,12 +391,8 @@ export default function ManualEntryPage({
       }
       setExcelPreview(null);
       setPreviewMoves(false);
-      if (testerMode && result?.autoAssignment?.total > 0) {
-        setAssignmentReport(result.autoAssignment);
-      }
-      if (result?.autoSchedule && (result.autoSchedule.total > 0 || !result.autoAssignment?.total)) {
-        setTimeScheduleReport(result.autoSchedule);
-      }
+      setAssignmentReport(testerMode && result?.autoAssignment?.total ? result.autoAssignment : null);
+      setTimeScheduleReport(result?.autoSchedule || null);
       setScheduleOpen(false);
     } catch (error) {
       setScheduleError(error.message);
@@ -784,8 +806,8 @@ export default function ManualEntryPage({
             <div className="space-y-2">
               <strong>Đã phân công {assignmentReport.assignedCount}/{assignmentReport.total} lớp{assignmentReport.mode === "test" ? " (kiểm thử)" : ""}.</strong>
               <div className="max-h-40 overflow-y-auto text-sm">
-                {assignmentReport.assignments.map((a) => <div key={a.sectionId}>{a.classCode || a.courseName} → {a.teacherName} · {a.tier === 0 ? "Đã duyệt" : a.tier === 1 ? "Cùng học phần" : "Cùng CTĐT (kiểm thử)"}{a.fixed ? " · giữ giờ cố định" : " · chờ xếp giờ"}</div>)}
-                {assignmentReport.unresolved.map((a) => <div key={a.sectionId}>{a.classCode || a.courseName} · {a.reason === "NO_ELIGIBLE_TEACHER" ? "Chưa có ứng viên" : a.reason === "HOC_CHUNG" ? "Lớp học chung" : "Chưa tìm được giảng viên rảnh phù hợp"}</div>)}
+                {assignmentReport.assignments.map((a) => <div key={a.sectionId}>{a.classCode || a.courseName} → {a.teacherName} · {a.tier === 0 ? "Đã duyệt" : a.tier === 1 ? "Cùng học phần" : "Cùng CTĐT (kiểm thử)"}{a.fixed ? " · giữ giờ cố định" : a.scheduled ? " · đã xếp giờ" : " · chờ xếp giờ"}{a.needsExpertiseReview && " · cần duyệt chuyên môn"}{a.programSourceRow && ` · CTĐT từ dòng ${a.programSourceRow}`}</div>)}
+                {assignmentReport.unresolved.map((a) => <div key={a.sectionId}>{a.classCode || a.courseName} · {a.diagnostic ? <WaitingReason item={a} /> : a.reason === "NO_ELIGIBLE_TEACHER" ? "Chưa có ứng viên" : a.reason === "HOC_CHUNG" ? "Lớp học chung" : "Chưa tìm được giảng viên rảnh phù hợp"}</div>)}
               </div>
               <Button variant="ghost" size="sm" onClick={() => setAssignmentReport(null)}>Đóng kết quả</Button>
             </div>
@@ -793,8 +815,9 @@ export default function ManualEntryPage({
         )}
 
         {timeScheduleReport && (
-          <Notice tone={timeScheduleReport.unresolved?.length ? "amber" : "emerald"}>
+          <Notice tone={timeScheduleReport.summary?.waiting || timeScheduleReport.unresolved?.length ? "amber" : "emerald"}>
             <div className="space-y-2">
+              <ScheduleSummary summary={timeScheduleReport.summary} />
               <strong>
                 Đã tự động xếp giờ {timeScheduleReport.scheduledCount}/{timeScheduleReport.total} lớp
                 {timeScheduleReport.mode === "test" ? " (kiểm thử)" : ""}.
@@ -819,7 +842,7 @@ export default function ManualEntryPage({
                 ))}
                 {(timeScheduleReport.unresolved || []).map((item) => (
                   <div key={item.sectionId}>
-                    {item.classCode || item.courseName} · {TIME_SCHEDULE_REASONS[item.reason] || "Chưa xếp được giờ phù hợp"}
+                    {item.classCode || item.courseName} · <WaitingReason item={item} />
                   </div>
                 ))}
               </div>
@@ -1148,13 +1171,17 @@ export default function ManualEntryPage({
           )}
           {excelPreview && (
             <div className="max-h-64 space-y-2 overflow-auto text-sm">
+              <ScheduleSummary summary={excelPreview.autoSchedule.summary} preview />
+              {[...new Map([...(excelPreview.autoSchedule.unresolved || []), ...(excelPreview.autoAssignment?.unresolved || [])].map(x => [x.sectionId, x])).values()].map(item => (
+                <div key={item.sectionId}>{item.classCode || item.courseName} · <WaitingReason item={item} /></div>
+              ))}
               <p>Xếp được {excelPreview.autoSchedule.scheduledCount}/{excelPreview.autoSchedule.total} lớp chờ.
                 {" "}Đổi giờ Excel giúp xếp thêm {excelPreview.autoSchedule.additionalCount || 0} lớp.</p>
               {(excelPreview.autoSchedule.rearranged || []).map((item) => (
                 <p key={item.sectionId}>{item.classCode || item.courseName} · {item.oldTimeLabel} → {item.timeLabel}</p>
               ))}
               {(excelPreview.autoAssignment?.assignments || []).map((item) => (
-                <p key={item.sectionId}>{item.classCode || item.courseName} · {item.teacherName}</p>
+                <p key={item.sectionId}>{item.classCode || item.courseName} · {item.teacherName}{item.needsExpertiseReview && " · cần duyệt chuyên môn"}</p>
               ))}
               {(excelPreview.autoSchedule.scheduled || []).map((item) => (
                 <p key={item.sectionId}>{item.classCode || item.courseName} · {item.timeLabel}</p>

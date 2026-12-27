@@ -118,7 +118,9 @@ def load_snapshot():
 
     data = snap.get("data")
     if data:
-        _khoi_phuc_data(data, snap.get("extra"), snap.get("coHuu"))
+        # A roster saved before the first timetable is newer than the legacy backup.
+        roster = STATE["co_huu"] if STATE["co_huu"] is not None else snap.get("coHuu")
+        _khoi_phuc_data(data, snap.get("extra"), roster)
         try:
             save_data_to_db(STATE["data"], STATE.get("extra"), STATE.get("co_huu"))
         except Exception:

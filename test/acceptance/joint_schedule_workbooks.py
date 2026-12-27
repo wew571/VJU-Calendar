@@ -55,6 +55,11 @@ def check(path, client):
         after = STATE["data"]
         stats = result["jointStats"]
         times, teachers = result["autoSchedule"], result["autoAssignment"]
+        summary = times["summary"]
+        assert summary["simulation"] and summary["total"] == stats["total"]
+        assert summary["waiting"] == stats["total"] - stats["completed"]
+        for row in times["unresolved"] + teachers["unresolved"]:
+            assert row["diagnostic"]["message"] and row["diagnostic"]["suggestion"]
         moves = {r["sectionId"] for r in times["rearranged"]}
         assert not moves or scenario == "preview"
         if scenario in ("preview", "rebuild"):
@@ -84,7 +89,8 @@ def check(path, client):
             assert (x["teacher_id"], x["original_slot"]) == (a["teacherId"], a["slot"])
         print(path.name, scenario, stats, "time", times["scheduledCount"], times["total"],
               "teachers", teachers["assignedCount"], teachers["total"], "moves", len(moves),
-              "waiting", [(x["classCode"], x["reason"]) for x in times["unresolved"] + teachers["unresolved"]], flush=True)
+              "waiting", [(x["classCode"], x["diagnostic"]["code"])
+                          for x in times["unresolved"] + teachers["unresolved"]], flush=True)
 
 
 def main():

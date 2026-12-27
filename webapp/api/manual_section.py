@@ -19,9 +19,11 @@ from domain.pinning import ghim_theo_gio_form, lan_gio_sang_nhom
 from domain.sections import don_ma_lop_sau_xoa, id_moi, kiem_tra_gioi_han_nhap_tay, validate_section_body
 from domain.teacher_assignment import assign_unassigned
 from domain.joint_schedule import plan_joint
+from domain.response import schedule_summary
+from domain.schedule_diagnostics import annotate_waiting, validate_proposal
 from domain.auto_repair import dataset_fingerprint, plan_auto_repair_draft, summarize_conflicts
 from domain.imported_conflict_repair import is_import_lock
-from domain.time_auto_schedule import auto_schedule_times, is_section_slot_valid
+from domain.time_auto_schedule import auto_schedule_times, is_section_slot_valid, _is_movable_auto, unscheduled_sections
 from domain.time_rules import apply_section_time
 from snapshot import PersistenceError, save_snapshot
 from state import STATE
@@ -159,11 +161,16 @@ def api_assign_unassigned(data):
         elif not section.get("time_assumed") and section.get("original_slot") is not None:
             fixed[sid] = section["original_slot"]
     report = assign_unassigned(data, visible, fixed, mode=mode)
+    annotate_waiting(data, visible, {"autoAssignment": report})
     if not report["assignments"]:
         return tra_du_lieu(data, autoAssignment=report)
 
     working = copy.deepcopy(data)
     changed = _apply_teacher_assignments(working, report["assignments"], mode, g.current_user["username"])
+    check = validate_proposal(data, working, set(changed), mode=mode, old_slots=visible,
+                              new_slots=_visible_slots_map(working, STATE["overrides"]))
+    if not check["ok"]:
+        return loi("Phân công vi phạm ràng buộc. Chưa lưu thay đổi.", 409, issues=check["errors"])
     previous = _snapshot_state()
     try:
         _commit_working_state(
@@ -207,8 +214,13 @@ def api_auto_schedule_times(data):
         if "discardExcelMoves" in body:
             return {"discarded": True}
         previous = _snapshot_state()
-        if monotonic() > draft["expires"] or previous != draft["before"]:
+        if (monotonic() > draft["expires"] or previous != draft["before"]
+                or draft["base"] != g.schedule_base):
             return loi("Dữ liệu đã thay đổi hoặc đề xuất đã hết hạn. Hãy xem trước lại.", 409)
+        check = validate_proposal(data, draft["working"], **draft["validation"],
+                                  new_slots=_visible_slots_map(draft["working"], draft["overrides"]))
+        if not check["ok"]:
+            return loi("Đề xuất không còn hợp lệ. Hãy xem trước lại.", 409, issues=check["errors"])
         if draft["changed"]:
             _commit_working_state(previous, draft["working"], draft["overrides"], draft["pins"],
                                   draft["changed"], reset_solver_meta=True)
@@ -222,6 +234,7 @@ def api_auto_schedule_times(data):
         section_ids = list(raw_ids)
 
     previous = _snapshot_state()
+    baseline = copy.deepcopy(previous)
     working = copy.deepcopy(data)
     working_overrides = copy.deepcopy(previous["overrides"])
     working_bo_ghim = set(previous["bo_ghim"])
@@ -229,6 +242,8 @@ def api_auto_schedule_times(data):
     extra = {}
 
     domains = {}
+    scope = set(data["sections"] if section_ids is None else section_ids)
+    visible = _visible_slots_map(data, working_overrides)
     joint = assign_teachers and mode == "test" and section_ids is None
     if joint:
         domains = build_test_domains(working, _visible_slots_map(working, working_overrides),
@@ -241,6 +256,7 @@ def api_auto_schedule_times(data):
             working, _visible_slots_map(working, working_overrides), overrides=working_overrides,
             mode=mode, allow_excel_moves=preview,
         ))
+        annotate_waiting(working, visible, extra)
     elif assign_teachers:
         visible_for_assign = _visible_slots_map(working, working_overrides)
         fixed = {}
@@ -250,7 +266,7 @@ def api_auto_schedule_times(data):
                 fixed[sid] = ov["slot"]
             elif not section.get("time_assumed") and section.get("original_slot") is not None:
                 fixed[sid] = section["original_slot"]
-        assign_report = assign_unassigned(working, visible_for_assign, fixed, mode=mode)
+        assign_report = assign_unassigned(working, visible_for_assign, fixed, mode=mode, section_ids=scope)
         extra["autoAssignment"] = assign_report
     if assign_teachers:
         changed_sids.extend(_apply_teacher_assignments(
@@ -262,6 +278,7 @@ def api_auto_schedule_times(data):
             overrides=working_overrides, section_ids=section_ids, mode=mode,
             allow_excel_moves=preview,
         )
+        annotate_waiting(working, visible, extra)
     schedule_report = extra["autoSchedule"]
     if preview:
         for move in schedule_report["rearranged"]:
@@ -298,11 +315,29 @@ def api_auto_schedule_times(data):
         except ValueError as exc:
             return loi(str(exc), 409)
 
+    if baseline != _snapshot_state():
+        return loi("Dữ liệu đã thay đổi trong lúc xếp. Hãy chạy lại.", 409)
+    # Scoped gap filling also covers shared peers and existing unlocked auto rotations.
+    scope.update(unscheduled_sections(data, previous["overrides"], section_ids))
+    if not preview:
+        scope.update(m["sectionId"] for m in schedule_report["rearranged"]
+                     if _is_movable_auto(data, m["sectionId"], previous["overrides"], visible))
+    validation = dict(scope=scope, mode=mode, old_slots=visible, domains=domains,
+                      excel_moves={m["sectionId"] for m in schedule_report["rearranged"]} if preview else set(),
+                      overrides=baseline["overrides"], joint=joint)
+    check = validate_proposal(data, working, **validation, new_slots=_visible_slots_map(working, working_overrides))
+    if not check["ok"]:
+        return loi("Phương án vi phạm ràng buộc. Chưa lưu thay đổi.", 409, issues=check["errors"])
+    schedule_report["summary"] = schedule_summary(working, extra)
+    placed = {x["sectionId"] for x in schedule_report["scheduled"]}
+    for assignment in extra.get("autoAssignment", {}).get("assignments", []):
+        assignment["scheduled"] = assignment["fixed"] or assignment["sectionId"] in placed
     if preview:
         token = uuid.uuid4().hex
         STATE["excel_time_draft"] = {
             "id": token, "owner": g.current_user["id"], "expires": monotonic() + 600,
-            "before": copy.deepcopy(previous), "working": working, "changed": changed_sids,
+            "before": baseline, "working": working, "changed": changed_sids,
+            "base": dict(g.schedule_base), "validation": validation,
             "overrides": working_overrides, "pins": working_bo_ghim, "extra": extra,
         }
         return {"excelPreview": {"id": token, **extra}}

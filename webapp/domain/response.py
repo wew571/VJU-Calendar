@@ -16,6 +16,21 @@ from domain.teachers import chuong_trinh_theo_gv, co_huu_theo_danh_sach, teachin
 from state import DAY_LABELS_VN, STATE
 
 
+def schedule_summary(data, reports):
+    """Count each targeted section once, even if it needed both a time and a teacher."""
+    times = reports["autoSchedule"]
+    staff = reports.get("autoAssignment", {})
+    ids = {x["sectionId"] for x in times["scheduled"] + times["unresolved"]
+           + staff.get("assignments", []) + staff.get("unresolved", [])}
+    missing_times = {x["sectionId"] for x in times["unresolved"]}
+    missing_staff = {i for i in ids if any(data["teachers"][t].get("placeholder")
+                     for t in data["sections"][i].get("teacher_ids") or [data["sections"][i]["teacher_id"]])}
+    return dict(total=len(ids), withTime=len(ids - missing_times), withTeacher=len(ids - missing_staff),
+                estimated=sum(bool(data["sections"][i].get("duration_assumed")) for i in ids),
+                changes=len(times.get("rearranged", [])), waiting=len(missing_times | missing_staff),
+                simulation=times["mode"] == "test")
+
+
 def _section_status(data, s):
     """Trang thai 1 lop cho man hinh 'Du lieu hoc phan' - CHI ap dung y nghia cho
     lop nhap qua UI moi (co course_id); lop tu Excel khong co field nay se

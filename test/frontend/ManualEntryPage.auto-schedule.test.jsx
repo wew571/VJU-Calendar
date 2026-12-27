@@ -193,6 +193,28 @@ describe("Tự động xếp giờ trên Dữ liệu học phần", () => {
     expect(screen.queryByRole("button", { name: /Tự động phân công/ })).not.toBeInTheDocument();
   });
 
+  it("phân biệt lịch thử, thời lượng ước tính và lý do còn chờ", async () => {
+    setTesterMode(true);
+    app.autoScheduleTimes = vi.fn().mockResolvedValue({ autoSchedule: {
+      mode: "test", total: 2, scheduledCount: 1,
+      summary: { total: 2, withTime: 1, withTeacher: 2, waiting: 1, estimated: 1, changes: 0, simulation: true },
+      unresolved: [{ sectionId: 10, classCode: "M10", diagnostic: {
+        message: "Lịch có sẵn chặn các phương án", suggestion: "Kiểm tra giờ chốt.",
+        blockingClasses: ["M12"], trace: { excelRow: 17, duration: 3, valid: 2, free: 0 },
+      } }],
+    } });
+    const user = userEvent.setup();
+    render(<ManualEntryPage role="assistant" />);
+    await user.click(screen.getByRole("button", { name: /Tự động phân công & xếp giờ/ }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận" }));
+    expect(await screen.findByText(/Lịch kiểm thử · cần xác minh/)).toBeInTheDocument();
+    expect(screen.getByText(/Đủ giờ 1\/2 · Có giảng viên 2\/2/)).toBeInTheDocument();
+    expect(screen.getByText(/Thời lượng ước tính 1 buổi/)).toBeInTheDocument();
+    expect(screen.getByText(/Lớp liên quan · M12/)).toBeInTheDocument();
+    await user.click(screen.getByText(/dòng Excel 17/));
+    expect(screen.getByText(/cần 3 tiết liên tiếp/)).toBeVisible();
+  });
+
   it("xem trước đổi giờ Excel rồi mới xác nhận đúng đề xuất", async () => {
     setTesterMode(true);
     app.autoScheduleTimes = vi.fn().mockResolvedValueOnce({

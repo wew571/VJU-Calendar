@@ -45,7 +45,7 @@ def _candidate_tiers(data, mode):
     return result
 
 
-def assign_unassigned(data, visible_slots, fixed_slots, mode="confirmed", time_limit=10):
+def assign_unassigned(data, visible_slots, fixed_slots, mode="confirmed", time_limit=10, *, section_ids=None):
     """Pure batch proposal. Fixed sections retain their slots; auto sections
     receive a feasible witness slot for assignment, without committing a time.
     Test mode permits generated windows and explicitly labeled program fallbacks.
@@ -56,6 +56,8 @@ def assign_unassigned(data, visible_slots, fixed_slots, mode="confirmed", time_l
     params = data["params"]
     spd = params["slotsPerDay"]
     targets = unassigned_sections(data)
+    if section_ids is not None:
+        targets = [i for i in targets if i in section_ids]
     shared = {sid for group in sc.cac_nhom_hoc_chung(data) for sid in group}
     tiers = _candidate_tiers(data, mode)
     sources = {"declared", "generated"} if mode == "test" else {"declared"}
