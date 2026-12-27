@@ -148,6 +148,8 @@ def api_assign_unassigned(data):
     """Assign empty sections in one transaction, keeping their official times."""
     body = request.get_json(silent=True)
     if body is None:
+        if request.get_data(as_text=True).strip():
+            return loi("Nội dung JSON không hợp lệ.")
         body = {}
     if not isinstance(body, dict) or body.get("mode", "confirmed") not in ("confirmed", "test"):
         return loi("Chế độ phân công không hợp lệ.")
@@ -193,6 +195,8 @@ def api_auto_schedule_times(data):
     """
     body = request.get_json(silent=True)
     if body is None:
+        if request.get_data(as_text=True).strip():
+            return loi("Nội dung JSON không hợp lệ.")
         body = {}
     if not isinstance(body, dict):
         return loi("Nội dung yêu cầu không hợp lệ.")
@@ -400,6 +404,8 @@ def api_auto_repair_preview(data):
     """Build a non-destructive repair draft. Never mutates data or DB."""
     body = request.get_json(silent=True)
     if body is None:
+        if request.get_data(as_text=True).strip():
+            return loi("Nội dung JSON không hợp lệ.")
         body = {}
     if not isinstance(body, dict):
         return loi("Nội dung yêu cầu không hợp lệ.")

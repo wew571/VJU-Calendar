@@ -141,11 +141,17 @@ def test_discard_and_guards_reject_stale_or_wrong_draft(repair_env):
         create_user("viewer_rep", "LongPassword123!", "viewer", email="viewer_rep@vju.ac.vn")
     viewer_client = client.application.test_client()
     viewer_csrf = viewer_client.post("/api/auth/login", json={"username": "viewer_rep", "password": "LongPassword123!"}).get_json()["csrfToken"]
+    assert viewer_client.get("/api/manual/sections/conflicts").status_code == 403
     assert viewer_client.post(
         "/api/manual/sections/auto-repair/preview",
         json={},
         headers={"X-CSRF-Token": viewer_csrf},
     ).status_code == 403
+    assert client.post(
+        "/api/manual/sections/auto-repair/preview",
+        data="not-json",
+        content_type="application/json",
+    ).status_code == 400
 
     # Discard clears draft without touching section 2 or 3
     assert client.post("/api/manual/sections/auto-repair/discard").status_code == 200

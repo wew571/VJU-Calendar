@@ -48,6 +48,7 @@ _ENDPOINT_CAPABILITIES = {
     "manual_section.api_manual_delete_section": "manage_data",
     "manual_section.api_assign_unassigned": "manage_data",
     "manual_section.api_auto_schedule_times": "manage_data",
+    "manual_section.api_section_conflicts": "manage_data",
     "manual_section.api_auto_repair_preview": "manage_data",
     "manual_section.api_auto_repair_confirm": "manage_data",
     "manual_section.api_auto_repair_discard": "manage_data",
