@@ -119,7 +119,7 @@ const SCREENS = [
   },
   {
     icon: '🗂️',
-    title: 'Dữ liệu học phần',
+    title: 'Quản lý giảng viên',
     desc: 'Mục Giảng viên dùng để chuẩn bị hồ sơ và giờ rảnh theo vai trò.',
     items: [
       'GĐCT, ĐPCT và Trợ lý khoa mời/cập nhật hồ sơ và giờ có thể dạy của giảng viên thỉnh giảng',

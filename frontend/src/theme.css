@@ -258,14 +258,14 @@
   /* ── Bảng "Dữ liệu học phần" ── */
   .dark .xls-table {
     --xls-z-course: color-mix(in srgb, #94a3b8 11%, var(--card));
-    --xls-z-teacher: color-mix(in srgb, #7e22ce 14%, var(--card));
+    --xls-z-teacher: color-mix(in srgb, #b91c1c 10%, var(--card));
     --xls-cell: var(--card);
     --xls-line: oklch(1 0 0 / 14%);
     --xls-line-strong: oklch(1 0 0 / 38%);
     --xls-hover-zone: color-mix(in srgb, #d82827 8%, var(--card));
     --xls-hover-row: color-mix(in srgb, #d82827 18%, var(--card));
     --xls-hover-course: color-mix(in srgb, #d82827 12%, var(--card));
-    --xls-gv-hover: color-mix(in srgb, #a855f7 28%, var(--card));
+    --xls-gv-hover: color-mix(in srgb, #d82827 20%, var(--card));
     --xls-gv-line: oklch(1 0 0 / 18%);
     --xls-venh: #fca5a5;
     --xls-ref: #fca5a5;
@@ -274,7 +274,7 @@
     --xls-chot-bg: color-mix(in srgb, #10b981 12%, var(--card));
     --xls-hd-main: #991b1b;
     --xls-hd-sub-red: #b02a2a;
-    --xls-hd-purple: #6b21a8;
+    --xls-hd-purple: #991b1b;
   }
 
   /* `.dark .data-table th` ở trên đổi mọi tiêu đề bảng thành nền muted + chữ
@@ -329,8 +329,8 @@
 
   html[data-glass='on'] .xls-table thead tr:nth-child(2) > th {
     background:
-      linear-gradient(160deg, rgb(255 255 255 / 22%), transparent 55%),
-      rgb(126 34 206 / 93%);
+      linear-gradient(160deg, rgb(255 255 255 / 18%), transparent 55%),
+      rgb(153 27 27 / 95%);
   }
 
   html[data-glass='on'] .xls-table thead tr:nth-child(2) > th.xls-z-teacher {
@@ -347,8 +347,8 @@
 
   html[data-glass='on'].dark .xls-table thead tr:nth-child(2) > th {
     background:
-      linear-gradient(160deg, rgb(255 255 255 / 12%), transparent 55%),
-      rgb(107 33 168 / 94%);
+      linear-gradient(160deg, rgb(255 255 255 / 10%), transparent 55%),
+      rgb(127 29 29 / 95%);
   }
 
   html[data-glass='on'].dark .xls-table thead tr:nth-child(2) > th.xls-z-teacher {

@@ -65,7 +65,7 @@ def build_comparison(data, before, guest, resident, inside, scope, phase):
             missing.append(sid)
         elif sid in unchanged:
             continue
-        reason = reasons.get(sid)
+        reason = reasons.get(sid) or ("MISSING_TEACHER" if missing and missing[-1] == sid else None)
         if new_slot is None and phase == "guest" and s["teacher_type"] == "RESIDENT":
             reason = "NEXT_PHASE"
         changes.append({"sectionId": sid, "duration": s["duration"], "classCode": s.get("class_code"), "courseName": s.get("course_name"),

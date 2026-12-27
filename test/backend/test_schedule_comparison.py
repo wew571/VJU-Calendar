@@ -23,7 +23,9 @@ def test_auto_partial_scope_and_tester(automatic_api):
     data["teachers"][1]["placeholder"] = True
     original = copy.deepcopy(data)
     report = client.post("/api/solve-automatic", json={"testerMode": True}).json["residentResult"]["comparison"]
-    assert report["lost"] == report["missingTeachers"] == [1]
+    # Placeholder section with an existing Excel time is kept in place (not dropped into lost),
+    # yet still flagged in missingTeachers so it cannot be saved as finalized.
+    assert report["lost"] == [] and report["missingTeachers"] == [1]
     assert not report["canSave"] and report["testerMode"]
     assert report["changes"][0]["reason"] == "MISSING_TEACHER"
     assert data == original

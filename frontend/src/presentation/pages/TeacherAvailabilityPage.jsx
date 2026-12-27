@@ -274,7 +274,7 @@ export default function TeacherAvailabilityPage({ role, teacherId, assignedProgr
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">#</TableHead>
-                <TableHead className="sticky left-0 z-10 bg-card/95 backdrop-blur-sm">Họ tên</TableHead>
+                <TableHead className="sticky left-0 z-10 border-r border-border bg-[var(--surface-solid)]">Họ tên</TableHead>
                 <TableHead>Đơn vị công tác</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead className="hidden xl:table-cell">SĐT</TableHead>
@@ -306,7 +306,7 @@ export default function TeacherAvailabilityPage({ role, teacherId, assignedProgr
                     onClick={canEdit ? () => setDrawerId(t.id) : undefined}
                   >
                     <TableCell className="text-muted-foreground tabular-nums">{t.id}</TableCell>
-                    <TableCell className="sticky left-0 z-10 bg-card/95 font-medium whitespace-nowrap backdrop-blur-sm">
+                    <TableCell className="sticky left-0 z-10 border-r border-border bg-[var(--surface-solid)] font-medium whitespace-nowrap">
                       {t.title ? `${t.title} ` : ""}
                       {t.nameRaw || t.name}
                     </TableCell>

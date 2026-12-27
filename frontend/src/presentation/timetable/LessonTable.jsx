@@ -104,14 +104,25 @@ export default function LessonTable({ lessons = [], onOpenManual }) {
   }
 
   return (
-    <div className="liquid-data-grid overflow-hidden rounded-xl border">
-      <Table>
+    <div className="liquid-data-grid overflow-x-auto rounded-xl border">
+      <Table className="w-full table-fixed">
         <TableHeader>
           <TableRow>
             {COLUMNS.map((c) => {
               const on = sortKey === c.key;
               return (
-                <TableHead key={c.key}>
+                <TableHead
+                  key={c.key}
+                  className={cn(
+                    c.key === "id" && "w-12",
+                    c.key === "courseName" && "w-[26%]",
+                    c.key === "teacherName" && "w-[24%]",
+                    c.key === "teacherType" && "w-[12%]",
+                    c.key === "programLabel" && "w-[12%]",
+                    c.key === "roomType" && "w-16",
+                    c.key === "time" && "w-[16%]",
+                  )}
+                >
                   <button
                     type="button"
                     onClick={() => toggleSort(c.key)}
@@ -153,7 +164,11 @@ export default function LessonTable({ lessons = [], onOpenManual }) {
                 {COLUMNS.map((c) => (
                   <TableCell
                     key={c.key}
-                    className={c.key === "id" ? "text-muted-foreground tabular-nums" : undefined}
+                    className={cn(
+                      c.key === "id" && "text-muted-foreground tabular-nums",
+                      (c.key === "courseName" || c.key === "teacherName" || c.key === "programLabel") && "whitespace-normal break-words",
+                      c.key === "time" && "whitespace-normal",
+                    )}
                   >
                     {c.render ? c.render(item.lesson) : c.get(item.lesson)}
                   </TableCell>
