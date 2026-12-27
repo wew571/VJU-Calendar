@@ -9,7 +9,7 @@ from ortools.sat.python import cp_model
 import scheduler_core as sc
 from domain.nhom_sinh_vien import cac_cap_can_ne
 from domain.schedule_repair_scope import repair_candidates
-from domain.teacher_assignment import _candidate_tiers
+from domain.teacher_assignment import _candidate_tiers, unassigned_sections
 from domain.teacher_replacement import teacher_ids
 from domain.time_auto_schedule import (
     _build_fixed_resources, _candidate_slots_for_section, _format_time_label,
@@ -269,6 +269,38 @@ class Problem:
         return {i: opt for flag, i, opt in decisions if solver.Value(flag)}, solver.StatusName(status)
 
 
+def _test_context(data, visible, scope):
+    """Use a unique adjacent Excel row as a hint, never merge or edit records."""
+    sections = data["sections"]
+    inferred = {}
+    for sid in unassigned_sections(data):
+        x = sections[sid]
+        src = x.get("excel_time_info") or {}
+        if (sid not in scope or not src.get("missingClassAndProgram")
+                or x.get("program_raw") != "Chung" or not x.get("class_code")
+                or x.get("course_id") is None or not src.get("row")
+                or visible.get(sid) is None or visible[sid] != x.get("original_slot")):
+            continue
+        matches = []
+        for i, peer in sections.items():
+            info = peer.get("excel_time_info") or {}
+            if (i in scope and info.get("sheet") == src.get("sheet")
+                    and info.get("row") == src["row"] - 1
+                    and peer.get("class_code") == x["class_code"]
+                    and peer.get("course_id") == x["course_id"]
+                    and peer["duration"] == x["duration"]
+                    and visible.get(i) == peer.get("original_slot") == visible[sid]
+                    and peer.get("teaching_mode") == x.get("teaching_mode")
+                    and (not x.get("location") or sc.khu_vuc(x) == sc.khu_vuc(peer))
+                    and peer.get("program_raw") not in (None, "", "Chung")):
+                matches.append(peer)
+        if len(matches) == 1:
+            peer = matches[0]
+            inferred[sid] = dict(x, program=peer["program"], program_ids=sc.section_program_ids(peer),
+                                 location=x.get("location") or peer.get("location"))
+    return dict(data, sections=sections | inferred), inferred
+
+
 def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=None,
                allow_excel_moves=False, time_limit=10):
     """Return the two existing API reports from one consistent set of choices."""
@@ -279,7 +311,6 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
     sections = data["sections"]
     scope = set(sections) if section_ids is None else set(section_ids) & sections.keys()
     targets = set(unscheduled_sections(data, overrides, scope))
-    tiers = {i: pool for i, pool in _candidate_tiers(data, mode).items() if i in scope}
     pairs = cac_cap_can_ne(data)
     visible = dict(visible_slots)
     for i, section in sections.items():
@@ -290,6 +321,10 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
             visible[i] = None
         elif visible.get(i) is None and not section.get("time_assumed"):
             visible[i] = section.get("original_slot")
+    inferred = {}
+    if mode == "test":
+        data, inferred = _test_context(data, visible, scope)
+    tiers = {i: pool for i, pool in _candidate_tiers(data, mode).items() if i in scope}
     problem = Problem(data, visible, targets, tiers, pairs, mode, set())
     best = problem.dsatur()
     initial = problem.score(best)[0]
@@ -372,6 +407,10 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
             assignments.append(dict(label(i), teacherId=tid, teacherName=data["teachers"][tid]["name"],
                                     slot=opt.slot, tier=opt.tier, needsExpertiseReview=opt.tier == 2,
                                     fixed=i not in targets))
+            if i in inferred:
+                assignments[-1].update(programHint=sc.section_program_names(data, inferred[i]),
+                                       programSourceRow=sections[i]["excel_time_info"]["row"] - 1,
+                                       needsExpertiseReview=True)
         if i not in targets and (i not in problem.movable or visible[i] == opt.slot):
             continue
         duration = sections[i]["duration"]

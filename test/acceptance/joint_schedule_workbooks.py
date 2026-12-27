@@ -59,9 +59,8 @@ def check(path, client):
         assert not moves or scenario == "preview"
         if scenario in ("preview", "rebuild"):
             assert times["scheduledCount"] == times["total"] > 0
-        if scenario == "rebuild":
             assert stats["completed"] == stats["total"]
-            assert teachers["assignedCount"] == teachers["total"]
+        assert teachers["assignedCount"] == teachers["total"]
         assert all(not (new - old) for new, old in zip(conflicts(after), conflicts(before)))
         with client.application.app_context():
             db = load_data_from_db()["data"]["sections"]

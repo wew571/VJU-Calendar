@@ -887,6 +887,7 @@ def read_rows(source):
                 **base,
                 "teachingMode": "Online đồng bộ" if day is not None and source["online"][index] else base["teachingMode"],
                 "timeSourceInfo": {"sheet": sheet_name, "row": excel_row, "index": index,
+                                   "missingClassAndProgram": not ma_lop_rieng and not _text(col(row, "program")),
                                    "count": len(sessions), "cells": source["sourceCells"],
                                    "repeatReview": source["repeatReview"],
                                    "hints": source["preferredMeetings"]},

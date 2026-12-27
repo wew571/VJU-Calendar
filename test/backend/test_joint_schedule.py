@@ -95,3 +95,27 @@ def test_parallel_sections_share_a_time_but_need_two_rooms():
     assert plan_joint(d, {})["autoSchedule"]["scheduledCount"] == 2
     d["params"]["ltPool"] = 1
     assert plan_joint(d, {})["autoSchedule"]["scheduledCount"] == 1
+
+
+def test_excel_program_hint_only_for_unambiguous_test_meeting():
+    d = _base_data()
+    d["program_names_reverse"][1] = "Chung"
+    d["teachers"][3]["programs"] = ["BCSE"]
+    primary = _add_section(d, 0, teacher_ids=[1], slot=1, time_assumed=False)
+    primary.update(program_raw="BCSE", excel_time_info={"sheet": "A", "row": 10})
+    extra = _add_section(d, 1, teacher_ids=[0], program=1, slot=1, time_assumed=False, location="")
+    extra.update(class_code=primary["class_code"], program_raw="Chung",
+                 excel_time_info={"sheet": "A", "row": 11, "missingClassAndProgram": True})
+    before = deepcopy(d)
+    result = plan_joint(d, {})["autoAssignment"]["assignments"]
+    assert len(result) == 1 and result[0]["teacherId"] == 3
+    assert result[0]["needsExpertiseReview"] and result[0]["programSourceRow"] == 10
+    assert result[0]["programHint"] == ["BCSE"] and d == before
+    assert not plan_joint(d, {}, mode="confirmed")["autoAssignment"]["assignments"]
+    changed = plan_joint(d, {1: 3})["autoAssignment"]["assignments"]
+    assert changed[0]["teacherId"] == 1 and "programHint" not in changed[0]
+    extra["excel_time_info"]["missingClassAndProgram"] = False
+    assert not plan_joint(d, {})["autoAssignment"]["assignments"]
+    extra["excel_time_info"]["missingClassAndProgram"] = True
+    d["sections"][2] = dict(primary, id=2)
+    assert not plan_joint(d, {})["autoAssignment"]["assignments"]
