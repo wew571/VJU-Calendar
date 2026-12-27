@@ -208,8 +208,11 @@ def api_auto_schedule_times(data):
     if "confirmExcelMoves" in body or "discardExcelMoves" in body:
         draft = STATE.get("excel_time_draft")
         token = body.get("confirmExcelMoves", body.get("discardExcelMoves"))
-        if not draft or draft["id"] != token or draft["owner"] != g.current_user["id"]:
+        if (not draft or not token or draft["owner"] != g.current_user["id"]
+                or (draft["id"] != token and draft.get("alternative", {}).get("id") != token)):
             return loi("Đề xuất không tồn tại hoặc đã hết hạn.", 409)
+        if token == draft.get("alternative", {}).get("id") and token:
+            draft = draft["alternative"]
         STATE.pop("excel_time_draft", None)
         if "discardExcelMoves" in body:
             return {"discarded": True}
@@ -279,68 +282,87 @@ def api_auto_schedule_times(data):
             allow_excel_moves=preview,
         )
         annotate_waiting(working, visible, extra)
-    schedule_report = extra["autoSchedule"]
-    if preview:
-        for move in schedule_report["rearranged"]:
-            sec = working["sections"][move["sectionId"]]
-            if not is_import_lock(sec):
-                return loi("Không thể đổi giờ lớp đã chốt thủ công.", 409)
-            move["reason"] = "Mở thêm khung giờ cho các lớp đang chờ"
-            sec.setdefault("excel_preferred_slot", move["oldSlot"])
-            sec["chot"] = {"by": g.current_user["username"],
-                           "at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                           "note": "Đã xác nhận đổi giờ từ Excel",
-                           "truoc": {"day": sec.get("day"), "periodStart": sec.get("period_start"),
-                                     "periodEnd": sec.get("period_end"), "timeAssumed": False}}
+    alternative = extra.pop("alternative", None)
 
-    if schedule_report["scheduled"] or schedule_report.get("rearranged"):
-        changed_sids.extend(
-            _apply_scheduled_times(
-                working,
-                [*schedule_report["scheduled"], *schedule_report.get("rearranged", [])],
-                working_overrides,
-                working_bo_ghim,
+    def prepare(working, extra, working_overrides, working_bo_ghim, changed_sids):
+        schedule_report = extra["autoSchedule"]
+        if preview:
+            for move in schedule_report["rearranged"]:
+                sec = working["sections"][move["sectionId"]]
+                if not is_import_lock(sec):
+                    return loi("Không thể đổi giờ lớp đã chốt thủ công.", 409)
+                move["reason"] = "Mở thêm khung giờ cho các lớp đang chờ"
+                sec.setdefault("excel_preferred_slot", move["oldSlot"])
+                sec["chot"] = {"by": g.current_user["username"],
+                               "at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                               "note": "Đã xác nhận đổi giờ từ Excel",
+                               "truoc": {"day": sec.get("day"), "periodStart": sec.get("period_start"),
+                                         "periodEnd": sec.get("period_end"), "timeAssumed": False}}
+
+        if schedule_report["scheduled"] or schedule_report.get("rearranged"):
+            changed_sids.extend(
+                _apply_scheduled_times(
+                    working,
+                    [*schedule_report["scheduled"], *schedule_report.get("rearranged", [])],
+                    working_overrides,
+                    working_bo_ghim,
+                )
             )
-        )
 
+        if preview:
+            for move in schedule_report["rearranged"]:
+                sid = move["sectionId"]
+                working_overrides[sid] = {"slot": move["slot"], "reason": "Đã chốt lịch lớp học phần"}
+
+        if domains:
+            try:
+                extra["generatedTeacherCount"] = finish_simulation(
+                    data, working, domains, changed_sids, _visible_slots_map(working, working_overrides))
+            except ValueError as exc:
+                return loi(str(exc), 409)
+
+        if baseline != _snapshot_state():
+            return loi("Dữ liệu đã thay đổi trong lúc xếp. Hãy chạy lại.", 409)
+        # Scoped gap filling also covers shared peers and existing unlocked auto rotations.
+        scope.update(unscheduled_sections(data, previous["overrides"], section_ids))
+        if not preview:
+            scope.update(m["sectionId"] for m in schedule_report["rearranged"]
+                         if _is_movable_auto(data, m["sectionId"], previous["overrides"], visible))
+        validation = dict(scope=scope, mode=mode, old_slots=visible, domains=domains,
+                          excel_moves={m["sectionId"] for m in schedule_report["rearranged"]} if preview else set(),
+                          overrides=baseline["overrides"], joint=joint)
+        check = validate_proposal(data, working, **validation, new_slots=_visible_slots_map(working, working_overrides))
+        if not check["ok"]:
+            return loi("Phương án vi phạm ràng buộc. Chưa lưu thay đổi.", 409, issues=check["errors"])
+        schedule_report["summary"] = schedule_summary(working, extra)
+        placed = {x["sectionId"] for x in schedule_report["scheduled"]}
+        for assignment in extra.get("autoAssignment", {}).get("assignments", []):
+            assignment["scheduled"] = assignment["fixed"] or assignment["sectionId"] in placed
+        return dict(working=working, changed=changed_sids, validation=validation,
+                    overrides=working_overrides, pins=working_bo_ghim, extra=extra)
+
+    # Both choices keep the same new lessons and staff. Apply independently
+    # before deriving their spare periods and verifying the actual snapshots.
+    other = None
+    if alternative:
+        annotate_waiting(working, visible, alternative)
+        other = prepare(copy.deepcopy(working), alternative, copy.deepcopy(working_overrides),
+                        set(working_bo_ghim), list(changed_sids))
+    ready = prepare(working, extra, working_overrides, working_bo_ghim, changed_sids)
+    if not isinstance(ready, dict):
+        return ready
     if preview:
-        for move in schedule_report["rearranged"]:
-            sid = move["sectionId"]
-            working_overrides[sid] = {"slot": move["slot"], "reason": "Đã chốt lịch lớp học phần"}
+        def draft(prepared):
+            return dict(prepared, id=uuid.uuid4().hex, owner=g.current_user["id"],
+                        expires=monotonic() + 600, before=baseline, base=dict(g.schedule_base))
 
-    if domains:
-        try:
-            extra["generatedTeacherCount"] = finish_simulation(
-                data, working, domains, changed_sids, _visible_slots_map(working, working_overrides))
-        except ValueError as exc:
-            return loi(str(exc), 409)
-
-    if baseline != _snapshot_state():
-        return loi("Dữ liệu đã thay đổi trong lúc xếp. Hãy chạy lại.", 409)
-    # Scoped gap filling also covers shared peers and existing unlocked auto rotations.
-    scope.update(unscheduled_sections(data, previous["overrides"], section_ids))
-    if not preview:
-        scope.update(m["sectionId"] for m in schedule_report["rearranged"]
-                     if _is_movable_auto(data, m["sectionId"], previous["overrides"], visible))
-    validation = dict(scope=scope, mode=mode, old_slots=visible, domains=domains,
-                      excel_moves={m["sectionId"] for m in schedule_report["rearranged"]} if preview else set(),
-                      overrides=baseline["overrides"], joint=joint)
-    check = validate_proposal(data, working, **validation, new_slots=_visible_slots_map(working, working_overrides))
-    if not check["ok"]:
-        return loi("Phương án vi phạm ràng buộc. Chưa lưu thay đổi.", 409, issues=check["errors"])
-    schedule_report["summary"] = schedule_summary(working, extra)
-    placed = {x["sectionId"] for x in schedule_report["scheduled"]}
-    for assignment in extra.get("autoAssignment", {}).get("assignments", []):
-        assignment["scheduled"] = assignment["fixed"] or assignment["sectionId"] in placed
-    if preview:
-        token = uuid.uuid4().hex
-        STATE["excel_time_draft"] = {
-            "id": token, "owner": g.current_user["id"], "expires": monotonic() + 600,
-            "before": baseline, "working": working, "changed": changed_sids,
-            "base": dict(g.schedule_base), "validation": validation,
-            "overrides": working_overrides, "pins": working_bo_ghim, "extra": extra,
-        }
-        return {"excelPreview": {"id": token, **extra}}
+        primary = draft(ready)
+        response = {"id": primary["id"], **extra}
+        if isinstance(other, dict):
+            primary["alternative"] = draft(other)
+            response["alternative"] = {"id": primary["alternative"]["id"], **alternative}
+        STATE["excel_time_draft"] = primary
+        return {"excelPreview": response}
 
     if not changed_sids:
         return tra_du_lieu(data, **extra)

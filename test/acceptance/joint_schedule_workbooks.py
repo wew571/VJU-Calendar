@@ -35,7 +35,8 @@ def check(path, client):
     post("import/commit", json={"mode": "replace", "importId": info["importId"]})
     original = deepcopy(STATE["data"])
     route = "sections/auto-schedule-times"
-    for scenario in ("fill", "preview", "rebuild"):
+    for scenario in ("fill", "preview", "closer", "rebuild"):
+        preview = scenario in ("preview", "closer")
         data = deepcopy(original)
         STATE.update(data=data, guestResult=None, residentResult=None, overrides={}, bo_ghim=set())
         if scenario == "rebuild":
@@ -46,12 +47,22 @@ def check(path, client):
         dat_lich_ban_dau(data, "benchmark")
         before = deepcopy(data)
         result = post(route, json={"assignTeachers": True, "mode": "test",
-                                   "previewExcelMoves": scenario == "preview"})
-        if scenario == "preview":
+                                   "previewExcelMoves": preview})
+        if preview:
             assert before == STATE["data"]
             draft = result["excelPreview"]
+            if scenario == "closer":
+                if "alternative" not in draft:
+                    post(route, json={"discardExcelMoves": draft["id"]})
+                    assert before == STATE["data"]
+                    continue
+                other = draft["alternative"]
+                assert other["autoSchedule"]["impact"]["distance"] < draft["autoSchedule"]["impact"]["distance"]
+                assert other["autoSchedule"]["rearrangedCount"] <= draft["autoSchedule"]["rearrangedCount"]
+                draft = other
             result = post(route, json={"confirmExcelMoves": draft["id"]})
             assert draft["autoSchedule"] == result["autoSchedule"]
+            assert draft["autoAssignment"] == result["autoAssignment"]
         after = STATE["data"]
         stats = result["jointStats"]
         times, teachers = result["autoSchedule"], result["autoAssignment"]
@@ -61,8 +72,8 @@ def check(path, client):
         for row in times["unresolved"] + teachers["unresolved"]:
             assert row["diagnostic"]["message"] and row["diagnostic"]["suggestion"]
         moves = {r["sectionId"] for r in times["rearranged"]}
-        assert not moves or scenario == "preview"
-        if scenario in ("preview", "rebuild"):
+        assert not moves or preview
+        if preview or scenario == "rebuild":
             assert times["scheduledCount"] == times["total"] > 0
             assert stats["completed"] == stats["total"]
         assert teachers["assignedCount"] == teachers["total"]

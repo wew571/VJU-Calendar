@@ -60,7 +60,7 @@ def quality(data):
                 gaps=sum(max(s) - min(s) + 1 - len(s) for s in days.values()))
 
 
-def run(before, scenario, seed):
+def run(before, scenario, seed, *, alternative=None):
     from api.manual_section import _apply_teacher_assignments, _apply_scheduled_times
     from domain.availability_plan import build_test_domains, finish_simulation
     from domain.joint_schedule import plan_joint
@@ -75,7 +75,7 @@ def run(before, scenario, seed):
         work["teachers"][t]["availability_source"] = "generated"
         work["manual_teacher_windows"][t] = slots
     t0 = perf_counter()
-    report = plan_joint(work, visible, mode=mode, allow_excel_moves=scenario == "preview")
+    report = alternative or plan_joint(work, visible, mode=mode, allow_excel_moves=scenario == "preview")
     duration = perf_counter() - t0
     annotate_waiting(work, visible, report)
     times, staff = report["autoSchedule"], report["autoAssignment"]
@@ -96,7 +96,14 @@ def run(before, scenario, seed):
         if (work["sections"][i]["teacher_id"], after[i]) != (a["teacherId"], a["slot"]):
             errors.append("PAIR_MISMATCH")
     stats = report["jointStats"]
+    comparison = {}
+    if report.get("alternative"):
+        other = run(before, scenario, seed, alternative=report["alternative"])
+        if other["errors"] or other["completed"] < stats["completed"] or other["moves"] > len(moved):
+            errors.append("INVALID_ALTERNATIVE")
+        comparison = dict(primary=times["impact"], closer=report["alternative"]["autoSchedule"]["impact"])
     return dict(stats, ok=not errors and stats["completed"] == stats["total"], errors=errors,
+                comparison=comparison,
                 seconds=duration, pipeline=perf_counter() - start, moves=len(moved),
                 scheduled=times["scheduledCount"], assigned=staff["assignedCount"],
                 reasons={x["classCode"]: x["diagnostic"]["code"] for x in times["unresolved"] + staff["unresolved"]},

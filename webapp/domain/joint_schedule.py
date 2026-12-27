@@ -192,22 +192,28 @@ class Problem:
             cost += opt.tier
         return placed, -moves, -cost
 
-    def solve(self, hint, deadline):
+    def solve(self, hint, deadline, *, repair_staff=None):
         """Optimize coverage first, then moves and candidate tier. Keep the caller's incumbent."""
         building = monotonic()
         model = cp_model.CpModel()
         teachers, rooms, campus = defaultdict(list), defaultdict(list), defaultdict(list)
         students = defaultdict(lambda: defaultdict(list))
-        decisions, objective = [], []
+        decisions, objective, moves = [], [], []
+        closer = repair_staff is not None
         move_weight = 2 * len(self.sessions) + 1
         count_weight = (len(self.movable) + 1) * move_weight
         for i, s in self.sessions.items():
+            if closer and i not in hint:
+                continue
             if monotonic() >= deadline:
                 return None, "UNKNOWN"
             sid = s.members[0]
             required = sid in self.movable
             flags, starts = [], defaultdict(list)
             for opt in s.options:
+                if closer and (opt.teachers != hint[i].teachers
+                               or (sid in repair_staff and opt != hint[i])):
+                    continue
                 q = opt.slot
                 flag = model.NewBoolVar("")
                 flags.append(flag)
@@ -215,13 +221,19 @@ class Problem:
                 decisions.append((flag, i, opt))
                 model.AddHint(flag, int(opt == hint.get(i)))
                 weight = -move_weight * (q != self.visible[sid]) if required else count_weight
-                objective.append((len(s.members) * weight - opt.tier) * flag)
+                if not closer:
+                    objective.append((len(s.members) * weight - opt.tier) * flag)
+                elif required and q != self.visible[sid]:
+                    moves.append(len(s.members) * flag)
+                    objective.append(-(len(hint) + 1) * len(s.members) * abs(q - self.visible[sid]) * flag)
+                elif not required and opt != hint[i]:
+                    objective.append(-flag)
                 for t in opt.teachers:
                     for z in range(q, q + s.duration):
                         teachers[t, z].append(flag)
                     if s.campus:
                         campus[t, q // self.spd, s.campus].append(flag)
-            if required:
+            if required or closer:
                 model.AddExactlyOne(flags)
             else:
                 model.AddAtMostOne(flags)
@@ -261,6 +273,8 @@ class Problem:
                 model.AddMaxEquality(flag, flags)
                 used.append(flag)
             model.AddAtMostOne(used)
+        if closer:
+            model.Add(sum(moves) <= -self.score(hint)[1])
         model.Maximize(sum(objective))
         solver = cp_model.CpSolver()
         solver.parameters.num_search_workers = 4
@@ -375,6 +389,12 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
             trial = Problem(data, visible, targets, tiers, pairs, mode, movable, metrics)
             if movable.intersection(trial.reasons):
                 continue  # Every reopened lesson must remain scheduled.
+            # No search can place a session with an empty domain. Skip scopes
+            # that cannot rescue another lesson over the original solution.
+            upper = sum(len(s.members) for s in trial.sessions.values()
+                        if s.options and s.members[0] not in movable)
+            if upper <= base_count:
+                continue
             hint = dict(best)
             for i, session in trial.sessions.items():
                 sid = session.members[0]
@@ -392,9 +412,10 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
                     problem, best, score = small, candidate, small.score(candidate)
                     selected_status = status
                     opened = len(movable)
-                    if score[0] == sum(len(s.members) for s in trial.sessions.values()
-                                       if s.options and s.members[0] not in movable):
+                    if score[0] == len(targets | tiers.keys()):
                         break
+                    if score[0] == upper:
+                        continue
             candidate, status = trial.solve(hint, deadline)
             calls.append(status)
             if candidate is None or trial.score(candidate)[0] <= base_count:
@@ -408,51 +429,75 @@ def plan_joint(data, visible_slots, *, mode="test", overrides=None, section_ids=
 
     polished = improve(problem, best, deadline)
     metrics["qualityChanges"] = sum(best[i] != opt for i, opt in polished.items())
-    best = polished
-    chosen = {sid: opt for i, opt in best.items() for sid in problem.sessions[i].members}
-    scheduled, moved, assignments = [], [], []
+    def describe(best):
+        chosen = {sid: opt for i, opt in best.items() for sid in problem.sessions[i].members}
+        scheduled, moved, assignments = [], [], []
 
-    def label(sid):
-        section = sections[sid]
-        return {"sectionId": sid, "classCode": section.get("class_code"),
-                "courseName": section.get("course_name")}
+        def label(sid):
+            section = sections[sid]
+            return {"sectionId": sid, "classCode": section.get("class_code"),
+                    "courseName": section.get("course_name")}
 
-    def waiting(ids):
-        return [dict(label(i), reason=problem.reasons.get(i, "CONFLICT_OR_TIMEOUT"))
-                for i in sorted(ids - chosen.keys())]
+        def waiting(ids):
+            return [dict(label(i), reason=problem.reasons.get(i, "CONFLICT_OR_TIMEOUT"))
+                    for i in sorted(ids - chosen.keys())]
 
-    for i, opt in sorted(chosen.items()):
-        if i in tiers:
-            tid = opt.teachers[0]
-            assignments.append(dict(label(i), teacherId=tid, teacherName=data["teachers"][tid]["name"],
-                                    slot=opt.slot, tier=opt.tier, needsExpertiseReview=opt.tier == 2,
-                                    fixed=i not in targets))
-            if i in inferred:
-                assignments[-1].update(programHint=sc.section_program_names(data, inferred[i]),
-                                       programSourceRow=sections[i]["excel_time_info"]["row"] - 1,
-                                       needsExpertiseReview=True)
-        if i not in targets and (i not in problem.movable or visible[i] == opt.slot):
-            continue
-        duration = sections[i]["duration"]
-        day, first, last, text = _format_time_label(opt.slot, duration, problem.spd)
-        item = dict(label(i), day=day, periodStart=first, periodEnd=last, slot=opt.slot, timeLabel=text)
-        if i in problem.movable:
-            item.update(oldSlot=visible[i], oldTimeLabel=_format_time_label(visible[i], duration, problem.spd)[3])
-            moved.append(item)
-        else:
-            scheduled.append(item)
+        for i, opt in sorted(chosen.items()):
+            if i in tiers:
+                tid = opt.teachers[0]
+                assignments.append(dict(label(i), teacherId=tid, teacherName=data["teachers"][tid]["name"],
+                                        slot=opt.slot, tier=opt.tier, needsExpertiseReview=opt.tier == 2,
+                                        fixed=i not in targets))
+                if i in inferred:
+                    assignments[-1].update(programHint=sc.section_program_names(data, inferred[i]),
+                                           programSourceRow=sections[i]["excel_time_info"]["row"] - 1,
+                                           needsExpertiseReview=True)
+            if i not in targets and (i not in problem.movable or visible[i] == opt.slot):
+                continue
+            duration = sections[i]["duration"]
+            day, first, last, text = _format_time_label(opt.slot, duration, problem.spd)
+            item = dict(label(i), day=day, periodStart=first, periodEnd=last, slot=opt.slot, timeLabel=text)
+            if i in problem.movable:
+                item.update(oldSlot=visible[i], oldTimeLabel=_format_time_label(visible[i], duration, problem.spd)[3])
+                moved.append(item)
+            else:
+                scheduled.append(item)
 
-    status = "COMPLETE" if score[0] == len(targets | tiers.keys()) else "PARTIAL"
-    report = dict(mode=mode, status=status, total=len(targets), scheduled=scheduled,
-                  scheduledCount=len(scheduled), rearranged=moved, rearrangedCount=len(moved),
-                  unresolved=waiting(targets))
-    if allow_excel_moves:
-        report.update(openedCount=opened, additionalCount=score[0] - base_count, blockedIds=sorted(blocked))
-    return {
-        "autoAssignment": dict(mode=mode, status=status, total=len(tiers), assignments=assignments,
-                               assignedCount=len(assignments), unresolved=waiting(tiers.keys())),
-        "autoSchedule": report,
-        "jointStats": dict(dsaturPlaced=initial, completed=score[0], total=len(targets | tiers.keys()),
-                           solverStatus=selected_status, cpCalls=len(calls), cpStatuses=calls,
-                           elapsedSeconds=round(monotonic() - start, 4), **metrics),
-    }
+        status = "COMPLETE" if score[0] == len(targets | tiers.keys()) else "PARTIAL"
+        report = dict(mode=mode, status=status, total=len(targets), scheduled=scheduled,
+                      scheduledCount=len(scheduled), rearranged=moved, rearrangedCount=len(moved),
+                      unresolved=waiting(targets))
+        if allow_excel_moves:
+            report.update(openedCount=opened, additionalCount=score[0] - base_count, blockedIds=sorted(blocked))
+        return {
+            "autoAssignment": dict(mode=mode, status=status, total=len(tiers), assignments=assignments,
+                                   assignedCount=len(assignments), unresolved=waiting(tiers.keys())),
+            "autoSchedule": report,
+            "jointStats": dict(dsaturPlaced=initial, completed=score[0], total=len(targets | tiers.keys()),
+                               solverStatus=selected_status, cpCalls=len(calls), cpStatuses=calls,
+                               elapsedSeconds=round(monotonic() - start, 4), **metrics),
+        }
+
+    result = describe(polished)
+    if allow_excel_moves and result["autoSchedule"]["rearranged"] and monotonic() < deadline:
+        # Reopen times only. The secondary solve must preserve all placements,
+        # staff assignments and the upper bound on changed Excel rows.
+        alternative, status = problem.solve(polished, min(deadline, monotonic() + 1.2), repair_staff=tiers)
+        calls.append(status)
+        closer = improve(problem, alternative or polished, deadline, near_excel=True)
+        def displacement(selection):
+            return sum(abs(opt.slot - visible[sid]) for i, opt in selection.items()
+                       for sid in problem.sessions[i].members if sid in problem.movable)
+
+        if (problem.score(closer) >= problem.score(polished)
+                and displacement(closer) < displacement(polished)):
+            result["alternative"] = describe(closer)
+        for variant in [result] + ([result["alternative"]] if "alternative" in result else []):
+            moves = variant["autoSchedule"]["rearranged"]
+            variant["autoSchedule"]["impact"] = dict(
+                dayChanges=sum(m["day"] != m["oldSlot"] // problem.spd for m in moves),
+                distance=sum(abs(m["slot"] - m["oldSlot"]) for m in moves),
+                late=sum(m["periodEnd"] >= 10 for m in moves),
+                weekends=sum(m["day"] >= 5 for m in moves))
+    result["jointStats"].update(metrics, cpCalls=len(calls), elapsedSeconds=round(monotonic() - start, 4))
+    return result

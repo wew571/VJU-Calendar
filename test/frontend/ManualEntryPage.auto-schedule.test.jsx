@@ -233,4 +233,27 @@ describe("Tự động xếp giờ trên Dữ liệu học phần", () => {
     await user.click(screen.getByRole("button", { name: "Lưu đề xuất" }));
     expect(app.autoScheduleTimes).toHaveBeenLastCalledWith({ confirmExcelMoves: "draft1" });
   });
+
+  it("chuyển phương án rồi chỉ lưu mã đề xuất gần giờ Excel", async () => {
+    setTesterMode(true);
+    const option = (id, timeLabel, distance) => ({ id, autoSchedule: {
+      scheduledCount: 1, total: 1, rearrangedCount: 1,
+      impact: { dayChanges: 0, distance, late: 0, weekends: 0 },
+      rearranged: [{ sectionId: 1, classCode: "M01", oldTimeLabel: "T2", timeLabel }],
+    } });
+    app.autoScheduleTimes = vi.fn().mockResolvedValueOnce({ excelPreview: {
+      ...option("primary", "T6", 48), alternative: option("near", "T3", 12),
+    } }).mockResolvedValueOnce({});
+    const user = userEvent.setup();
+    render(<ManualEntryPage role="assistant" />);
+    await user.click(screen.getByRole("button", { name: /Tự động phân công & xếp giờ/ }));
+    await user.click(screen.getByRole("checkbox", { name: /đổi giờ Excel/ }));
+    await user.click(screen.getByRole("button", { name: "Xem trước" }));
+    expect(await screen.findByText(/M01.*T2 → T6/)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /Gần giờ Excel hơn/ }));
+    expect(screen.getByText(/M01.*T2 → T3/)).toBeInTheDocument();
+    expect(app.autoScheduleTimes).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Lưu đề xuất" }));
+    expect(app.autoScheduleTimes).toHaveBeenLastCalledWith({ confirmExcelMoves: "near" });
+  });
 });

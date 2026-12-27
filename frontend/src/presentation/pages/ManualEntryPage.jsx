@@ -140,7 +140,9 @@ export default function ManualEntryPage({
   const [assignError, setAssignError] = useState(null);
   const [assignmentReport, setAssignmentReport] = useState(null);
   const [previewMoves, setPreviewMoves] = useState(false);
-  const [excelPreview, setExcelPreview] = useState(null);
+  const [previewOptions, setExcelPreview] = useState(null);
+  const [preferCloser, setPreferCloser] = useState(false);
+  const excelPreview = preferCloser && previewOptions?.alternative ? previewOptions.alternative : previewOptions;
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   const [scheduleError, setScheduleError] = useState(null);
@@ -386,6 +388,7 @@ export default function ManualEntryPage({
       if (testerMode && previewMoves) payload.previewExcelMoves = true;
       const result = await autoScheduleTimes(excelPreview ? { confirmExcelMoves: excelPreview.id } : payload);
       if (result?.excelPreview) {
+        setPreferCloser(false);
         setExcelPreview(result.excelPreview);
         return;
       }
@@ -1149,7 +1152,7 @@ export default function ManualEntryPage({
         </DialogContent>
       </Dialog>
       <Dialog open={scheduleOpen} onOpenChange={(open) => { if (!open) closeSchedule(); }}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{testerMode ? "Tự động phân công & xếp giờ?" : "Tự động xếp giờ?"}</DialogTitle>
             <DialogDescription>
@@ -1168,6 +1171,22 @@ export default function ManualEntryPage({
                 onChange={(event) => setPreviewMoves(event.target.checked)} />
               Xem trước đề xuất đổi giờ Excel nếu còn lớp chưa xếp được
             </label>
+          )}
+          {previewOptions?.alternative && (
+            <fieldset className="space-y-2 text-sm">
+              <legend className="font-medium">Chọn phương án đổi giờ Excel</legend>
+              {[previewOptions, previewOptions.alternative].map((option, index) => {
+                const impact = option.autoSchedule.impact;
+                return <label key={option.id} className="flex items-start gap-2 rounded-md border p-2">
+                  <input type="radio" name="repair" checked={preferCloser === Boolean(index)}
+                    disabled={scheduling} onChange={() => setPreferCloser(Boolean(index))} />
+                  <span>{index ? "Gần giờ Excel hơn" : "Ưu tiên chất lượng lịch"}
+                    <span className="block text-xs">{option.autoSchedule.rearrangedCount} buổi đổi giờ · {impact.dayChanges} đổi ngày · {impact.late} tới tiết 10 trở đi · {impact.weekends} cuối tuần</span>
+                    <span className="block text-xs">Tổng độ lệch trên lưới tuần · {impact.distance} ô tiết</span>
+                  </span>
+                </label>;
+              })}
+            </fieldset>
           )}
           {excelPreview && (
             <div className="max-h-64 space-y-2 overflow-auto text-sm">

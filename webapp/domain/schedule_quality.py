@@ -48,7 +48,7 @@ def improve(problem, chosen, deadline, *, near_excel=False):
             sid = s.members[0]
             old = result[i]
             origin = problem.visible[sid] if sid in problem.movable else None
-            if len(s.options) == 1 or old.slot == origin:
+            if len(s.options) == 1 or old.slot == origin or (near_excel and origin is None):
                 continue
             reserve(i, old, -1)
             clashes = 0
