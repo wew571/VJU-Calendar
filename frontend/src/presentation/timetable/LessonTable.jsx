@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { DAY_LABELS } from "../../adapters/dayPeriod";
+import { PROBLEM_META } from "../../adapters/problemInbox";
 import { Pill } from "@/components/shared/pill";
 import {
   Table,
@@ -18,7 +19,8 @@ import { cn } from "@/lib/utils";
 // luoi (LessonGridBoard) chi nen dung khi da loc con 1 pham vi nho.
 const COLUMNS = [
   { key: "id", label: "#", get: (l) => l.id },
-  { key: "courseName", label: "Buổi học", get: (l) => l.courseName },
+  { key: "courseName", label: "Buổi học", get: (l) => l.courseName,
+    render: (l) => <>{l.classCode && <strong>{l.classCode} · </strong>}{l.courseName}</> },
   { key: "teacherName", label: "Giảng viên", get: (l) => l.teacherName },
   {
     key: "teacherType",
@@ -42,6 +44,23 @@ const COLUMNS = [
       ) : (
         <Pill tone="emerald">Cơ hữu</Pill>
       ),
+  },
+  {
+    key: "problems",
+    label: "Vấn đề",
+    get: (l) => Number(Boolean(l.hasProblem)),
+    render: (l) => (l.problems ?? []).map((problem) => {
+      const meta = PROBLEM_META[problem.type];
+      return (
+        <div key={problem.id} className="mb-1 max-w-96 whitespace-normal last:mb-0">
+          <strong className="text-red-700 dark:text-red-300">
+            {l.waiting ? "Chờ xếp" : meta.label}{problem.when && ` · ${problem.when}`}
+          </strong>
+          {!l.waiting && problem.sectionIds.length > 1 && <div>{problem.title}</div>}
+          <div className="text-muted-foreground">{problem.fix ?? meta.fix}</div>
+        </div>
+      );
+    }),
   },
   { key: "programLabel", label: "Chương trình", get: (l) => l.programLabel },
   { key: "roomType", label: "Phòng", get: (l) => l.roomType },
@@ -158,7 +177,10 @@ export default function LessonTable({ lessons = [], onOpenManual }) {
             ) : (
               <TableRow
                 key={item.lesson.id}
-                className={onOpenManual && !item.lesson.boQua ? "cursor-pointer hover:bg-muted/50" : undefined}
+                className={cn(
+                  onOpenManual && !item.lesson.boQua && "cursor-pointer hover:bg-muted/50",
+                  item.lesson.hasProblem && "bg-red-500/10 hover:bg-red-500/15",
+                )}
                 onClick={onOpenManual && !item.lesson.boQua ? () => onOpenManual(item.lesson) : undefined}
               >
                 {COLUMNS.map((c) => (

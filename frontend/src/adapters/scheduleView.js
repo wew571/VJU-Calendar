@@ -181,8 +181,28 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
 
   const teacherList = Array.isArray(data?.teachers) ? data.teachers : Object.values(data?.teachers ?? {});
   const teacherById = new Map(teacherList.map((t) => [String(t.id), t]));
+  const classesById = new Map((data?.classes ?? []).map((c) => [c.sectionId, c]));
+  const waitingById = new Map((residentResult?.automaticSchedule?.waiting ?? []).map((row) => [row.sectionId, row]));
+  for (const lesson of withFlags) waitingById.delete(lesson.id);
+  const waitingLessons = [...waitingById.values()].map((row) => {
+    const id = row.sectionId;
+    return {
+      ...classesById.get(id),
+      ...row,
+      id,
+      day: null,
+      period: null,
+      slot: null,
+      waiting: true,
+      hasProblem: true,
+      problems: problemMap.get(id) ?? [],
+      programParts: programPartsById.get(id) ?? [],
+      cohortParts: cohortById.get(id) ?? [],
+    };
+  });
+  const filterableLessons = [...withFlags, ...waitingLessons];
   const presentTeacherIds = new Set(
-    withFlags
+    filterableLessons
       .filter((l) => !l.boQua)
       .flatMap((l) => (l.teacherIds ?? [l.teacherId]).filter((id) => id != null).map(String)),
   );
@@ -202,7 +222,7 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
 
   const q = f.search.trim().toLowerCase();
   const teacherFilterId = f.teacherId ? String(f.teacherId) : "";
-  const gridLessons = daGop.filter((l) => {
+  const matchesFilter = (l) => {
     if (l.teacherType === "GUEST" && !f.guest) return false;
     if (l.teacherType === "RESIDENT" && !f.resident) return false;
     if (f.programs.length && !f.programs.some((p) => l.programParts.includes(p))) return false;
@@ -216,7 +236,8 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
     if (f.chiXemPhamVi && coPhamVi(phamVi) && !buoiThuoc(l, phamVi)) return false;
     if (f.onlyProblems && !l.hasProblem) return false;
     return true;
-  });
+  };
+  const gridLessons = daGop.filter(matchesFilter);
   const isHashId = q.startsWith("#");
   const hashIdVal = isHashId ? q.slice(1).trim() : null;
   const matchesSearch = (l) => {
@@ -241,6 +262,7 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
     );
   };
   const lessons = q ? gridLessons.filter(matchesSearch) : gridLessons;
+  const waitingRows = waitingLessons.filter(matchesFilter).filter(matchesSearch);
   const searchMatchIds = new Set(q ? lessons.map((lesson) => lesson.id) : []);
 
   // --- Bang mat do: moi o = so buoi DANG HIEN dang dien ra o thoi diem do ---
@@ -262,7 +284,7 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
   for (const row of grid) for (const v of row) if (v > maxDensity) maxDensity = v;
 
   // Danh sach de do bo loc pham vi
-  const programs = [...new Set(withFlags.flatMap((l) => l.programParts))].sort((a, b) =>
+  const programs = [...new Set(filterableLessons.flatMap((l) => l.programParts))].sort((a, b) =>
     a.localeCompare(b),
   );
   // Khoa moi nhat len dau (VJU2026 truoc VJU2023) - giao vu hay xem khoa moi.
@@ -273,7 +295,7 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
   // cho") - hai cho hoi cung mot cau thi phai ra cung mot danh sach.
   const cohortsFor = (progs) => [
     ...new Set(
-      withFlags
+      filterableLessons
         .filter((l) => !progs.length || progs.some((p) => l.programParts.includes(p)))
         .flatMap((l) => l.cohortParts),
     ),
@@ -282,6 +304,7 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
 
   return {
     lessons,
+    waitingRows,
     gridLessons,
     allPlacedLessons: withFlags,
     searchMatchIds,
@@ -296,7 +319,7 @@ export function buildScheduleView({ data, guestResult, residentResult, inbox, fi
     guestCount: gridLessons.filter((l) => l.teacherType === "GUEST" && !l.boQua).length,
     residentCount: gridLessons.filter((l) => l.teacherType === "RESIDENT" && !l.boQua).length,
     donViKhacCount: gridLessons.filter((l) => l.boQua).length,
-    problemCount: gridLessons.filter((l) => l.hasProblem).length,
+    problemCount: gridLessons.filter((l) => l.hasProblem).length + waitingLessons.filter(matchesFilter).length,
     grid,
     idsAt,
     maxDensity,

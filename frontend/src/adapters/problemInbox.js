@@ -34,6 +34,15 @@ export const PROBLEM_TYPE = {
   DI_LAI: "DI_LAI", // 1 GV phai len CUNG mot co so qua nhieu ngay trong tuan
 };
 
+const AUTOMATIC_WAITING_ADVICE = {
+  MISSING_TEACHER: "Phân công giảng viên cho lớp rồi xếp lại.",
+  NO_CONFIRMED_WINDOW: "Khai và lưu giờ rảnh đã xác nhận của giảng viên rồi xếp lại.",
+  NO_VALID_WINDOW: "Bổ sung khung giờ rảnh đủ số tiết liên tiếp của buổi học.",
+  SHARED_SESSION: "Kiểm tra các lớp học chung và thống nhất một khung giờ cho cả nhóm.",
+  INVALID_MANUAL_TIME: "Kiểm tra và sửa giờ đã chốt tay của lớp.",
+  CONSTRAINTS: "Kiểm tra giờ rảnh, lịch cùng khóa và phòng. Bổ sung khung giờ hoặc điều chỉnh lịch đang chặn.",
+};
+
 // SUC CHUA MOT NGAY (so tiet) o mot co so = KHOI CA HOC DAI NHAT cua no
 // (data.khoiCaHoc, tu scheduler_core.KHOI_CA_HOC). Hoa Lac co hai khoi 2-5 va
 // 6-13 nen suc chua la 8 tiet.
@@ -573,10 +582,12 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
   // KHONG ghi vao explainedBy: mot buoi co the vua trung giang vien vua trung sinh
   // vien, do la hai viec phai sua khac nhau, khong duoc nuot mat mot cai.
   for (const vu of cacVuTrung(data, daXep)) {
-    const { day, period } = slotToDayPeriod(vu.slot, slotsPerDay);
-    const la = daXep.find((l) => l.id === vu.a);
-    const lb = daXep.find((l) => l.id === vu.b);
-    const when = slotRangeLabel(vu.slot, Math.max(la?.duration ?? 1, lb?.duration ?? 1), slotsPerDay);
+    const la = lessonById.get(vu.a);
+    const lb = lessonById.get(vu.b);
+    const overlapStart = Math.max(la.slot, lb.slot);
+    const overlapEnd = Math.min(la.slot + (la.duration ?? 1), lb.slot + (lb.duration ?? 1));
+    const { day, period } = slotToDayPeriod(overlapStart, slotsPerDay);
+    const when = slotRangeLabel(overlapStart, overlapEnd - overlapStart, slotsPerDay);
     const nhu = (l) => ({
       ...(rowById.get(l.id) ?? {
         sectionId: l.id, teacherId: l.teacherId, teacherName: l.teacherName,
@@ -602,8 +613,34 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
       brief: `${vu.nhan} — ${ten.join(" / ")}`,
       detail: `Sinh viên ${vu.nhan} phải học cả ${ten.join(" và ")} — cùng ${when}.`,
       nhomSinhVien: vu.nhan,
+      ...(automatic && la?.boQua && lb?.boQua && {
+        fix: "Liên hệ đơn vị điều phối để thống nhất đổi giờ một trong hai lớp.",
+      }),
       coordinators: [...new Set([rowById.get(vu.a)?.coordinator,
                                  rowById.get(vu.b)?.coordinator].filter(Boolean))],
+    });
+  }
+
+  const classInfoById = new Map((data?.classes ?? []).map((c) => [c.sectionId, c]));
+  const automaticWaitingIds = new Set();
+  for (const waiting of automatic?.waiting ?? []) {
+    const sid = waiting.sectionId;
+    if (automaticWaitingIds.has(sid) || slotThat.has(sid)) continue;
+    automaticWaitingIds.add(sid);
+    const section = classInfoById.get(sid);
+    const fix = waiting.fix || AUTOMATIC_WAITING_ADVICE[waiting.reason] || AUTOMATIC_WAITING_ADVICE.CONSTRAINTS;
+    items.push({
+      id: `${PROBLEM_TYPE.UNPLACED}:${sid}`,
+      type: PROBLEM_TYPE.UNPLACED,
+      title: codeOf(sid),
+      brief: waiting.courseName,
+      detail: waiting.detail || fix,
+      fix,
+      teacherId: section?.teacherId,
+      teacherName: section?.teacherName,
+      sectionIds: [sid],
+      sections: section ? [{ ...section, windowSlots: [] }] : [],
+      unplacedIds: [sid],
     });
   }
 
@@ -612,6 +649,7 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
   // "hau qua" vao muc do - day la cho khu trung lap chinh.
   if (unplacedReport) {
     for (const u of unplacedReport.items) {
+      if (automaticWaitingIds.has(u.id)) continue;
       const cause = explainedBy.get(u.id);
       if (cause) {
         const owner = items.find((it) => it.id === cause);
@@ -653,7 +691,7 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
   // HAI lop khac nhau cho CUNG mot nguoi vao CUNG mot o gio. Phai bao ra kem thu
   // pham de giao vu sap lai, thay vi im lang thieu buoi tren luoi.
   for (const u of residentResult?.unplaced ?? []) {
-    if (explainedBy.has(u.id)) continue;
+    if (automaticWaitingIds.has(u.id) || explainedBy.has(u.id)) continue;
     const row = rowById.get(u.id);
     const viTri = u.pinnedLabel ? `giờ đã chốt ${u.pinnedLabel}` : "chưa có giờ cụ thể";
     const doAi = u.blockers?.length
@@ -690,7 +728,10 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
   // trong viec-can-lam cua TUNG NGUOI, chu khong gom thanh mot muc chung mang ten
   // ca hai (luc do ca hai deu tuong nguoi kia lo).
   const missingByCoord = new Map();
-  for (const r of sq.queue) {
+  const missingRows = automatic
+    ? sq.queue.filter((r) => !automaticWaitingIds.has(r.sectionId) && !slotThat.has(r.sectionId))
+    : sq.queue;
+  for (const r of missingRows) {
     for (const key of r.coordinators?.length ? r.coordinators : [r.coordinator || "(không rõ)"]) {
       if (!missingByCoord.has(key)) missingByCoord.set(key, []);
       missingByCoord.get(key).push(r);
@@ -768,7 +809,6 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
   // Theo quy dinh khoa: xep lich vao Thu 7 (day === 5) can lien he truoc va co
   // xac nhan dong y cua giang vien (ghi 'đồng ý' / 'xác nhận T7' trong Ghi chu).
   const SAT_OK_RE = /đồng\s*ý|dong\s*y|xác\s*nhận\s*(?:t7|thứ\s*7)|xac\s*nhan\s*(?:t7|thu\s*7)/i;
-  const classInfoById = new Map((data?.classes ?? []).map((c) => [c.sectionId, c]));
   for (const l of daXepCuaKhoa) {
     if (l.day !== 5 || l.boQua) continue;
     const cls = classInfoById.get(l.id);
@@ -917,7 +957,7 @@ export function buildProblemInbox(data, guestResult, residentResult = null, pend
     total: conPhaiLam.length,
     // So BUOI bi anh huong - khac so VU. Mot vu dung gio anh huong 2 buoi.
     affectedSections: new Set(conPhaiLam.flatMap((i) => i.sectionIds)).size,
-    missingHoursCount: sq.queue.length,
+    missingHoursCount: missingRows.length,
     // Lop chua ghi cot Khoa -> khong quy duoc ve nhom sinh vien nao nen KHONG
     // duoc kiem trung. Phai hien ra canh con so vu trung, khong thi "0 vu" bi doc
     // thanh "ca khoa sach" (xem adapters/nhomSinhVien.js).

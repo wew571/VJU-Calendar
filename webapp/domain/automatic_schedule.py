@@ -222,6 +222,28 @@ def _diagnose_waiting_item(data, sid, reason, options, placed, capacity, pairs, 
     )
 
 
+def _student_cliques(pairs, active):
+    """Cover conflict edges with cliques, preserving parallel-course exceptions."""
+    neighbors = defaultdict(set)
+    for a, b in pairs:
+        if a in active and b in active:
+            neighbors[a].add(b)
+            neighbors[b].add(a)
+    for a in sorted(neighbors):
+        while neighbors[a]:
+            group = [a]
+            candidates = neighbors[a].copy()
+            while candidates:
+                b = min(candidates)
+                group.append(b)
+                candidates.intersection_update(neighbors[b])
+            # Remove only edges enforced by this clique. Remaining edges
+            # are covered in later iterations, even across multiple cohorts.
+            for sid in group:
+                neighbors[sid].difference_update(group)
+            yield group
+
+
 def plan_automatic_schedule(data, scope, baseline_slots, tester_mode=False, time_limit=20):
     started = monotonic()
     sections, params = data["sections"], data["params"]
@@ -274,7 +296,14 @@ def plan_automatic_schedule(data, scope, baseline_slots, tester_mode=False, time
     used_fallback_windows = False
     model = cp_model.CpModel()
     teacher_use, room_use, campus_use = defaultdict(list), defaultdict(list), defaultdict(list)
-    variables, decisions = {}, []
+    decisions = []
+    student_use = defaultdict(lambda: defaultdict(list))
+    blocked = defaultdict(set)
+    for a, b in pairs:
+        for x, y in ((a, b), (b, a)):
+            if x in mutable and y in fixed:
+                start = fixed[y][1]
+                blocked[x].update(range(start, start + sections[y]["duration"]))
     reasons = dict.fromkeys(manual - fixed.keys(), "INVALID_MANUAL_TIME")
     options_by_sid = {}
     n = len(scope) + 1
@@ -313,12 +342,15 @@ def plan_automatic_schedule(data, scope, baseline_slots, tester_mode=False, time
                 for x in members:
                     reasons[x] = "SHARED_SESSION"
 
-        flags, starts = [], set()
+        flags = []
+        forbidden = set().union(*(blocked[x] for x in members))
         for slot, teams in options:
             if required_slots and required_slots != {slot}:
                 continue
             key = representative.get(sid, sid), slot
             periods = range(slot, slot + duration)
+            if not forbidden.isdisjoint(periods):
+                continue
             tids = set().union(*teams.values())
             needed_teachers = {tid for tid in tids if (key, tid) not in session_teachers}
             day = slot // spd
@@ -332,7 +364,9 @@ def plan_automatic_schedule(data, scope, baseline_slots, tester_mode=False, time
                 continue
             flag = model.NewBoolVar(f"session_{sid}_{slot}_{len(flags)}")
             flags.append(flag)
-            starts.add(slot)
+            for x in members:
+                for q in periods:
+                    student_use[x][q].append(flag)
             decisions.append((flag, slot, teams))
             for tid in needed_teachers:
                 for q in periods:
@@ -356,13 +390,18 @@ def plan_automatic_schedule(data, scope, baseline_slots, tester_mode=False, time
             )
             objective.append(weight * flag)
         if flags:
-            present = model.NewBoolVar(f"placed_{sid}")
-            start = model.NewIntVarFromDomain(cp_model.Domain.FromValues(sorted(starts)), f"start_{sid}")
-            model.Add(sum(flags) == present)
-            for flag, slot, _teams in decisions[-len(flags):]:
-                model.Add(start == slot).OnlyEnforceIf(flag)
-            for x in members:
-                variables[x] = (start, present, sections[x]["duration"], sorted(starts))
+            model.AddAtMostOne(flags)
+
+    # One choice already encodes a complete session. Reuse its literal for
+    # every occupied period instead of introducing start/order variables.
+    for group in _student_cliques(pairs, student_use):
+        by_period = defaultdict(list)
+        for x in group:
+            for q, choices in student_use[x].items():
+                by_period[q].extend(choices)
+        for choices in by_period.values():
+            if len(choices) > 1:
+                model.AddAtMostOne(choices)
 
     for flags in teacher_use.values():
         model.AddAtMostOne(flags)
@@ -375,12 +414,6 @@ def plan_automatic_schedule(data, scope, baseline_slots, tester_mode=False, time
         campuses_by_day[tid, day].append(used)
     for flags in campuses_by_day.values():
         model.AddAtMostOne(flags)
-    fixed_times = {sid: (slot, sections[sid]["duration"]) for sid, (_, slot) in fixed.items()}
-    # The regular two-phase solver treats these as soft. A one-click candidate
-    # may leave a class waiting, but must never add a student overlap.
-    for violation in sc._rang_buoc_nhom_sinh_vien(model, pairs, variables, fixed_times):
-        model.Add(violation == 0)
-
     model.Maximize(sum(objective))
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit

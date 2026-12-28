@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PROBLEM_META } from "../../adapters/problemInbox";
+import { STATUS_COLORS } from "../../adapters/colorGrouping";
 
 const FALLBACK_COLOR = {
   GUEST: { bg: "#fffbeb", border: "#f59e0b", text: "#92400e" },
@@ -43,9 +44,9 @@ const LessonCard = memo(function LessonCard({
   const label = lesson.classCode || `#${lesson.id}`;
   const isGuest = lesson.teacherType === "GUEST";
   const teacherType = isGuest ? "GUEST" : "RESIDENT";
-  const color = lesson.boQua
-    ? EXTERNAL_UNIT_COLOR[teacherType]
-    : groupColor || FALLBACK_COLOR[teacherType];
+  const color = lesson.hasProblem
+    ? STATUS_COLORS["Có vấn đề"]
+    : lesson.boQua ? EXTERNAL_UNIT_COLOR[teacherType] : groupColor || FALLBACK_COLOR[teacherType];
 
   const measure = (pointerX = null) => {
     if (!barRef.current) return;
@@ -393,7 +394,7 @@ const LessonCard = memo(function LessonCard({
                           : `Liên hệ ${p.coordinators.join(" và ")}`}
                       </div>
                     )}
-                    <div className="tt-problem-fix">{meta.fix}</div>
+                    <div className="tt-problem-fix">{p.fix ?? meta.fix}</div>
                     {canSuggest && (
                       slots.length > 0 ? (
                         <div className="tt-sug">

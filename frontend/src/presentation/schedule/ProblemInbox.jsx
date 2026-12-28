@@ -459,7 +459,7 @@ export default function ProblemInbox({
                           )}
 
                           <div className="bg-muted/60 text-muted-foreground rounded p-1.5">
-                            {g.meta.fix}
+                            {it.fix ?? g.meta.fix}
                           </div>
 
                           {(it.type === PROBLEM_TYPE.UNPLACED

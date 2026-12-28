@@ -514,6 +514,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
             <strong className="text-foreground text-base">{scopeLabel(view, data)}</strong>
             <span className="text-muted-foreground text-sm tabular-nums">
               {displayLessons.length}/{view.totalLessons} buổi
+              {view.waitingRows.length > 0 && ` · ${view.waitingRows.length} lớp chờ xếp`}
             </span>
             {canEdit && (
               <span className="text-muted-foreground text-xs">
@@ -543,7 +544,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 )}
               >
                 <TriangleAlert className="size-3.5" aria-hidden="true" />
-                {view.problemCount} buổi có vấn đề
+                {view.problemCount} lớp có vấn đề
               </button>
             )}
             {/* Toan man hinh co HAI cach nhin: "Bang chuong trinh" (sheet giay,
@@ -748,6 +749,13 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
             {!view.comparison && Object.values(automatic.outsideConflicts).some(Boolean) && (
               <div className="text-xs">Lịch ngoài phạm vi còn {automatic.outsideConflicts.students} cặp trùng sinh viên, {automatic.outsideConflicts.teachers} cặp trùng giảng viên, {automatic.outsideConflicts.rooms} tiết vượt số phòng và {automatic.outsideConflicts.campuses} ngày dạy khác cơ sở.</div>
             )}
+            {(automatic.waiting.length > 0 || Object.values(automatic.conflicts ?? {}).some(Boolean)) && (
+              <Button type="button" variant="outline" size="sm" onClick={() => {
+                setMode("table");
+                set({ onlyProblems: true, onlyTeacherClash: false, teacherId: "", search: "",
+                  programs: [], khoas: [], guest: true, resident: true, chiXemPhamVi: false });
+              }}>Xem bảng vấn đề</Button>
+            )}
             {automatic.waiting.length > 0 && (
               <details open className="schedule-glass-inset overflow-hidden rounded-lg border border-border/70">
                 <summary className="hover:bg-muted/40 cursor-pointer px-3 py-2 text-xs font-medium">
@@ -877,7 +885,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
             fullscreen && "h-full min-h-0",
           )}
         >
-          {view.totalLessons === 0 ? (
+          {view.totalLessons === 0 && !view.waitingRows.length ? (
             <Notice tone="slate">
               {canEdit
                 ? <>Chưa có lịch nào — mở "Xếp lịch" và chạy bước 2.</>
@@ -946,7 +954,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
               )}
             </>
           ) : (
-            <LessonTable lessons={displayLessons} onOpenManual={canManageData ? handleOpenManual : undefined} />
+            <LessonTable lessons={[...displayLessons, ...view.waitingRows]} onOpenManual={canManageData ? handleOpenManual : undefined} />
           )}
 
           {/* Che do thuong: ban do mat do va hop thu van de nam canh nhau.

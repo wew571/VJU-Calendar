@@ -31,6 +31,17 @@ beforeEach(() => {
 });
 
 describe("LessonCard popup", () => {
+  it("tô đỏ lớp do đơn vị khác điều phối khi lớp có xung đột", () => {
+    const { container } = render(<LessonCard lesson={{
+      ...lesson, boQua: true, hasProblem: true,
+      problems: [{ id: "SINH_VIEN:1-2", type: "SINH_VIEN", sectionIds: [1, 2] }],
+    }} />);
+    const bar = container.querySelector(".lesson-bar");
+    expect(bar.style.getPropertyValue("--lesson-color")).toBe("#dc2626");
+    expect(bar).toHaveAttribute("draggable", "false");
+    expect(bar).toHaveAccessibleName(/Trùng lịch sinh viên/);
+  });
+
   it("mở bên phải khi chuột đi vào từ trái và bên trái khi đi vào từ phải", () => {
     const { container } = render(<LessonCard lesson={lesson} />);
     const bar = container.querySelector(".lesson-bar");

@@ -26,6 +26,7 @@ const W_TIET = 46;
 const W_GIO = 88;
 
 function mauCuaBuoi(lesson, colorBy) {
+  if (lesson.hasProblem) return STATUS_COLORS["Có vấn đề"];
   return (
     (colorBy === "status" ? STATUS_COLORS[statusKeyOf(lesson)] : null)
     ?? getColor(groupKeyOf(lesson, colorBy))

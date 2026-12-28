@@ -141,3 +141,35 @@ def test_unconfirmed_excel_teachers_move_in_tester_mode_and_keep_placeholder_tim
     _, normal = plan_automatic_schedule(data, {0, 1, 2}, {0: 1, 1: 1, 2: None}, tester_mode=False)
     assert normal["moved"] == 0 and normal["canSave"] is False
     assert any(w["reason"] == "CONSTRAINTS" and "M0" in w["detail"] for w in normal["waiting"])
+
+
+def test_one_solve_preserves_parallel_classes_and_avoids_partial_overlap():
+    data = scenario()
+    # Two parallel sections can coincide. The third course must avoid both.
+    data["sections"][0]["chot"] = None
+    data["sections"][1]["course_id"] = 0
+    data["manual_teacher_windows"][1] = [1, 2]
+    data["manual_teacher_windows"][2] = [2, 3, 4, 5]
+    assignments, report = plan_automatic_schedule(data, {0, 1, 2}, {0: 1, 1: 1, 2: None})
+    assert assignments[0][1] == assignments[1][1] == 1
+    assert assignments[2][1] >= 3
+    assert report["placed"] == 3 and report["canSave"]
+
+
+def test_shared_session_respects_fixed_conflict_of_second_member():
+    data = scenario()
+    data["sections"][0]["course_id"] = 1
+    data["hoc_chung"] = [{"id": 1, "sectionIds": [1, 2]}]
+    data["manual_teacher_windows"][2] = [1, 2, 4, 5]
+    assignments, report = plan_automatic_schedule(data, {1, 2}, {0: 1, 1: 1, 2: None})
+    assert assignments[1][1] == assignments[2][1] == 4
+    assert report["conflicts"]["students"] == 0
+
+
+def test_student_cliques_cover_exactly_conflicting_pairs():
+    from itertools import combinations
+    from domain.automatic_schedule import _student_cliques
+
+    pairs = {(0, 1), (0, 2), (1, 2), (1, 3), (2, 3), (3, 4)}
+    groups = list(_student_cliques(pairs, {0, 1, 2, 3}))
+    assert {pair for group in groups for pair in combinations(sorted(group), 2)} == pairs - {(3, 4)}
