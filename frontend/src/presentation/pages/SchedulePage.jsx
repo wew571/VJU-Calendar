@@ -15,6 +15,7 @@ import ScheduleComparison from "../schedule/ScheduleComparison";
 import SchedulingWorkflowDialog from "../schedule/SchedulingWorkflowDialog";
 import ScheduleToolbar, { ScheduleActions } from "../schedule/ScheduleToolbar";
 import MoveReasonDialog from "../schedule/MoveReasonDialog";
+import RelockMoveDialog from "../schedule/RelockMoveDialog";
 import SaveMoveDialog from "../schedule/SaveMoveDialog";
 import PendingMoveBanner from "../schedule/PendingMoveBanner";
 import { slotRangeLabel } from "../../adapters/crossConflictAnalysis";
@@ -102,7 +103,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   const {
     data, guestResult, residentResult, loading, error, solveGuest, solveResident, solveAutomatic,
     phamVi, setPhamVi, plan, showOfficial,
-    doMoveLesson, doClearOverride, doSaveSchedule, doHocChung, doBoHocChung, doHoanTac,
+    doMoveLesson, doRelockMoveSection, doClearOverride, doSaveSchedule, doHocChung, doBoHocChung, doHoanTac,
     gd2HetHieuLuc, discardTeacherReplacement,
   } = useAppData();
   const [activeProblem, setActiveProblem] = useState(null);
@@ -134,6 +135,8 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
   // Khi tha vao o dang trung GV/het phong, backend tra 409 kem chi tiet xung
   // dot - luu lai de mo hop thoai xin ly do (xem handleConfirmSave/handleConfirmReason).
   const [moveDialog, setMoveDialog] = useState(null);
+  const [relockDialog, setRelockDialog] = useState(null);
+  const [relockNotice, setRelockNotice] = useState(null);
   // Toan man hinh = che do "du chu": the co dinh 180px, luoi duoc phep rong hon
   // man hinh va cuon ca 2 chieu. Chi tiet ca hoc CHI hien o day - o che do thuong
   // the van la thanh mau, de cung mot man khong cho ra ngay nay co chu ngay kia
@@ -183,6 +186,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // Hai dialog gio la Radix Dialog nen chung TU xu ly Esc; nhanh o day chi
       // con de "nuot" phim, khong cho Esc rot xuong lam thoat toan man hinh oan.
       if (moveDialog) setMoveDialog(null);
+      else if (relockDialog) setRelockDialog(null);
       else if (saveConfirmOpen) setSaveConfirmOpen(false);
       else if (inboxOpen) setInboxOpen(false);
       else if (navOpen) setNavOpen(false);
@@ -194,7 +198,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
     };
-  }, [fullscreen, inboxOpen, navOpen, moveDialog, saveConfirmOpen]);
+  }, [fullscreen, inboxOpen, navOpen, moveDialog, relockDialog, saveConfirmOpen]);
 
   const f = {
     ...DEFAULT_FILTER,
@@ -449,6 +453,84 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
     setSaveConfirmOpen(false);
     setMoveDialog(null);
   };
+
+  const findGroupLocks = (sectionId) => {
+    const classes = data?.classes ?? [];
+    const byId = new Map(classes.map((c) => [c.sectionId, c]));
+    const sec = byId.get(sectionId);
+    if (!sec) return { locked: [], manualLocked: [] };
+    const peerIds = [sectionId, ...(sec.hocChungWith ?? [])];
+    const locked = [];
+    for (const sid of peerIds) {
+      const c = byId.get(sid);
+      if (c?.sectionChot) {
+        locked.push({
+          sectionId: sid,
+          classCode: c.classCode || `#${sid}`,
+          courseName: c.courseName || "",
+          by: c.sectionChot.by || "Giáo vụ",
+          at: c.sectionChot.at || "",
+          note: c.sectionChot.note || "",
+          tuFile: Boolean(c.sectionChot.tuFile),
+        });
+      }
+    }
+    return {
+      locked,
+      manualLocked: locked.filter((item) => !item.tuFile),
+    };
+  };
+
+  const buildRelockDialogPayload = (sectionId, slot, lockedSections) => {
+    const lesson = (view.allPlacedLessons ?? view.gridLessons).find((l) => l.id === sectionId);
+    const sec = (data?.classes ?? []).find((c) => c.sectionId === sectionId);
+    const duration = lesson?.duration || sec?.duration || 2;
+    const fromSlot = lesson?.slot ?? sec?.originalSlot ?? null;
+    return {
+      sectionId,
+      slot,
+      classCode: lesson?.classCode || sec?.classCode || `#${sectionId}`,
+      courseName: lesson?.courseName || sec?.courseName || "",
+      fromLabel: fromSlot != null ? slotRangeLabel(fromSlot, duration, view.slotsPerDay) : "Chưa xếp",
+      toLabel: slotRangeLabel(slot, duration, view.slotsPerDay),
+      lockedSections,
+    };
+  };
+
+  const handleQuickPlace = async (sectionId, slot) => {
+    setRelockNotice(null);
+    const { locked, manualLocked } = findGroupLocks(sectionId);
+    if (!canManageData || locked.length === 0 || !doRelockMoveSection) {
+      return doMoveLesson(sectionId, slot);
+    }
+    if (manualLocked.length > 0) {
+      setRelockDialog(buildRelockDialogPayload(sectionId, slot, manualLocked));
+      return;
+    }
+    try {
+      const res = await doRelockMoveSection(sectionId, slot);
+      const info = buildRelockDialogPayload(sectionId, slot, locked);
+      setRelockNotice(`Đã tự bỏ chốt, dời ${res?.classCode || info.classCode} sang ${info.toLabel} và khóa chốt lại.`);
+    } catch (err) {
+      if (err.status === 409 && err.body?.needsManualLockConfirm) {
+        setRelockDialog(buildRelockDialogPayload(sectionId, slot, err.body.lockedSections ?? locked));
+        return;
+      }
+      throw err;
+    }
+  };
+
+  const handleConfirmRelockMove = async () => {
+    if (!relockDialog) return;
+    const target = relockDialog;
+    setRelockDialog(null);
+    try {
+      const res = await doRelockMoveSection(target.sectionId, target.slot, { confirmManualLock: true });
+      setRelockNotice(`Đã bỏ chốt, dời ${res?.classCode || target.classCode} sang ${target.toLabel} và khóa chốt lại.`);
+    } catch {
+      // doRelockMoveSection da ghi thong bao loi & Nhat ky.
+    }
+  };
   const densityBlock = (
     <>
       <DensityNavigator
@@ -475,7 +557,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // KHONG bi trung GV/het phong (xem unplacedAnalysis.js), nen thuong di
       // thang, 409 (hiem, vd 2 giao vu bam gan nhau) se hien qua thong bao loi
       // ngay trong tab.
-      onPlace={canAdjust && !pendingMove ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
+      onPlace={canAdjust && !pendingMove ? handleQuickPlace : undefined}
       onEditSection={canManageData ? handleEditSectionById : undefined}
       suggestSlots={canAdjust ? (sid, opts) => suggestManualSlots(sid, data, view.allPlacedLessons ?? view.gridLessons, opts ?? { limit: 8 }) : undefined}
       // "Danh dau hoc chung": chi Tro ly khoa (manage_data) moi duoc tao/xoa
@@ -855,6 +937,19 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         </Notice>
       )}
 
+      {relockNotice && (
+        <Notice
+          tone="emerald"
+          action={
+            <Button type="button" variant="ghost" size="sm" onClick={() => setRelockNotice(null)}>
+              Đóng
+            </Button>
+          }
+        >
+          {relockNotice}
+        </Notice>
+      )}
+
       {appliedMove && !pendingMove && !previewPending && (
         <Notice tone="slate">
           Đã cập nhật bản nháp dùng chung. {canManageData
@@ -947,7 +1042,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 onOpenManual={canManageData ? handleOpenManual : undefined}
                 onClearOverride={canAdjust && !pendingMove ? doClearOverride : undefined}
                 onTachHocChung={canManageData && !previewPending && !pendingMove ? doBoHocChung : undefined}
-                onPlace={canAdjust && !pendingMove ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
+                onPlace={canAdjust && !pendingMove ? handleQuickPlace : undefined}
                 suggestSlots={canAdjust ? (sid, opts) => suggestManualSlots(sid, data, view.allPlacedLessons ?? view.gridLessons, opts ?? { limit: 8 }) : undefined}
                 onHocChung={canManageData && !previewPending && !pendingMove ? (sectionIds) => doHocChung(sectionIds) : undefined}
               />
@@ -1044,6 +1139,13 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
         pending={moveDialog}
         onCancel={() => setMoveDialog(null)}
         onConfirm={handleConfirmReason}
+      />
+
+      <RelockMoveDialog
+        pending={relockDialog}
+        loading={loading}
+        onCancel={() => setRelockDialog(null)}
+        onConfirm={handleConfirmRelockMove}
       />
     </div>
   );

@@ -56,6 +56,8 @@ export const generateAllTeacherAvailability = () =>
 export const chotSection = (sectionId, payload) =>
   apiPost(`/api/manual/section/${sectionId}/chot`, payload);
 export const boChotSection = (sectionId) => apiDelete(`/api/manual/section/${sectionId}/chot`);
+export const relockMoveSection = (sectionId, slot, { confirmManualLock = false, reason } = {}) =>
+  apiPost(`/api/manual/section/${sectionId}/relock-move`, { slot, confirmManualLock, reason });
 export const addManualCourse = (payload) => apiPost("/api/manual/course", payload);
 export const updateManualCourse = (courseId, payload) => apiPatch(`/api/manual/course/${courseId}`, payload);
 export const addManualSection = (payload) => apiPost("/api/manual/section", payload);

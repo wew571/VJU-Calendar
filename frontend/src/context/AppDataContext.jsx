@@ -245,6 +245,33 @@ export function AppDataProvider({ children }) {
     },
   ), [runAction, phamVi]);
 
+  // Atomic 1 buoc cho man Thoi khoa bieu: tu bo chot -> doi gio -> chot lai.
+  // Khong ghi loi do vao Nhat ky khi 409 needsManualLockConfirm (la tin hieu mo
+  // popup xac nhan 1 buoc ngay tai cho).
+  const doRelockMoveSection = useCallback(async (sectionId, slot, opts = {}) => {
+    generation.current++;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await scheduler.relockMoveSection(sectionId, slot, opts);
+      selection.select(null);
+      setPlan(null);
+      apDungPhanHoi(res);
+      const code = res.classCode || `#${sectionId}`;
+      const when = res.day != null ? `Thứ ${res.day === 6 ? "CN" : res.day + 2}, tiết ${res.period + 1}` : "ô giờ mới";
+      log(`Đã tự bỏ chốt, dời lớp ${code} sang ${when} và khóa chốt lại.`, "success");
+      return res;
+    } catch (err) {
+      if (!(err.status === 409 && err.body?.needsManualLockConfirm)) {
+        setError(err.message);
+        log(`Dời & chốt lại thất bại: ${err.message}`, "error");
+      }
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [apDungPhanHoi, log]);
+
   const doSaveSchedule = useCallback(() => runAction(
     () => scheduler.saveSchedule(),
     {
@@ -615,7 +642,7 @@ export function AppDataProvider({ children }) {
     data, guestResult, residentResult, loading, error, gd2HetHieuLuc,
     phamVi, setPhamVi,
     refreshData,
-    solveGuest, solveResident, solveAutomatic, discardTeacherReplacement, doMoveLesson, doClearOverride, doSaveSchedule,
+    solveGuest, solveResident, solveAutomatic, discardTeacherReplacement, doMoveLesson, doRelockMoveSection, doClearOverride, doSaveSchedule,
     initManual, doImportPreview, doImportCommit,
     doLecturersPreview, doLecturersCommit, doChotSection, doBoChotSection,
     addManualTeacher, updateManualTeacher, generateTeacherAvailability, generateAllTeacherAvailability,

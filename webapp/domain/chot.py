@@ -5,11 +5,13 @@ Chot lich la mot CAM KET voi giang vien. Moi lop hoc phan duoc chot doc lap, cac
 lop con lai van de he thong xep tiep ma khong lam xe dich lop da chot.
 """
 
+import copy
 import datetime
 
+import scheduler_core as sc
 from domain.hoc_chung import thanh_vien
 from domain.time_rules import apply_section_time
-from state import KHONG_TRUYEN, STATE
+from state import DAY_LABELS_VN, KHONG_TRUYEN, STATE
 
 
 def slot_dang_hien(data, sid):
@@ -157,3 +159,164 @@ def chuyen_chot_hoc_phan_cu(data):
                 continue
             s["chot"] = {**metadata, "truoc": truoc.get(str(s["id"]))}
         course.pop("chot", None)
+
+
+def bo_chot_doi_gio_va_chot_lai(
+    data,
+    section_id,
+    slot,
+    *,
+    nguoi=None,
+    reason=None,
+    confirm_manual_lock=False,
+):
+    """Atomic 1-buoc cho man Thoi khoa bieu: bo chot -> doi gio -> khoa chot lai.
+
+    - Chi dung cho lop do khoa xep (khong dung cho lop don vi khac dieu phoi).
+    - Dong bo toan bo thanh vien trong cung nhom Hoc chung.
+    - Lop chot tu dong khi Nhap tu Excel (tuFile=True): cho chay thang.
+    - Lop chot tay boi nguoi dung (!tuFile): bat buoc confirm_manual_lock=True,
+      neu chua xac nhan tra ve 409 kem danh sach lop dang chot de UI hien popup
+      xac nhan 1 buoc ngay tai cho.
+    - Neu bat ky buoc nao loi, rollback nguyen trang STATE.
+    """
+    from domain.hoan_tac import dat_moc
+    from domain.luoi import attach_ca_hai, dong_bo_ket_qua
+    from domain.pinning import detect_move_conflict
+    from snapshot import save_snapshot
+
+    s = data.get("sections", {}).get(section_id)
+    if s is None:
+        return None, (f"Không tìm thấy lớp học phần id={section_id}.", 400, {})
+
+    if not sc.khoa_phai_xep(s):
+        return None, (
+            "Lớp này do đơn vị khác điều phối — khoa không đổi giờ được. "
+            "Bỏ đánh dấu “Bỏ qua” ở Dữ liệu học phần nếu muốn tự xếp.",
+            409,
+            {},
+        )
+
+    p = data["params"]
+    spd = p["slotsPerDay"]
+    day, period = divmod(slot, spd)
+    cung_buoi = thanh_vien(data, section_id) or [section_id]
+
+    for sid in cung_buoi:
+        sec = data["sections"].get(sid)
+        if not sec:
+            continue
+        if not (0 <= day < p["numDays"]) or period + sec["duration"] > spd:
+            return None, ("Khung giờ không hợp lệ (vượt ngày hoặc vượt tiết).", 400, {})
+        if day > sc.max_day_index(sec["teacher_type"]):
+            max_label = DAY_LABELS_VN[sc.max_day_index(sec["teacher_type"])]
+            nhan = "Thỉnh giảng" if sec["teacher_type"] == "GUEST" else "Cơ hữu"
+            return None, (f"{nhan} chỉ được dạy tới {max_label}.", 400, {})
+
+    locked_sids = [sid for sid in cung_buoi if data["sections"].get(sid, {}).get("chot")]
+    manual_locks = []
+    for sid in locked_sids:
+        sec = data["sections"][sid]
+        chot = sec.get("chot") or {}
+        if not chot.get("tuFile"):
+            manual_locks.append({
+                "sectionId": sid,
+                "classCode": _nhan_lop(data, sec),
+                "by": chot.get("by") or "Giáo vụ",
+                "at": chot.get("at") or "",
+                "note": chot.get("note") or "",
+                "tuFile": False,
+            })
+
+    if manual_locks and not confirm_manual_lock:
+        return None, (
+            "Lớp học phần đã được chốt tay trước đó. Xác nhận để tự bỏ chốt, dời giờ mới rồi chốt lại.",
+            409,
+            {"needsManualLockConfirm": True, "lockedSections": manual_locks},
+        )
+
+    clean_reason = (reason or "").strip() or None
+    conflict = detect_move_conflict(data, section_id, slot)
+    if conflict and not clean_reason:
+        return None, (
+            "Ô này đang trùng giờ giảng viên hoặc hết phòng — cần ghi lý do để xác nhận.",
+            409,
+            {"conflict": conflict},
+        )
+
+    # Backup toan bo STATE de rollback neu bat ky buoc nao loi giua chung.
+    backup = {
+        "data": copy.deepcopy(STATE["data"]),
+        "overrides": copy.deepcopy(STATE["overrides"]),
+        "bo_ghim": set(STATE["bo_ghim"]),
+        "guestResult": copy.deepcopy(STATE["guestResult"]),
+        "residentResult": copy.deepcopy(STATE["residentResult"]),
+        "moc_hoan_tac": copy.deepcopy(STATE.get("moc_hoan_tac")),
+    }
+
+    try:
+        dat_moc(f"Trước khi dời & chốt lại {_nhan_lop(data, s)}", persist=False)
+        old_slots = {sid: slot_dang_hien(data, sid) for sid in cung_buoi}
+        old_chots = {sid: copy.deepcopy(data["sections"][sid].get("chot")) for sid in locked_sids}
+
+        # Buoc 1: Bo chot tat ca thanh vien dang chot trong nhom.
+        for sid in locked_sids:
+            bo_chot_lop_hoc_phan(data, sid)
+
+        # Buoc 2: Doi gio cho ca nhom hoc chung (hoac lop don le).
+        for sid in cung_buoi:
+            sec = data["sections"][sid]
+            teacher = data["teachers"][sec["teacher_id"]]
+            apply_section_time(data, sid, teacher, sec["duration"], {
+                "day": day,
+                "period_start": period + 1,
+                "period_end": period + sec["duration"],
+            })
+            STATE["overrides"][sid] = {
+                "slot": slot,
+                "reason": clean_reason or "Đã dời và chốt lại",
+                "problem": conflict,
+            }
+            STATE["bo_ghim"].discard(sid)
+
+        # Buoc 3: Khoa chot lai dung cac thanh vien von dang chot.
+        new_label = sc.slot_label(slot, spd)
+        signer = (nguoi or "").strip() or "Trợ lý khoa"
+        for sid in locked_sids:
+            old_c = old_chots.get(sid) or {}
+            old_slot = old_slots.get(sid)
+            old_label = sc.slot_label(old_slot, spd) if old_slot is not None else None
+            move_note = f"Dời từ {old_label} sang {new_label}" if old_label else f"Dời sang {new_label}"
+            old_note = (old_c.get("note") or "").strip()
+            parts = []
+            if old_note and old_note != "Giờ đã chốt trong file":
+                parts.append(old_note)
+            parts.append(move_note)
+            if clean_reason:
+                parts.append(f"Lý do: {clean_reason}")
+            err = chot_lop_hoc_phan(data, sid, signer, " · ".join(parts))
+            if err:
+                raise RuntimeError(err)
+            if old_c.get("truoc") is not None:
+                data["sections"][sid]["chot"]["truoc"] = old_c["truoc"]
+            if conflict:
+                STATE["overrides"][sid]["problem"] = conflict
+
+        dong_bo_ket_qua(data, cung_buoi)
+        attach_ca_hai(data)
+        save_snapshot(metadata={"moc_hoan_tac": STATE["moc_hoan_tac"]})
+    except Exception:
+        STATE.update(backup)
+        raise
+
+    course = data.get("courses", {}).get(s.get("course_id")) or {}
+    return {
+        "sectionId": section_id,
+        "slot": slot,
+        "day": day,
+        "period": period,
+        "relockedSectionIds": locked_sids,
+        "movedSectionIds": cung_buoi,
+        "classCode": s.get("class_code"),
+        "courseName": course.get("name"),
+    }, None

@@ -55,6 +55,7 @@ _ENDPOINT_CAPABILITIES = {
     "manual_section.api_auto_repair_discard": "manage_data",
     "chot.api_manual_chot_section": "manage_data",
     "chot.api_manual_bo_chot_section": "manage_data",
+    "chot.api_manual_relock_move_section": "manage_data",
     "hoc_chung.api_hoc_chung_tao": "manage_data",
     "hoc_chung.api_hoc_chung_xoa": "manage_data",
     "bo_qua.api_bo_qua": "manage_data",

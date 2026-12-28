@@ -28,7 +28,7 @@
 | **GĐ 3.3** | Chống đè chữ trên thẻ 1–2 tiết, bổ sung kiểm thử Vitest, build & commit local | `UI Fix` | ✅ Hoàn thành | `flex-shrink: 0` + `line-clamp: 1` cho thẻ 1–2 tiết, 187/187 Vitest pass, `vite build` xanh |
 | **GĐ 4.1** | Nâng cấp thuật toán `suggestManualSlots`: hợp nhất ràng buộc đa vấn đề, đa dạng ngày/buổi & ưu tiên dồn cơ sở | `Gợi ý TKB` | ✅ Hoàn thành | Hợp nhất đa vấn đề (`KHAC_CO_SO`, `SATURDAY_CONSENT`, `DI_LAI`…), đa dạng ngày/buổi không chồng lấn, 13/13 test pass |
 | **GĐ 4.2** | Gộp thành **1 khối gợi ý duy nhất** trên popup thẻ (`x2`/`x3` vấn đề) & gắn nhãn độ sạch trực quan | `Gợi ý TKB` | ✅ Hoàn thành | Gộp 1 khối gợi ý duy nhất trên `LessonCard`, thêm `Xem thêm`, chấm xanh/cùng CS rõ cả dark mode, 30/30 test pass |
-| **GĐ 4.3** | Luồng atomic **Tự bỏ chốt → Dời giờ → Khóa chốt lại** ngay trong màn `Thời khoá biểu` (kèm popup xác nhận 1 bước cho lớp chốt tay) | `Gợi ý TKB` | ⏳ Chưa làm | Endpoint `relock-move` (quyền `manage_data`, hỗ trợ `Học chung`), chạy thẳng với chốt từ Excel, hỏi xác nhận 1 bước với chốt tay |
+| **GĐ 4.3** | Luồng atomic **Tự bỏ chốt → Dời giờ → Khóa chốt lại** ngay trong màn `Thời khoá biểu` (kèm popup xác nhận 1 bước cho lớp chốt tay) | `Gợi ý TKB` | ✅ Hoàn thành | `POST /api/manual/section/<id>/relock-move` + `RelockMoveDialog`, 335 backend + 193 frontend test pass, `vite build` xanh |
 
 ---
 
@@ -243,7 +243,7 @@ Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầ
 - [x] **Task 4.2 — Gộp 1 khối gợi ý duy nhất trên popup thẻ (`LessonCard`) & nâng cấp hiển thị (`ProblemInbox`):**
   - Xóa tình trạng lặp 2–3 khối nút gợi ý khi 1 thẻ có `x2`/`x3` vấn đề; gắn nhãn độ sạch trực quan (chấm xanh `Đúng giờ GV`, badge `Cùng cơ sở`, `(trùng SV)`) và nút `Xem thêm`.
   - Viết Vitest kiểm thử & **commit local**.
-- [ ] **Task 4.3 — Luồng atomic "Tự bỏ chốt → Dời giờ → Khóa chốt lại" + Popup xác nhận 1 bước cho lớp chốt tay:**
+- [x] **Task 4.3 — Luồng atomic "Tự bỏ chốt → Dời giờ → Khóa chốt lại" + Popup xác nhận 1 bước cho lớp chốt tay:**
   - Backend `POST /api/manual/section/<id>/relock-move` (atomic, hỗ trợ `Học chung`, phân quyền `manage_data`, lưu `dat_moc` & `save_snapshot()`).
   - Frontend tích hợp trên `SchedulePage` (chỉ trong màn `Thời khoá biểu`: chạy thẳng với chốt từ Excel, mở popup xác nhận 1 bước tại chỗ với lớp chốt tay).
   - Chạy đầy đủ Pytest + Vitest + `npm run build` & **commit local**.
