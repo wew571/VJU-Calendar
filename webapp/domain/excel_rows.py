@@ -233,6 +233,7 @@ def build_manual_data_from_rows(rows):
             "notes": r["notes"], "coordinatorOverride": r["coordinatorOverride"],
             "prevTeacherName": r["prevTeacherName"], "prevTeacherOrg": r["prevTeacherOrg"],
             "teachingHoursLt": r["teachingHoursLt"], "teachingHoursTh": r["teachingHoursTh"],
+            "roomType": r.get("roomType") or "",
         }
         if r["autoSchedule"]:
             body["autoSchedule"] = True

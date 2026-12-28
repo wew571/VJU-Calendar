@@ -176,7 +176,11 @@ def validate_section_body(data, body, enforce_day_cap=True):
     # sach day du; "program" chi la nguoi dau danh sach, dung lam khoa hien thi/
     # sap xep o cac man von chi cho 1 gia tri (giong teacher_id vs teacher_ids).
     program_ids = program_ids_cua_lop(data, body.get("program"))
-    room_type = "LAB" if (th_credits or 0) else "LT"
+    explicit_room = (body.get("roomType") or "").strip().upper()
+    if explicit_room in ("LAB", "LT") and not (th_credits or 0):
+        room_type = explicit_room
+    else:
+        room_type = "LAB" if (th_credits or 0) else "LT"
 
     fields = {
         "program": program_ids[0], "program_ids": program_ids,

@@ -120,6 +120,46 @@ def api_manual_export_luoi(data):
         return jsonify({"error": "Bộ lọc hiện tại không còn buổi nào để xuất."}), 400
 
     label = (du_lieu.get("label") or "").strip() or "TKB"
-    buf = fate_export_luoi.build_workbook(du_lieu)
+    source_classes = _collect_grid_source_classes(_export_rows(data), du_lieu)
+    buf = fate_export_luoi.build_workbook(du_lieu, source_classes=source_classes or None)
     return send_file(buf, as_attachment=True,
                      download_name=_ten_file(label, ".luoi"), mimetype=XLSX_MIME)
+
+
+def _collect_grid_source_classes(all_classes, du_lieu):
+    """Lay dung cac ban ghi 27+ cot tuong ung voi cac buoi tren luoi (va lop
+    dang cho xep trong bo loc) de nhung vao sheet 'Du lieu goc'."""
+    by_id = {c["sectionId"]: c for c in all_classes}
+    out, seen = [], set()
+    for cell in du_lieu.get("cells") or []:
+        raw_ids = cell.get("sectionIds")
+        if raw_ids is None and cell.get("sectionId") is not None:
+            raw_ids = [cell["sectionId"]]
+        day = int(cell.get("day") or 0)
+        p_start = int(cell.get("period") or 0) + 1
+        for raw_sid in raw_ids or []:
+            try:
+                sid = int(raw_sid)
+            except (TypeError, ValueError):
+                continue
+            if sid in by_id and sid not in seen:
+                seen.add(sid)
+                base = by_id[sid]
+                dur = max(1, int(cell.get("duration") or base.get("duration") or 1))
+                out.append({
+                    **base,
+                    "day": day,
+                    "periodStart": p_start,
+                    "periodEnd": p_start + dur - 1,
+                    "duration": dur,
+                    "durationAssumed": False,
+                })
+    for raw_sid in du_lieu.get("waitingSectionIds") or []:
+        try:
+            sid = int(raw_sid)
+        except (TypeError, ValueError):
+            continue
+        if sid in by_id and sid not in seen:
+            seen.add(sid)
+            out.append(by_id[sid])
+    return out

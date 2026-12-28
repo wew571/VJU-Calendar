@@ -33,6 +33,7 @@ export function dungDuLieuXuatLuoi({ view, label, moTaBoLoc }) {
   const cells = lessons
     .filter((l) => l.day != null && l.period != null)
     .map((l) => ({
+      sectionIds: l.hocChung ? l.hocChung.members.map((m) => m.id) : [l.id],
       day: l.day,
       period: l.period,
       duration: l.duration || 1,
@@ -58,6 +59,10 @@ export function dungDuLieuXuatLuoi({ view, label, moTaBoLoc }) {
       mau: mauCuaBuoi(l, colorBy),
     }));
 
+  const waitingSectionIds = (view?.waitingRows ?? [])
+    .map((w) => w.sectionId ?? w.id)
+    .filter((id) => id != null);
+
   return {
     label: (label || "").trim() || "TKB",
     moTaBoLoc: moTaBoLoc || "",
@@ -66,6 +71,7 @@ export function dungDuLieuXuatLuoi({ view, label, moTaBoLoc }) {
     tenNgay: DAY_LABELS.slice(0, numDays),
     soCotMoiNgay: soCot,
     cells,
+    waitingSectionIds,
   };
 }
 

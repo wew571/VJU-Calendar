@@ -225,6 +225,8 @@ _COLUMN_RULES = (
     ("otherRequirements", lambda leaf, path: leaf.startswith("yêu cầu khác") or leaf.startswith("đề xuất")),
     ("notes", lambda leaf, path: leaf.startswith("ghi chú") or leaf.startswith("phụ trách nhập điểm")),
     ("coordinatorOverride", lambda leaf, path: "điều phối" in leaf and ("giảng viên" in leaf or leaf.startswith("gv"))),
+    ("roomType", lambda leaf, path: leaf == "loại phòng"),
+    ("gridCell", lambda leaf, path: leaf == "ô lưới"),
 )
 
 FIELDS = tuple(dict.fromkeys(f for f, _ in _COLUMN_RULES))
@@ -666,7 +668,12 @@ def read_rows(source):
     sh = wb[sheet_name]
     first_data_row = layout["firstDataRow"]
     raw_rows = list(sh.iter_rows(min_row=first_data_row, values_only=True))
-    wb.close()
+    has_grid_companion = (
+        _chuan(sheet_name) == "du lieu goc"
+        and any(_chuan(n) in ("thoi khoa bieu", "thời khóa biểu", "thời khoá biểu") for n in wb.sheetnames)
+    )
+    if not has_grid_companion:
+        wb.close()
 
     def col(row, key):
         idx = layout.get(key)
@@ -897,6 +904,8 @@ def read_rows(source):
             "coordinatorOverride": _text(col(row, "coordinatorOverride")),
             "prevTeacherName": _text(col(row, "prevTeacherName")),
             "prevTeacherOrg": _text(col(row, "prevTeacherOrg")),
+            "roomType": _text(col(row, "roomType")).upper(),
+            "gridCell": _text(col(row, "gridCell")).upper(),
         }
 
         chi_so_lop_truoc = list(range(len(rows), len(rows) + len(sessions)))
@@ -918,35 +927,99 @@ def read_rows(source):
                 "duration": (p_end - p_start + 1) if (p_start is not None and p_end is not None) else None,
             })
 
-    return {
+    result = {
         "sheet": sheet_name,
         "columns": {
             f: openpyxl.utils.get_column_letter(layout[f] + 1)
             for f in FIELDS if layout.get(f) is not None
         },
         "rows": rows, "skipped": skipped, "warnings": warnings,
-    }, None
+    }
+    if has_grid_companion:
+        try:
+            _overlay_grid_edits(wb, result)
+        finally:
+            wb.close()
+    return result, None
 
 
-_GRID_PERIOD_RE = re.compile(r"^ti[eế]t\s*(\d+)$", re.I)
+_GRID_PERIOD_RE = re.compile(r"^(?:ti[eế]t|t)?\s*(\d+)(?:\s*$|[\s(\-:])", re.I)
 _GRID_DAY_RE = re.compile(r"^(?:th[uứ]\s*|t)([2-7])$", re.I)
+_GRID_DAY_WORD_MAP = {
+    "thứ hai": 0, "thu hai": 0, "mon": 0, "monday": 0,
+    "thứ ba": 1, "thu ba": 1, "tue": 1, "tuesday": 1,
+    "thứ tư": 2, "thu tu": 2, "wed": 2, "wednesday": 2,
+    "thứ năm": 3, "thu nam": 3, "thu": 3, "thursday": 3,
+    "thứ sáu": 4, "thu sau": 4, "fri": 4, "friday": 4,
+    "thứ bảy": 5, "thu bay": 5, "sat": 5, "saturday": 5,
+    "cn": 6, "chủ nhật": 6, "chu nhat": 6, "sun": 6, "sunday": 6,
+}
 _GRID_COURSE_CODE_RE = re.compile(r"\(([A-Z]{2,}[A-Z0-9._-]*\d+[A-Z0-9._-]*)\)\s*$")
 _GRID_TEACHER_TAG_RE = re.compile(r"\s*\(GV#\d+\)\s*$", re.I)
 _GRID_DURATION_LINE_RE = re.compile(r"^(\d+)\s*ti[eế]t(?:\s*[·•\-]\s*(.*))?$", re.I)
 _GRID_HC_RE = re.compile(r"×\s*(\d+)")
 _GRID_LOC_WARN_RE = re.compile(r"\s*⚠.*$")
 _GRID_ICON_RE = re.compile(r"[📌⚠!]+")
+_GRID_ROOM_TYPE_RE = re.compile(r"\b(LAB|LT)\b", re.I)
+_GRID_CODE_PREFIX_TO_PROGRAM = {
+    "FTH": "FTH",
+    "ECE": "ECE",
+    "BCE": "ECE",
+    "CSE": "BCSE",
+    "SAS": "ESAS",
+    "MJM": "MJM",
+    "SCT": "ESCT",
+    "IEA": "BICA",
+    "JPS": "BJS",
+}
+
+
+def _infer_program_from_code(*codes):
+    for code in codes:
+        m = re.match(r"^\s*([A-Z]{2,5})\d", str(code or "").strip(), re.I)
+        if m:
+            prog = _GRID_CODE_PREFIX_TO_PROGRAM.get(m.group(1).upper())
+            if prog:
+                return prog
+    return ""
+
+
+def _parse_grid_subtitle(sh, header_row):
+    """Doc dong mo ta bo loc phia tren hang tieu de (hang 1..header_row-1)
+    de lay ngu canh mac dinh: Giang vien, Chuong trinh, Khoa."""
+    meta = {"teacher": "", "program": "", "cohort": ""}
+    for r in range(1, header_row):
+        for c in range(1, min(6, (sh.max_column or 0) + 1)):
+            txt = _text(sh.cell(r, c).value)
+            if not txt:
+                continue
+            for seg in re.split(r"\s*[·•|]\s*", txt):
+                seg = seg.strip()
+                m_gv = re.match(r"^giảng\s*viên\s*:\s*(.+)$", seg, re.I)
+                if m_gv and not meta["teacher"]:
+                    meta["teacher"] = _GRID_TEACHER_TAG_RE.sub("", m_gv.group(1)).strip()
+                m_prog = re.match(r"^(?:chương\s*trình|ctđt)\s*:\s*(.+)$", seg, re.I)
+                if m_prog and not meta["program"]:
+                    val = m_prog.group(1).strip()
+                    if "," not in val:
+                        meta["program"] = val
+                m_cohort = re.match(r"^kh[oó][aá]\s*:\s*(.+)$", seg, re.I)
+                if m_cohort and not meta["cohort"]:
+                    val = m_cohort.group(1).strip()
+                    if "," not in val:
+                        meta["cohort"] = val
+    return meta
 
 
 def _grid_day_index(val):
     s = _chuan(val)
-    if s in ("cn", "chủ nhật", "chu nhat"):
-        return 6
+    if s in _GRID_DAY_WORD_MAP:
+        return _GRID_DAY_WORD_MAP[s]
     m = _GRID_DAY_RE.match(s)
     return int(m.group(1)) - 2 if m else None
 
 
-def _parse_grid_cell(text, span_rows):
+def _parse_grid_cell(text, span_rows, default_teacher="", default_program="", default_cohort=""):
     """Tach noi dung mot o luoi (dinh dang fate_export_luoi._noi_dung_o)."""
     lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
     if not lines:
@@ -955,6 +1028,12 @@ def _parse_grid_cell(text, span_rows):
     dong1 = lines[0]
     parts1 = re.split(r"\s*[·•]\s*", dong1, maxsplit=1)
     left1 = parts1[0]
+    room_type = ""
+    if len(parts1) > 1:
+        rm = _GRID_ROOM_TYPE_RE.search(parts1[1])
+        if rm:
+            room_type = rm.group(1).upper()
+    is_pinned = "📌" in left1
     hc_match = _GRID_HC_RE.search(left1)
     hc_count = int(hc_match.group(1)) if hc_match else 0
     class_code = " ".join(_GRID_ICON_RE.sub(" ", _GRID_HC_RE.sub(" ", left1)).split())
@@ -988,9 +1067,13 @@ def _parse_grid_cell(text, span_rows):
         course_name = course_name[:cm.start()].strip()
 
     teacher_name = _GRID_TEACHER_TAG_RE.sub("", teacher_name).strip()
+    if not teacher_name and default_teacher:
+        teacher_name = default_teacher
     chua_phan_cong = (not teacher_name) or _is_placeholder(teacher_name)
     if not course_name:
         course_name = class_code or "(chưa đặt tên học phần)"
+
+    program = default_program or _infer_program_from_code(course_code, class_code) or "Chung"
 
     return {
         "classCode": class_code,
@@ -1001,6 +1084,10 @@ def _parse_grid_cell(text, span_rows):
         "duration": max(1, duration),
         "location": location,
         "hcCount": hc_count,
+        "roomType": room_type,
+        "isPinned": is_pinned,
+        "program": program,
+        "cohort": default_cohort,
     }
 
 
@@ -1367,17 +1454,29 @@ def _read_cohort_sheets_workbook(wb):
     }
 
 
-def _read_grid_workbook(wb):
-    """Doc file Excel dang LUOI (xuat boi fate_export_luoi.py) thanh cung khuon
-    ket qua voi read_rows(). Tra ve None neu khong nhan dien duoc luoi."""
-    for sheet_name in wb.sheetnames:
+def _parse_period_label(val):
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, (int, float)) and float(val).is_integer():
+        n = int(val)
+        return n if 1 <= n <= MAX_TIET else None
+    pm = _GRID_PERIOD_RE.match(_chuan(val))
+    if not pm:
+        return None
+    n = int(pm.group(1))
+    return n if 1 <= n <= MAX_TIET else None
+
+
+def _read_grid_workbook(wb, sheet_names=None):
+    """Doc file Excel dang LUOI (xuat boi fate_export_luoi.py hoac nguoi dung tu ke)
+    thanh cung khuon ket qua voi read_rows(). Tra ve None neu khong nhan dien duoc luoi."""
+    for sheet_name in (sheet_names or wb.sheetnames):
         sh = wb[sheet_name]
         header_row = None
         col_to_day = {}
         max_scan = min(20, sh.max_row or 0)
+        max_col = sh.max_column or 0
         for r in range(1, max_scan + 1):
-            if _chuan(sh.cell(r, 1).value) != "tiet" and _chuan(sh.cell(r, 1).value) != "tiết":
-                continue
             found = {}
             for rng in sh.merged_cells.ranges:
                 if rng.min_row <= r <= rng.max_row and rng.min_col >= 2:
@@ -1385,7 +1484,7 @@ def _read_grid_workbook(wb):
                     if di is not None:
                         for c in range(rng.min_col, rng.max_col + 1):
                             found[c] = di
-            for c in range(2, (sh.max_column or 0) + 1):
+            for c in range(2, max_col + 1):
                 if c in found:
                     continue
                 di = _grid_day_index(sh.cell(r, c).value)
@@ -1398,18 +1497,27 @@ def _read_grid_workbook(wb):
         if header_row is None:
             continue
 
+        first_day_col = min(col_to_day)
+        # Tim cot chua nhan Tiet (nam ben trai cot ngay dau tien).
         row_to_period = {}
-        for r in range(header_row + 1, (sh.max_row or 0) + 1):
-            pm = _GRID_PERIOD_RE.match(_chuan(sh.cell(r, 1).value))
-            if pm:
-                row_to_period[r] = int(pm.group(1))
+        for cand_col in range(first_day_col - 1, 0, -1):
+            mapping = {}
+            for r in range(header_row + 1, (sh.max_row or 0) + 1):
+                pnum = _parse_period_label(sh.cell(r, cand_col).value)
+                if pnum is not None:
+                    mapping[r] = pnum
+            if len(mapping) >= 2:
+                row_to_period = mapping
+                break
         if not row_to_period:
             continue
+
+        subtitle = _parse_grid_subtitle(sh, header_row)
 
         merge_span = {}
         skip_cells = set()
         for rng in sh.merged_cells.ranges:
-            if rng.max_row <= header_row or rng.min_col < 2:
+            if rng.max_row <= header_row or rng.min_col < first_day_col:
                 continue
             merge_span[(rng.min_row, rng.min_col)] = rng.max_row - rng.min_row + 1
             for rr in range(rng.min_row, rng.max_row + 1):
@@ -1426,11 +1534,18 @@ def _read_grid_workbook(wb):
                 raw = _text(sh.cell(r, c).value)
                 if not raw:
                     continue
-                parsed = _parse_grid_cell(raw, merge_span.get((r, c), 1))
+                parsed = _parse_grid_cell(
+                    raw,
+                    merge_span.get((r, c), 1),
+                    default_teacher=subtitle["teacher"],
+                    default_program=subtitle["program"],
+                    default_cohort=subtitle["cohort"],
+                )
                 if not parsed:
                     continue
                 day = col_to_day[c]
                 p_end = p_start + parsed["duration"] - 1
+                cell_ref = f"{openpyxl.utils.get_column_letter(c)}{r}"
                 if p_end > MAX_TIET:
                     warnings.append({
                         "row": r, "kind": "gio_ngoai_pham_vi_tiet",
@@ -1451,7 +1566,7 @@ def _read_grid_workbook(wb):
                     "soTiet": parsed["duration"],
                     "soTietTho": "",
                     "ltCredits": None, "thCredits": None,
-                    "cohort": "", "program": "Chung",
+                    "cohort": parsed["cohort"], "program": parsed["program"],
                     "expectedStudents": None,
                     "teacherTitle": "",
                     "teacherName": parsed["teacherName"],
@@ -1465,10 +1580,13 @@ def _read_grid_workbook(wb):
                     "otherRequirements": "", "notes": "",
                     "coordinatorOverride": "",
                     "prevTeacherName": "", "prevTeacherOrg": "",
+                    "roomType": parsed["roomType"],
+                    "gridCell": cell_ref,
+                    "isPinned": parsed["isPinned"],
                     "timeSourceInfo": {
                         "sheet": sheet_name, "row": r, "index": 0,
                         "missingClassAndProgram": not parsed["classCode"],
-                        "count": 1, "cells": [f"{openpyxl.utils.get_column_letter(c)}{r}"],
+                        "count": 1, "cells": [cell_ref],
                         "repeatReview": False, "hints": [],
                     },
                     "day": day, "periodStart": p_start, "periodEnd": p_end,
@@ -1487,6 +1605,148 @@ def _read_grid_workbook(wb):
                 "rows": rows, "skipped": [], "warnings": warnings,
             }
     return None
+
+
+def _overlay_grid_edits(wb, base_result):
+    """Dong bo thay doi truc tiep tren sheet Luoi ('Thoi khoa bieu') vao bang
+    du lieu goc 27/29 cot ('Du lieu goc'). Giu tron ven metadata goc trong khi
+    cap nhat dung (Thu, Tiet dau, Tiet cuoi, Dia diem) neu nguoi dung sua tren luoi."""
+    grid_sheets = [n for n in wb.sheetnames if _chuan(n) in ("thoi khoa bieu", "thời khóa biểu", "thời khoá biểu")]
+    grid_res = _read_grid_workbook(wb, sheet_names=grid_sheets)
+    if not grid_res:
+        return
+
+    base_rows = base_result["rows"]
+    grid_cells = grid_res["rows"]
+    warnings = base_result["warnings"]
+
+    # Gom cac dong "Du lieu goc" theo toa do "Ô lưới" (nhieu lop hoc chung cung 1 o luoi).
+    groups = {}
+    group_order = []
+    for row in base_rows:
+        ref = (row.get("gridCell") or "").strip().upper()
+        if not ref:
+            continue  # lop cho xep (khong nam tren luoi) -> giu nguyen
+        if ref not in groups:
+            groups[ref] = []
+            group_order.append(ref)
+        groups[ref].append(row)
+
+    if not groups:
+        return
+
+    used_grid = set()
+    matched_groups = set()
+
+    def _row_matches_cell(row, cell):
+        rc = (row.get("classCode") or "").strip().lower()
+        cc = (cell.get("classCode") or "").strip().lower()
+        if rc and cc and rc == cc:
+            return True
+        rn = _chuan(row.get("courseName"))
+        cn = _chuan(cell.get("courseName"))
+        if rn and cn and (rn == cn or rn in cn or cn in rn):
+            return True
+        return False
+
+    def _apply_grid_to_group(g_rows, cell, moved):
+        old_slot = (g_rows[0]["day"], g_rows[0]["periodStart"], g_rows[0]["periodEnd"])
+        new_slot = (cell["day"], cell["periodStart"], cell["periodEnd"])
+        changed = old_slot != new_slot or g_rows[0]["duration"] != cell["duration"]
+        for r in g_rows:
+            r["day"] = cell["day"]
+            r["periodStart"] = cell["periodStart"]
+            r["periodEnd"] = cell["periodEnd"]
+            r["duration"] = cell["duration"]
+            r["soTiet"] = cell["duration"]
+            r["autoSchedule"] = False
+            if cell.get("location"):
+                r["location"] = cell["location"]
+            if cell.get("roomType"):
+                r["roomType"] = cell["roomType"]
+        if moved or changed:
+            label = g_rows[0].get("classCode") or g_rows[0].get("courseName") or "?"
+            warnings.append({
+                "row": cell["excelRow"],
+                "kind": "grid_overlay_moved",
+                "detail": f"“{label}”: {_session_label(old_slot)} → {_session_label(new_slot)}",
+            })
+
+    # Pass 1: Khop chinh xac o luoi khong doi toa do
+    grid_by_ref = {c["gridCell"]: idx for idx, c in enumerate(grid_cells) if c.get("gridCell")}
+    for ref in group_order:
+        gi = grid_by_ref.get(ref)
+        if gi is None or gi in used_grid:
+            continue
+        cell = grid_cells[gi]
+        if any(_row_matches_cell(r, cell) for r in groups[ref]):
+            _apply_grid_to_group(groups[ref], cell, moved=False)
+            used_grid.add(gi)
+            matched_groups.add(ref)
+
+    # Pass 2: Khop cac buoi bi di chuyen sang o khac tren luoi
+    def _group_score(g_rows, cell):
+        best = 0
+        c_code = (cell.get("classCode") or "").strip().lower()
+        c_course = (cell.get("courseCode") or "").strip().lower()
+        c_name = _chuan(cell.get("courseName"))
+        c_gv = khoa_gv(cell.get("teacherName"))
+        for r in g_rows:
+            score = 0
+            if c_code and c_code == (r.get("classCode") or "").strip().lower():
+                score += 6
+            if c_course and c_course == (r.get("courseCode") or "").strip().lower():
+                score += 4
+            rn = _chuan(r.get("courseName"))
+            if c_name and rn and (c_name == rn or rn in c_name):
+                score += 3
+            if c_gv and c_gv == khoa_gv(r.get("teacherName")):
+                score += 2
+            best = max(best, score)
+        return best
+
+    for ref in group_order:
+        if ref in matched_groups:
+            continue
+        best_gi, best_sc = None, 0
+        for gi, cell in enumerate(grid_cells):
+            if gi in used_grid:
+                continue
+            sc = _group_score(groups[ref], cell)
+            if sc > best_sc:
+                best_sc = sc
+                best_gi = gi
+        if best_gi is not None and best_sc >= 5:
+            _apply_grid_to_group(groups[ref], grid_cells[best_gi], moved=True)
+            used_grid.add(best_gi)
+            matched_groups.add(ref)
+
+    # Pass 3: O luoi da bi xoa khoi sheet Luoi -> chuyen ve chua co gio (cho xep)
+    for ref in group_order:
+        if ref in matched_groups:
+            continue
+        for r in groups[ref]:
+            r["day"] = None
+            r["periodStart"] = None
+            r["periodEnd"] = None
+            r["autoSchedule"] = True
+        label = groups[ref][0].get("classCode") or groups[ref][0].get("courseName") or "?"
+        warnings.append({
+            "row": groups[ref][0]["excelRow"],
+            "kind": "grid_overlay_cleared",
+            "detail": f"“{label}” (ô {ref} trống trên lưới) → chuyển về chưa có giờ",
+        })
+
+    # Pass 4: O moi duoc nguoi dung go them truc tiep tren sheet Luoi
+    for gi, cell in enumerate(grid_cells):
+        if gi in used_grid:
+            continue
+        base_rows.append(cell)
+        warnings.append({
+            "row": cell["excelRow"],
+            "kind": "grid_overlay_added",
+            "detail": f"Thêm mới từ lưới ({cell.get('gridCell')}): “{cell.get('classCode') or cell.get('courseName')}”",
+        })
 
 
 def summarize(result):

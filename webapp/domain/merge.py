@@ -16,7 +16,7 @@ import fate_import
 from domain.hoc_chung import auto_group_hoc_chung_from_notes
 from domain.programs import program_ids_cua_lop
 from domain.sections import khoa_lop
-from domain.teachers import dem_lai_so_gv
+from domain.teachers import dem_lai_so_gv, loai_lop
 from domain.time_rules import apply_section_time
 
 
@@ -157,6 +157,7 @@ def gop_manual_data(cu, moi):
         # tung thanh phan trong bo `cu` - id o hai bo khong the dung chung.
         moi_s["program_ids"] = program_ids_cua_lop(cu, s.get("program_raw"))
         moi_s["program"] = moi_s["program_ids"][0]
+        moi_s["teacher_type"] = loai_lop(cu, moi_s["teacher_ids"])
         khoa = khoa_lop(cu, moi_s)
         if dem_da_co[khoa] > 0:
             dem_da_co[khoa] -= 1  # dung MOT ban da co cho lop nay
