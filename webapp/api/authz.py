@@ -39,6 +39,7 @@ _ENDPOINT_CAPABILITIES = {
     "import_excel.api_manual_import_preview": "manage_data",
     "import_excel.api_manual_import_issues_xlsx": "manage_data",
     "import_excel.api_manual_import_commit": "manage_data",
+    "template.api_template_import_preview": "manage_data",
     "manual.api_manual_init": "manage_data",
     "manual.api_manual_clear_times": "manage_data",
     "manual_course.api_manual_add_course": "manage_data",
@@ -67,6 +68,8 @@ _ENDPOINT_CAPABILITIES = {
 _READ_ONLY_POST_ENDPOINTS = frozenset({
     "export.api_manual_export_loc",
     "export.api_manual_export_luoi",
+    "template.api_template_export",
+    "template.api_template_parse",
 })
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})

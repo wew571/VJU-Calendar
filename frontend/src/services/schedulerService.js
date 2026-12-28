@@ -102,6 +102,16 @@ export const exportClasses = (label, sectionIds = null) =>
 export const exportLuoi = (duLieuLuoi) =>
   apiDownload("/api/manual/export-luoi", duLieuLuoi, "FATE.TKB.luoi.xlsx");
 
+// MAU THOI KHOA BIEU (27 cot chuan Giang day cho FATE & BJS)
+export const getTemplateMeta = () => apiGet("/api/manual/template/meta");
+export const exportTemplateXlsx = (semesterLabel, rows, includeExamples = false) =>
+  apiDownload("/api/manual/template/export", { semesterLabel, rows, includeExamples }, "FATE.TKB.xlsx");
+export const parseTemplateFile = (file) => apiUpload("/api/manual/template/parse", file);
+export const getTemplateFromCurrent = (clearTimes = false) =>
+  apiGet(`/api/manual/template/from-current?clearTimes=${clearTimes ? "1" : "0"}`);
+export const previewTemplateImport = (semesterLabel, rows) =>
+  apiPost("/api/manual/template/import-preview", { semesterLabel, rows });
+
 // BO QUA cac lop do DON VI KHAC dieu phoi ("Phong Dao tao dieu phoi", "JLE dieu
 // phoi") - khoa khong xep nhung lop nay nen chung khong nen nam trong danh sach
 // viec, cung khong duoc vao thuat toan. Xem webapp/domain/bo_qua.py.

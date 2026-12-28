@@ -25,10 +25,18 @@ describe("role navigation and permissions", () => {
     expect(clampSubForRole("data", "hours", "assistant")).toBe("hours");
   });
 
-  it("limits the resident profile to availability declaration", () => {
+  it("limits the resident profile to availability declaration plus template builder", () => {
     expect(ROLE_DEFINITIONS.resident.canDeclareOwnAvailability).toBe(true);
     expect(ROLE_DEFINITIONS.resident.canManageGuests).toBe(false);
     expect(ROLE_DEFINITIONS.resident.canSchedule).toBe(false);
-    expect(getAllowedGroups("resident").map(({ key }) => key)).toEqual(["data"]);
+    expect(getAllowedGroups("resident").map(({ key }) => key)).toEqual(["template", "data"]);
+  });
+
+  it("exposes Mẫu thời khóa biểu (template) tab to every authenticated role", () => {
+    for (const role of ["assistant", "gdct", "dpct", "resident", "viewer"]) {
+      const groups = getAllowedGroups(role);
+      expect(groups.some((group) => group.key === "template")).toBe(true);
+      expect(clampPageForRole("template", role)).toBe("template");
+    }
   });
 });

@@ -21,6 +21,7 @@ import {
   CalendarDays,
   ClipboardList,
   Clock,
+  FileSpreadsheet,
   HelpCircle,
   ListChecks,
   Save,
@@ -76,6 +77,12 @@ export const NAV_GUIDE = {
  * giang) gio nam TRONG trang, khong con la muc dieu huong rieng.
  */
 export const NAV_GROUPS = [
+  {
+    key: 'template',
+    label: 'Mẫu thời khóa biểu',
+    icon: FileSpreadsheet,
+    children: [],
+  },
   {
     key: 'manual',
     label: 'Dữ liệu học phần',

@@ -142,7 +142,9 @@ def prepare_manual_write():
     # All manual mutations run under _state_lock. Preserve the full graph,
     # including draft references, until the database confirms the write.
     if (request.path.startswith("/api/manual/") and request.method in {"POST", "PATCH", "DELETE", "PUT"}
-            and not request.path.startswith("/api/manual/export") and not request.path.endswith("/preview")):
+            and not request.path.startswith("/api/manual/export")
+            and not request.path.startswith("/api/manual/template/")
+            and not request.path.endswith("/preview")):
         g.before_write = deepcopy(STATE)
 
 

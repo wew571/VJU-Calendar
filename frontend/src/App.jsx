@@ -13,6 +13,7 @@ import DataPage from "./presentation/pages/DataPage";
 import SchedulePage from "./presentation/pages/SchedulePage";
 import HistoryPage from "./presentation/pages/HistoryPage";
 import ManualEntryPage from "./presentation/pages/ManualEntryPage";
+import TemplateBuilderPage from "./presentation/pages/TemplateBuilderPage";
 import GuidePage from "./presentation/pages/GuidePage";
 import SystemPage from "./presentation/pages/SystemPage";
 import LoginScreen from "./presentation/LoginScreen";
@@ -25,6 +26,7 @@ const PAGES = {
   schedule: SchedulePage,
   history: HistoryPage,
   manual: ManualEntryPage,
+  template: TemplateBuilderPage,
   guide: GuidePage,
   system: SystemPage,
 };
@@ -32,13 +34,13 @@ const PAGES = {
 // "Du lieu hoc phan" la bang mirror 29 cot Excel - rong hon man hinh ngay ca o
 // man rong nhat. Cho no tran sat mep vung noi dung thay vi ngoi trong the co
 // padding: moi px be ngang deu dang gia. Cac trang con lai giu padding chuan.
-const BLEED_PAGES = new Set(["manual"]);
+const BLEED_PAGES = new Set(["manual", "template"]);
 
 // Trang TU LO cuon doc thay vi de <main> cuon ca trang (xem `fullHeight` trong
 // AppLayout). "Du lieu hoc phan" can dieu nay de DONG BANG hang tieu de 2 tang +
 // 5 cot dau cua bang: sticky chi bam duoc vao khung cuon gan nhat, nen chinh
 // khung cuon cua bang phai la thu cuon doc.
-const FULL_HEIGHT_PAGES = new Set(["manual"]);
+const FULL_HEIGHT_PAGES = new Set(["manual", "template"]);
 
 function AppShell({ user, onLogout }) {
   const role = user.role;
@@ -117,6 +119,7 @@ function AppShell({ user, onLogout }) {
         onCheckResumed={() => setResumeCheck(null)}
         onReturnToCheck={resumeCheck ? () => goto("schedule") : null}
         onReturnToSchedule={() => goto("schedule")}
+        onOpenManualAfterImport={() => goto("manual")}
       />
     </AppLayout>
   );

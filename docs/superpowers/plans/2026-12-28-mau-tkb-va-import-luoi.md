@@ -1,0 +1,213 @@
+# Kế hoạch Triển khai: Vòng lặp Xuất/Nhập Lưới `.xlsx` (1B) & Trang "Mẫu thời khóa biểu" (2A)
+
+> [!NOTE]
+> Đây là **tài liệu kế hoạch động (Living Plan)**. Bạn có thể sửa trực tiếp bất kỳ mục nào, tích chọn/bỏ chọn các đầu việc `- [ ]`, hoặc ghi thêm yêu cầu mới vào phần **[Mục bổ sung & Ghi chú mở rộng](#6-muc-bo-sung--ghi-chu-mo-rong)** ở cuối file bất cứ lúc nào.
+
+- **Ngày cập nhật:** `2026-12-28`
+- **Phương án đã chốt:** `1B` (Import/Export lưới `.luoi.xlsx` bảo toàn 27 cột) + `2A` (Tab *Mẫu thời khóa biểu* soạn thảo kiểu Excel 27 cột) + `GĐ 3` (Khôi phục hiển thị thẻ chi tiết & sửa lỗi bo tròn/đè chữ trên lưới màn *Thời khoá biểu*)
+- **File kế hoạch trong repo:** [2026-12-28-mau-tkb-va-import-luoi.md](file:///d:/Code/Hub/VJU-Calendar/docs/superpowers/plans/2026-12-28-mau-tkb-va-import-luoi.md)
+
+> [!IMPORTANT]
+> **Quy tắc làm việc (Commit cục bộ):** Sau khi hoàn thành và kiểm thử đạt từng phần/mốc công việc (ví dụ từng mục `1.x`, `2.x`, `3.x`, `4.2`, `4.3`...), **tự động `git commit` ngay trên máy cục bộ** để chốt mốc an toàn. **Chỉ commit local trên máy, KHÔNG `git push` lên GitHub** trừ khi có yêu cầu rõ ràng.
+
+---
+
+## 1. Bảng theo dõi tiến độ tổng quan
+
+| Mã | Hạng mục | Phương án | Trạng thái | Ghi chú |
+| :--- | :--- | :---: | :---: | :--- |
+| **GĐ 1.1** | Nâng cấp bộ đọc Lưới `.luoi.xlsx` độc lập (tương thích cả file lưới cũ & lưới sửa tay) | `1B` | ✅ Hoàn thành | Đọc linh hoạt tiêu đề, giữ đúng `LAB/LT`, tự suy `CTĐT`, giữ `RESIDENT` khi merge |
+| **GĐ 1.2** | Nhúng sheet `"Du lieu goc"` (27 cột) khi bấm `Xuất lưới` & ghép vị trí lưới khi Import lại | `1B` | ✅ Hoàn thành | Bảo toàn 100% metadata + đồng bộ ô bị di chuyển/xóa/thêm trên sheet lưới |
+| **GĐ 1.3** | Kiểm thử tự động (pytest) cho toàn bộ luồng Xuất lưới ↔ Nhập lại | `1B` | ✅ Hoàn thành | 7/7 test pass tại `test_grid_import_and_template.py` |
+| **GĐ 2.1** | Backend API xuất khuôn mẫu 27 cột `Giảng dạy cho FATE & BJS` (trống hoặc từ dữ liệu soạn) | `2A` | ✅ Hoàn thành | `fate_template.py` + `api/template.py`, 3/3 test pass tại `test_template_builder.py` |
+| **GĐ 2.2** | Thêm tab `"Mẫu thời khóa biểu"` lên Sidebar & cấu hình phân quyền các vai trò | `2A` | ✅ Hoàn thành | Mở cho **mọi vai trò** (`assistant`, `gdct`, `dpct`, `resident`, `viewer`) |
+| **GĐ 2.3** | Xây dựng trang `TemplateBuilderPage` (bảng soạn thảo trực tiếp 27 cột + paste Excel + lưu nháp) | `2A` | ✅ Hoàn thành | Hỗ trợ tải khuôn trống, xuất `.xlsx`, mở file cũ lên sửa, đẩy thẳng vào *Dữ liệu học phần* |
+| **GĐ 2.4** | Kiểm thử tích hợp Backend + Frontend (Vitest + Pytest) & build giao diện | `2A` | ✅ Hoàn thành | Vitest 8/8 test mới pass, `vite build` xanh |
+| **GĐ 3.1** | Khôi phục hiển thị thẻ đầy đủ chữ trên lưới `Thời khoá biểu` (không biến thành thanh màu trơn khi > 40 buổi) | `UI Fix` | ⏳ Chưa làm | Sửa ngưỡng `detailed` ở `SchedulePage.jsx` + nút chuyển *Chi tiết / Thu gọn* |
+| **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt mất chữ | `UI Fix` | ⏳ Chưa làm | Đổi sang bo góc vừa + viền nét đứt (`dashed`) tại `styles.css` |
+| **GĐ 3.3** | Sửa tên môn dài trên thẻ 2 tiết bị đè vào tên giảng viên + kiểm thử Vitest & build | `UI Fix` | ⏳ Chưa làm | Clamp dòng cho `.lb-course` theo chiều cao thẻ `data-short` |
+
+---
+
+## 2. Sơ đồ luồng khép kín sau khi hoàn thành
+
+```mermaid
+flowchart LR
+    A["Tab: Mẫu thời khóa biểu (27 cột A..AA)"] -->|"Không sửa: Tải khuôn trống"| B["File .xlsx khuôn chuẩn FATE (sửa trên Excel máy cá nhân)"]
+    A -->|"Sửa tay trên Web -> Xuất file"| C["File .xlsx đã có dữ liệu môn học"]
+    A -->|"Trợ lý khoa: Đưa thẳng vào hệ thống"| D["Dữ liệu học phần (STATE)"]
+    B -->|"Nhập từ Excel"| D
+    C -->|"Nhập từ Excel"| D
+    D -->|"CP-SAT / Kéo thả"| E["Màn hình: Thời khóa biểu"]
+    E -->|"Xuất lưới (.luoi.xlsx)"| F["File .luoi.xlsx (Sheet 1: Lưới Tiết×Thứ + Sheet 2: Dữ liệu gốc 27 cột)"]
+    F -->|"Nhập từ Excel (kể cả sau khi sửa ô trên lưới)"| D
+```
+
+---
+
+## 3. Thiết kế & Các bước chi tiết — Giai đoạn 1 (Phương án 1B): Xuất lưới ↔ Import `.xlsx`
+
+### 3.1. Vấn đề cần giải quyết triệt để
+1. **File `.luoi.xlsx` cũ (chỉ có 1 sheet `"Thoi khoa bieu"` như file bạn đã xuất):**
+   - Hiện tại `_parse_grid_cell()` trong [fate_import.py](file:///d:/Code/Hub/VJU-Calendar/webapp/fate_import.py#L943-L1002) bỏ qua phần `· LAB` ở dòng đầu (`FTH3006 📌 · LAB`) làm mọi phòng `LAB` bị biến thành `LT`; gán cứng `program = "Chung"`; bỏ qua dấu ghim `📌`; và bắt buộc cột A phải ghi đúng `"Tiết"` / `"Tiết 1..N"`.
+2. **File `.luoi.xlsx` xuất mới từ hệ thống:**
+   - Cần giữ nguyên 100% hình thức sheet `"Thoi khoa bieu"` để in/gửi như cũ, đồng thời đính kèm sheet `"Du lieu goc"` (chuẩn FATE) để khi nạp ngược lại không bị rơi mất `Khóa`, `CTĐT`, `Số tín chỉ`, `Số SV`, `Cơ quan GV` (phân loại Cơ hữu/Thỉnh giảng), `Email/SĐT`, `Ghi chú`, `Nhóm học chung` và cả các lớp đang chờ xếp giờ.
+   - Nếu người dùng mở file `.luoi.xlsx` bằng Excel và **cắt/dán đổi vị trí ô buổi học sang Thứ/Tiết khác trên sheet `"Thoi khoa bieu"`**, khi import lại hệ thống phải nhận đúng Thứ/Tiết mới trên lưới kết hợp với đủ 27 cột thông tin gốc.
+
+### 3.2. Danh sách file tác động (Giai đoạn 1)
+- Modify: [frontend/src/adapters/xuatLuoi.js](file:///d:/Code/Hub/VJU-Calendar/frontend/src/adapters/xuatLuoi.js)
+- Modify: [webapp/api/export.py](file:///d:/Code/Hub/VJU-Calendar/webapp/api/export.py)
+- Modify: [webapp/fate_export_luoi.py](file:///d:/Code/Hub/VJU-Calendar/webapp/fate_export_luoi.py)
+- Modify: [webapp/fate_import.py](file:///d:/Code/Hub/VJU-Calendar/webapp/fate_import.py)
+- Modify: [webapp/domain/excel_rows.py](file:///d:/Code/Hub/VJU-Calendar/webapp/domain/excel_rows.py) & [webapp/domain/sections.py](file:///d:/Code/Hub/VJU-Calendar/webapp/domain/sections.py)
+- Modify: [webapp/domain/merge.py](file:///d:/Code/Hub/VJU-Calendar/webapp/domain/merge.py)
+- Test: [test/backend/test_grid_import_and_template.py](file:///d:/Code/Hub/VJU-Calendar/test/backend/test_grid_import_and_template.py)
+
+### 3.3. Checklist công việc Giai đoạn 1
+
+#### Task 1.1: Nâng cấp bộ đọc Lưới độc lập (`_read_grid_workbook` & `_parse_grid_cell`)
+- [x] **Nhận diện khung lưới linh hoạt trong [fate_import.py](file:///d:/Code/Hub/VJU-Calendar/webapp/fate_import.py):**
+  - Quét 20 dòng × 5 cột đầu tìm hàng tiêu đề ngày có `>= 2` cột khớp Thứ (`Thứ 2..7`, `T2..T7`, `Chủ nhật`/`CN`, `Mon..Sun`) thay vì ép cứng cột 1 phải ghi `"Tiết"`.
+  - Xác định cột nhãn tiết ngay bên trái vùng Thứ; nhận cả `"Tiết 1"`, `"T1"`, số nguyên `1..16`, hoặc `"Tiết 1 (07:30-08:20)"`.
+- [x] **Bóc đủ thuộc tính từ ô lưới & dòng tiêu đề phụ (hàng 2):**
+  - Tách `roomType` (`"LAB"` / `"LT"`) từ sau dấu `·` ở dòng 1 (`FTH3006 📌 · LAB`), truyền xuống `excel_rows.py` / `sections.py` để giữ đúng `room_type = "LAB"` kể cả khi `thCredits` trống.
+  - Bóc cờ `daGhim` (`📌`) từ dòng 1.
+  - Đọc dòng mô tả bộ lọc ở hàng 2 (ví dụ `"Chương trình: FTH · Khoá: VJU2024"` hoặc `"Giảng viên: Vũ Văn In (GV#88)"`):
+    - Điền mặc định `program` / `cohort` nếu bộ lọc chỉ định 1 giá trị cụ thể; nếu ô thiếu dòng tên GV thì lấy tên GV từ hàng 2.
+    - Nếu vẫn chưa có `program`, tự suy mã CTĐT chuẩn từ tiền tố `courseCode`/`classCode` (`FTH* → FTH`, `ECE* / BCE* → ECE`, `CSE* → BCSE`, `SAS* → ESAS`, `MJM* → MJM`, `SCT* → ESCT`, `IEA* → BICA`, `JPS* → BJS`; các mã môn chung `VJU*`, `PHI*`, `PEC*`, `HIS*`, `FLF*` giữ `"Chung"`).
+- [x] **Kế thừa hồ sơ Giảng viên khi Gộp thêm (`merge`) hoặc có danh sách Cơ hữu:**
+  - Khi nạp lưới, nếu tên GV khớp (`khoa_gv`) với GV đã tồn tại trong `STATE["data"]` (chế độ `merge`) hoặc trong danh sách GV cơ hữu trường, giữ nguyên `org`, `type` (`RESIDENT`/`GUEST`), `title`, `email`, `phone` thay vì gán rỗng thành `GUEST`.
+
+#### Task 1.2: Nhúng sheet `"Du lieu goc"` khi Xuất lưới & đồng bộ hai chiều khi Import lại
+- [x] **Gửi kèm định danh lớp khi Xuất lưới ([xuatLuoi.js](file:///d:/Code/Hub/VJU-Calendar/frontend/src/adapters/xuatLuoi.js)):**
+  - Trong `dungDuLieuXuatLuoi()`, gắn thêm `sectionIds: l.hocChung ? l.hocChung.members.map(m => m.id) : [l.id]` cho từng ô `cell`, và gửi danh sách `waitingSectionIds` của các lớp chưa có giờ nằm trong bộ lọc hiện tại.
+- [x] **Ghi Sheet 2 `"Du lieu goc"` trong [export.py](file:///d:/Code/Hub/VJU-Calendar/webapp/api/export.py) & [fate_export_luoi.py](file:///d:/Code/Hub/VJU-Calendar/webapp/fate_export_luoi.py):**
+  - Sheet 1 `"Thoi khoa bieu"` giữ nguyên 100% bố cục, màu sắc, gộp ô như hiện tại.
+  - Sheet 2 `"Du lieu goc"` xuất toàn bộ các lớp thuộc phạm vi xuất (cả lớp đã lên lưới và lớp chờ xếp) theo đúng khuôn bảng chuẩn FATE (dùng chung `_set_header` / `_class_row` của `fate_export.py`), kèm cột neo tọa độ ô lưới (ví dụ `G5`, `F6`) để đối chiếu chính xác từng buổi (kể cả lớp học chung `×N`).
+- [x] **Hợp nhất `"Thoi khoa bieu"` + `"Du lieu goc"` khi Import ([fate_import.py](file:///d:/Code/Hub/VJU-Calendar/webapp/fate_import.py)):**
+  - Khi workbook vừa có sheet dạng lưới `"Thoi khoa bieu"` vừa có sheet `"Du lieu goc"`:
+    1. Đọc đủ 27/29 cột metadata từ `"Du lieu goc"`.
+    2. Đọc tọa độ `(day, periodStart, periodEnd, duration, location)` thực tế trên `"Thoi khoa bieu"`.
+    3. Nếu người dùng đã di chuyển/sửa ô trên sheet `"Thoi khoa bieu"` bằng Excel, cập nhật giờ/địa điểm theo vị trí mới trên lưới nhưng giữ nguyên toàn bộ metadata 27 cột; nếu người dùng gõ thêm ô mới trên lưới thì tự thêm lớp mới.
+
+#### Task 1.3: Kiểm thử Giai đoạn 1
+- [x] Viết test trong [test_grid_import_and_template.py](file:///d:/Code/Hub/VJU-Calendar/test/backend/test_grid_import_and_template.py):
+  - Test nạp file `.luoi.xlsx` cũ (chỉ có 1 sheet `"Thoi khoa bieu"`, như file mẫu của `GV#88 Vũ Văn In`) → giữ đúng `LAB`, suy đúng `CTĐT = FTH`, đọc đủ 10 buổi.
+  - Test round-trip `Xuất lưới` → `Import lại` → giữ nguyên 100% `Khóa`, `CTĐT`, `Số TC`, `Số SV`, `Cơ quan GV (RESIDENT)`, `Email`, `Nhóm học chung`, và `Lớp chờ xếp`.
+  - Test mở file `.luoi.xlsx` đổi vị trí 1 buổi trên sheet `"Thoi khoa bieu"` sang Thứ/Tiết khác rồi Import lại → nhận giờ mới + giữ đủ 27 cột gốc.
+
+---
+
+## 4. Thiết kế & Các bước chi tiết — Giai đoạn 2 (Phương án 2A): Tab `"Mẫu thời khóa biểu"`
+
+### 4.1. Cấu trúc chuẩn 27 cột (`A..AA`) lấy từ mẫu `Giảng dạy cho FATE & BJS`
+
+Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầng tiêu đề (dòng 5–7) và 27 cột của mẫu thực tế:
+
+| Cột Excel | Nhóm tiêu đề trên | Nhãn cột lá | Trường dữ liệu (`key`) | Kiểu nhập / Hỗ trợ trên Web |
+| :---: | :--- | :--- | :--- | :--- |
+| `A` | *(Gộp dọc)* | **TT** | `tt` | Tự đánh số thứ tự hoặc ghi chú `**` |
+| `B` | *(Gộp dọc)* | **Mã học phần** | `courseCode` | Text (VD: `FTH2002`, `CSE3003`) |
+| `C` | *(Gộp dọc)* | **Tên học phần** | `courseName` | Text *(Bắt buộc khi xuất lớp thật)* |
+| `D` | *(Gộp dọc)* | **Số tín chỉ** | `credits` | Số + tự tính dòng tổng `SUM` theo khối |
+| `E` | *(Gộp dọc)* | **Mã lớp học phần** | `classCode` | Text (VD: `CSE3003-1`) |
+| `F` | *(Gộp dọc)* | **Số tiết** | `soTiet` | Số nguyên (`1..15`, dùng khi chưa chốt giờ) |
+| `G` | **Phân bổ TC** | **Lý thuyết** | `ltCredits` | Số |
+| `H` | **Phân bổ TC** | **Thực hành** | `thCredits` | Số |
+| `I` | *(Gộp dọc)* | **Khóa** | `cohort` | Gợi ý nhanh (`VJU2026..VJU2022`, ghép `+`) |
+| `J` | *(Gộp dọc)* | **CTĐT** | `program` | Gợi ý nhanh (`BCSE`, `FTH`, `ESAS`, `MJM`, `ECE`, `ESCT`, `BICA`, `BJS`) |
+| `K` | *(Gộp dọc)* | **Số SV theo lớp HP dự kiến** | `expectedStudents` | Số nguyên |
+| `L` | **Thời gian** | **Thứ** | `thu` | `2..7`, `CN` (hỗ trợ nhiều buổi xuống dòng) |
+| `M` | **Thời gian** | **Tiết đầu** | `tietDau` | `1..15` (hỗ trợ nhiều buổi xuống dòng) |
+| `N` | **Thời gian** | **Tiết cuối** | `tietCuoi` | `1..15` (hỗ trợ nhiều buổi xuống dòng) |
+| `O` | **`<Tên Học kỳ>`** | **Học hàm, học vị** | `teacherTitle` | Gợi ý (`GS.TS.`, `PGS.TS.`, `TS.`, `ThS.`, `Kỹ sư`) |
+| `P` | **`<Tên Học kỳ>`** | **Họ và tên** | `teacherName` | Text (hoặc `Phòng Đào tạo điều phối` / để trống) |
+| `Q` | **`<Tên Học kỳ>`** | **Cơ quan công tác** | `teacherOrg` | Gợi ý nhanh `Trường Đại học Việt Nhật` |
+| `R` | **`<Tên Học kỳ>`** | **Email** | `teacherEmail` | Email |
+| `S` | **`<Tên Học kỳ>`** | **Số điện thoại** | `teacherPhone` | Text (`@` format trong Excel để không mất số `0` đầu) |
+| `T` | **Số giờ dạy** | **Lý thuyết** | `teachingHoursLt` | Số |
+| `U` | **Số giờ dạy** | **Thực hành** | `teachingHoursTh` | Số |
+| `V` | *(Gộp dọc)* | **Địa điểm giảng dạy (Hòa Lạc/Mỹ Đình)** | `location` | Dropdown (`Hòa Lạc`, `Mỹ Đình`, `Online`) |
+| `W` | *(Gộp dọc)* | **Hình thức giảng dạy** | `teachingMode` | Dropdown (`Trực tiếp`, `Online`, `LMS`, `Kết hợp`) |
+| `X` | *(Gộp dọc)* | **Ngôn ngữ giảng dạy** | `language` | Dropdown (`Tiếng Việt`, `Tiếng Anh`, `Tiếng Nhật`) |
+| `Y` | *(Gộp dọc)* | **Yêu cầu khác** | `otherRequirements` | Text |
+| `Z` | *(Gộp dọc)* | **Ghi chú** | `notes` | Text |
+| `AA` | *(Gộp dọc)* | **Giảng viên điều phối học phần** | `coordinatorOverride` | Text |
+
+### 4.2. Danh sách file tác động (Giai đoạn 2)
+- Create: `webapp/fate_template.py` — Sinh workbook `.xlsx` chuẩn 27 cột `Giảng dạy cho FATE & BJS` (gồm Quốc hiệu/Tiêu ngữ, tiêu đề học kỳ động, header gộp 3 tầng dòng 5–7, đóng băng `D8`, định dạng cột SĐT dạng Text `@`, Data Validation dropdown cho `Địa điểm`/`Hình thức`/`Ngôn ngữ`, dòng tổng tín chỉ `=SUM(...)` theo cụm, kèm sheet `Thống kê số lớp HP` & `Hướng dẫn`).
+- Create: `webapp/api/template.py` & đăng ký trong [webapp/api/__init__.py](file:///d:/Code/Hub/VJU-Calendar/webapp/api/__init__.py) + [webapp/api/authz.py](file:///d:/Code/Hub/VJU-Calendar/webapp/api/authz.py):
+  - `GET /api/manual/template/blank.xlsx?semester=...` — Tải ngay khuôn mẫu trống 27 cột (hoặc kèm dòng ví dụ tùy chọn) khi người dùng không sửa gì trên web.
+  - `POST /api/manual/template/export` (thuộc `_READ_ONLY_POST_ENDPOINTS` — mọi vai trò đăng nhập đều xuất file của mình được) — Nhận `{ semesterLabel, sheetName, rows }` người dùng đã sửa trên web → trả về file `.xlsx` 27 cột đúng nội dung vừa sửa.
+  - `POST /api/manual/template/parse` (read-only) — Cho phép người dùng chọn 1 file `.xlsx` sẵn có trên máy nạp vào bảng *Mẫu thời khóa biểu* để sửa tiếp trên web (không chạm vào `STATE["data"]`).
+- Modify: [frontend/src/constants/nav.js](file:///d:/Code/Hub/VJU-Calendar/frontend/src/constants/nav.js), [frontend/src/constants/roles.js](file:///d:/Code/Hub/VJU-Calendar/frontend/src/constants/roles.js), [frontend/src/App.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/App.jsx):
+  - Thêm mục điều hướng **`Mẫu thời khóa biểu`** (`key: "template"`).
+  - Bật `BLEED_PAGES` & `FULL_HEIGHT_PAGES` cho `"template"` giống `"manual"` để bảng 27 cột tràn viền và đóng băng tiêu đề + 3 cột đầu (`TT`, `Mã HP`, `Tên HP`) mượt mà.
+- Create: `frontend/src/presentation/pages/TemplateBuilderPage.jsx` & `frontend/src/presentation/template/TemplateSpreadsheet.jsx`:
+  - Thanh công cụ phía trên:
+    - Ô sửa **Tên học kỳ** (VD: `HỌC KỲ 1 NĂM HỌC 2026-2027`).
+    - Bộ khởi tạo nhanh: **Bảng trống** | **Chèn dữ liệu mẫu tham khảo** | **Lấy từ Dữ liệu học phần đang có** (có tùy chọn *Xóa trắng cột Thời gian để làm kỳ mới*) | **Mở file `.xlsx` từ máy để sửa**.
+    - Bộ lọc nhanh theo `Khóa`, `CTĐT`, ô tìm kiếm + thẻ đếm tổng số dòng, số học phần, tổng tín chỉ.
+    - Nhóm nút hành động chính:
+      1. **`Tải khuôn mẫu trống (.xlsx)`** — dành cho người không sửa gì, tải thẳng khuôn chuẩn về làm trên Excel.
+      2. **`Xuất file .xlsx theo bảng đang sửa`** — xuất đúng dữ liệu trên màn hình ra `.xlsx` 27 cột.
+      3. **`Đưa vào Dữ liệu học phần`** *(chỉ hiện với Trợ lý khoa)* — sinh file từ bảng đang sửa và mở thẳng bước Xem trước nhập liệu (`replace` hoặc `merge`) để đưa sang xếp TKB luôn.
+  - Bảng soạn thảo trực tiếp (`TemplateSpreadsheet.jsx`):
+    - Gõ trực tiếp từng ô, phím `Tab` / `Shift+Tab` / `Enter` / mũi tên di chuyển giữa các ô.
+    - Hỗ trợ **dán vùng nhiều ô (`Ctrl+V`)** copy trực tiếp từ Excel / Google Sheets.
+    - Thao tác dòng: `+ Thêm dòng môn học`, `+ Thêm dòng GV đồng giảng` (để trống Mã HP/Tên HP đúng quy ước đồng giảng của FATE), `Nhân bản lớp` (tự tăng mã `-1` → `-2`), `Xóa dòng`.
+    - Tự động lưu nháp vào `localStorage` (theo user đang đăng nhập) để F5 không mất bài đang làm.
+- Modify: [frontend/src/services/schedulerService.js](file:///d:/Code/Hub/VJU-Calendar/frontend/src/services/schedulerService.js) — Thêm các hàm gọi API template.
+
+### 4.3. Checklist công việc Giai đoạn 2
+- [x] **Task 2.1:** Xây dựng `webapp/fate_template.py` + `webapp/api/template.py` + phân quyền trong `authz.py`; viết pytest đảm bảo file xuất từ `blank.xlsx` và `POST /api/manual/template/export` đọc ngược lại qua `fate_import.read_rows()` khớp 100% cả 26 trường dữ liệu.
+- [x] **Task 2.2:** Khai báo tag `"Mẫu thời khóa biểu"` trên Sidebar (`nav.js`, `roles.js`, `App.jsx`) cho mọi vai trò.
+- [x] **Task 2.3:** Xây dựng `TemplateBuilderPage.jsx` + `TemplateSpreadsheet.jsx` (soạn thảo 27 cột, paste từ Excel, lưu nháp `localStorage`, tải khuôn trống, xuất `.xlsx` đã sửa, và đẩy thẳng sang `Dữ liệu học phần`).
+- [x] **Task 2.4:** Viết Vitest kiểm thử trang `TemplateBuilderPage` (tải khuôn trống khi chưa sửa, sửa ô → xuất `.xlsx`, khôi phục nháp `localStorage`, đẩy sang `Dữ liệu học phần`) và build kiểm tra giao diện thực tế.
+
+---
+
+## 5. Giai đoạn 3 (Cần sửa lại): Giao diện lưới màn `Thời khoá biểu`
+
+### 5.1. Hiện trạng lỗi phát hiện qua ảnh đối chiếu
+1. **Thẻ lưới biến thành thanh màu trơn, mất toàn bộ chữ khi lịch có > 40 buổi:**
+   - Nguyên nhân tại [SchedulePage.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/pages/SchedulePage.jsx#L892): `detailed={fullscreen || view.gridLessons.length <= 40}`.
+   - Khi nạp lịch > 40 buổi (không bật Toàn màn hình), `detailed` tự tắt về `false` khiến [LessonCard.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/timetable/LessonCard.jsx#L221) ẩn hoàn toàn khối chữ `.lb-body` — chỉ còn các thanh màu trơn không đọc được môn gì, giảng viên nào.
+2. **Thẻ "Đơn vị khác điều phối" (`Phòng Đào tạo điều phối`, `JLE`...) bị bo tròn thành hình tròn/viên thuốc khổng lồ cắt mất chữ đầu:**
+   - Nguyên nhân tại [styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css#L673-L676) & [styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css#L1598-L1600): `.lesson-bar.don-vi-khac` và `.lesson-bar.detailed.don-vi-khac` dùng `border-radius: 999px`, làm các thẻ cao 3–4 tiết bị bo tròn như hình tròn/viên nang và cắt chữ đầu (`ịch sử Đảng`, `nh tế chính trị`, `áo dục thể chất`...).
+3. **Tên môn dài trên thẻ ngắn (2 tiết) bị đè xuống dòng tên giảng viên:**
+   - Trên các thẻ 2 tiết (`ECE3119`, `BCE3035`, `ECE4001`, `BCE3038`), `.lb-course` chưa giới hạn số dòng (`-webkit-line-clamp`) hợp lý theo chiều cao `data-short="2"` nên chữ môn đè lên dòng tên giảng viên bên dưới.
+
+### 5.2. File tác động (Giai đoạn 3)
+- Modify: [frontend/src/presentation/pages/SchedulePage.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/pages/SchedulePage.jsx)
+- Modify: [frontend/src/presentation/schedule/ScheduleToolbar.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/schedule/ScheduleToolbar.jsx)
+- Modify: [frontend/src/presentation/timetable/LessonGridBoard.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/timetable/LessonGridBoard.jsx)
+- Modify: [frontend/src/presentation/timetable/LessonCard.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/timetable/LessonCard.jsx)
+- Modify: [frontend/src/styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css)
+- Test: [test/frontend/LessonCard.test.jsx](file:///d:/Code/Hub/VJU-Calendar/test/frontend/LessonCard.test.jsx) & test mới cho lưới chi tiết
+
+### 5.3. Checklist công việc Giai đoạn 3
+- [ ] **Task 3.1 — Luôn hiển thị thẻ đầy đủ chữ trên lưới `Thời khoá biểu` (kể cả > 40 buổi):**
+  - Mặc định bật chế độ thẻ chi tiết (`detailed`) cho lưới bình thường (cuộn ngang mượt theo ngày với bề rộng thẻ chuẩn `180px`, giữ tiêu đề `Thứ` và cột `Tiết` sticky), không tự động tắt chữ theo ngưỡng `<= 40` nữa.
+  - Thêm nút chuyển nhanh chế độ **`Chi tiết / Thanh gọn`** trên thanh công cụ cho người dùng nào muốn thu gọn toàn tuần để xem mật độ (và tự commit local sau khi xong).
+- [ ] **Task 3.2 — Sửa hình dạng thẻ "Đơn vị khác điều phối" (`don-vi-khac`):**
+  - Bỏ `border-radius: 999px` trên `.lesson-bar.don-vi-khac` và `.lesson-bar.detailed.don-vi-khac`; chuyển sang bo góc vuông nhẹ (`border-radius: 6px` / `4px`) + **viền nét đứt (`border-style: dashed`)** + nhãn gọn `ĐV khác` ở góc trên thẻ để vẫn phân biệt ngay thẻ không kéo-thả được mà không bao giờ cắt chữ.
+- [ ] **Task 3.3 — Chống đè chữ trên thẻ 1–2 tiết & kiểm thử:**
+  - Giới hạn số dòng `.lb-course` (`line-clamp: 1` cho thẻ 1–2 tiết, `2` dòng cho thẻ 3+ tiết) và căn padding gọn để dòng tên giảng viên & số tiết luôn rõ ràng, không đè nhau.
+  - Chạy Vitest + `npm run build` kiểm chứng và **commit local**.
+
+---
+
+## 6. Quy tắc & Điểm đã chốt
+
+1. **Quyền truy cập tab `"Mẫu thời khóa biểu"`:** Đã chốt mở cho **tất cả vai trò đã đăng nhập** (`Trợ lý khoa`, `Giám đốc CT`, `Điều phối CT`, `Giảng viên cơ hữu`, `Xem thôi`); riêng nút **"Đưa vào Dữ liệu học phần"** chỉ hiện cho **Trợ lý khoa**.
+2. **Cách triển khai:** Làm tuần tự từng giai đoạn trong phiên hiện tại.
+3. **Quy tắc Git Commit:** Sau mỗi phần hoàn chỉnh và test pass, tự động **`git commit` cục bộ trên máy** (tuyệt đối không `git push` lên GitHub).
+
+---
+
+## 7. Mục bổ sung & Ghi chú mở rộng
+
+*(Bạn có thể ghi thêm bất kỳ yêu cầu mới, lỗi giao diện, quy tắc cột Excel đặc thù, hoặc tính năng giai đoạn sau vào danh sách dưới đây)*
+
+- [ ] *(Chỗ trống để bạn thêm yêu cầu bổ sung mới...)*

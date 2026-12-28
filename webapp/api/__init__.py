@@ -23,6 +23,7 @@ from api.manual_teacher import bp as bp_manual_teacher
 from api.plans import bp as bp_plans
 from api.schedule import bp as bp_schedule
 from api.solve import bp as bp_solve
+from api.template import bp as bp_template
 from api.users import bp as bp_users
 
 _TAT_CA = (
@@ -42,6 +43,7 @@ _TAT_CA = (
     bp_hoc_chung,  # /api/manual/hoc-chung
     bp_bo_qua,     # /api/manual/bo-qua
     bp_export,     # /api/manual/export
+    bp_template,   # /api/manual/template/*
     bp_config,     # /api/config
     bp_users,      # /api/users
 )
