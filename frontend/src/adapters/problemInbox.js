@@ -982,12 +982,93 @@ export function readinessRows(issues) {
   return [...rows.values()];
 }
 
+export const SUGGESTABLE_PROBLEM_TYPES = new Set([
+  PROBLEM_TYPE.CLASH,
+  PROBLEM_TYPE.SINH_VIEN,
+  PROBLEM_TYPE.KHAC_CO_SO,
+  PROBLEM_TYPE.SATURDAY_CONSENT,
+  PROBLEM_TYPE.DI_LAI,
+]);
+
+function sessionOfPeriod(period0) {
+  return period0 < 5 ? "AM" : "PM";
+}
+
+function selectDiverseSlots(candidates, duration, limit) {
+  if (candidates.length <= limit) return candidates;
+  const buckets = [
+    candidates.filter((c) => c.studentFree && c.inWindow),
+    candidates.filter((c) => c.studentFree && !c.inWindow),
+    candidates.filter((c) => !c.studentFree),
+  ];
+  const picked = [];
+  const pickedSlots = new Set();
+
+  const overlapsPicked = (cand) => picked.some(
+    (p) => p.day === cand.day && overlaps(p.slot, duration, cand.slot, duration),
+  );
+
+  for (const bucket of buckets) {
+    if (picked.length >= limit) break;
+    if (!bucket.length) continue;
+
+    // Vong 1: moi ngay lay toi da 1 o tot nhat (trai deu T2..T6 thay vi don vao 1 ngay).
+    const usedDays = new Set(picked.map((p) => p.day));
+    for (const c of bucket) {
+      if (picked.length >= limit) break;
+      if (pickedSlots.has(c.slot) || usedDays.has(c.day)) continue;
+      picked.push(c);
+      pickedSlots.add(c.slot);
+      usedDays.add(c.day);
+    }
+
+    // Vong 2: bo sung buoi doi lap (Sang <-> Chieu) khong chong lan voi o da chon.
+    const usedDaySessions = new Set(picked.map((p) => `${p.day}:${p.session}`));
+    for (const c of bucket) {
+      if (picked.length >= limit) break;
+      const key = `${c.day}:${c.session}`;
+      if (pickedSlots.has(c.slot) || usedDaySessions.has(key) || overlapsPicked(c)) continue;
+      picked.push(c);
+      pickedSlots.add(c.slot);
+      usedDaySessions.add(key);
+    }
+
+    // Vong 3: lay cac o khong chong lan con lai trong cung tang chat luong.
+    for (const c of bucket) {
+      if (picked.length >= limit) break;
+      if (pickedSlots.has(c.slot) || overlapsPicked(c)) continue;
+      picked.push(c);
+      pickedSlots.add(c.slot);
+    }
+
+    // Vong 4: du phong neu van chua du `limit`.
+    for (const c of bucket) {
+      if (picked.length >= limit) break;
+      if (pickedSlots.has(c.slot)) continue;
+      picked.push(c);
+      pickedSlots.add(c.slot);
+    }
+  }
+  return picked;
+}
+
 /**
  * Suggest up to `limit` conflict-free candidate start slots for manually fixing
  * a conflicted/misplaced section on the timetable grid.
- * Prefers teacher's reported windows and zero student-group overlap.
+ *
+ * Accepts either a numeric `limit` (legacy) or an options object:
+ * `{ limit = 8, problemTypes = [], diversify = true }`.
+ * Unifies constraints across multiple problems on the same lesson, prefers
+ * zero student overlap, teacher's reported windows, same-campus consolidation,
+ * and diverse non-overlapping days/sessions.
  */
-export function suggestManualSlots(sectionId, data, placedLessons = [], limit = 3) {
+export function suggestManualSlots(sectionId, data, placedLessons = [], limitOrOptions = 3) {
+  const opts = typeof limitOrOptions === "number"
+    ? { limit: limitOrOptions, problemTypes: [], diversify: true }
+    : { limit: 8, problemTypes: [], diversify: true, ...(limitOrOptions || {}) };
+  const limit = Math.max(1, Number(opts.limit) || 3);
+  const typeSet = new Set((opts.problemTypes ?? []).filter((t) => SUGGESTABLE_PROBLEM_TYPES.has(t)));
+
   const sec = (data?.classes ?? []).find((c) => c.sectionId === sectionId);
   if (!sec || sec.boQua) return [];
   const numDays = data?.numDays ?? 7;
@@ -996,9 +1077,13 @@ export function suggestManualSlots(sectionId, data, placedLessons = [], limit = 
   const tids = sec.teacherIds?.length ? sec.teacherIds : [sec.teacherId];
   const teacherList = Array.isArray(data?.teachers) ? data.teachers : Object.values(data?.teachers ?? {});
   const teachersById = new Map(teacherList.map((t) => [t.id, t]));
-  const maxDay = Math.min(
+  const baseMaxDay = Math.min(
     ...tids.map((id) => (teachersById.get(id)?.type === "RESIDENT" ? 4 : 5)),
   );
+  const avoidSaturday = typeSet.has(PROBLEM_TYPE.SATURDAY_CONSENT);
+  const wantConsolidateCampus = typeSet.has(PROBLEM_TYPE.DI_LAI);
+  const effectiveMaxDay = Math.min(baseMaxDay, numDays - 1, avoidSaturday ? 4 : numDays - 1);
+
   const pool = sec.roomType === "LAB" ? (data?.labPool ?? 0) : (data?.ltPool ?? 0);
   const cungBuoi = taoCungBuoi(data);
   const campus = sec.khuVuc || "";
@@ -1010,10 +1095,22 @@ export function suggestManualSlots(sectionId, data, placedLessons = [], limit = 
   );
   const classById = new Map((data?.classes ?? []).map((c) => [c.sectionId, c]));
   const currentSlot = placedLessons.find((l) => l.id === sectionId)?.slot ?? null;
+  const currentDay = currentSlot != null ? Math.floor(currentSlot / slotsPerDay) : null;
   const others = placedLessons.filter((l) => l.id !== sectionId && l.slot != null && !cungBuoi(sectionId, l.id));
 
+  // Cac ngay GV da co lich o CUNG co so -> uu tien don ngay, tranh tang ngay di lai.
+  const sameCampusDays = new Set();
+  if (campus) {
+    for (const o of others) {
+      const oTids = o.teacherIds?.length ? o.teacherIds : [o.teacherId];
+      if (!oTids.some((t) => tids.includes(t))) continue;
+      const oCampus = o.khuVuc || classById.get(o.id)?.khuVuc || "";
+      if (oCampus === campus) sameCampusDays.add(Math.floor(o.slot / slotsPerDay));
+    }
+  }
+
   const ranked = [];
-  for (let day = 0; day <= Math.min(maxDay, numDays - 1); day += 1) {
+  for (let day = 0; day <= effectiveMaxDay; day += 1) {
     for (let p = 0; p <= slotsPerDay - duration; p += 1) {
       const slot = day * slotsPerDay + p;
       if (slot === currentSlot) continue;
@@ -1032,7 +1129,8 @@ export function suggestManualSlots(sectionId, data, placedLessons = [], limit = 
         const sameTeacher = oTids.some((t) => tids.includes(t));
         const ov = overlaps(slot, duration, o.slot, o.duration || 1);
         if (sameTeacher && ov) { teacherBusy = true; break; }
-        if (sameTeacher && campus && o.khuVuc && o.khuVuc !== campus && Math.floor(o.slot / slotsPerDay) === day) {
+        const oCampus = o.khuVuc || classById.get(o.id)?.khuVuc || "";
+        if (sameTeacher && campus && oCampus && oCampus !== campus && Math.floor(o.slot / slotsPerDay) === day) {
           campusSplit = true;
           break;
         }
@@ -1051,17 +1149,36 @@ export function suggestManualSlots(sectionId, data, placedLessons = [], limit = 
       }
       if (teacherBusy || campusSplit || (pool > 0 && roomCount >= pool)) continue;
       const inWindow = preferredWindows.has(slot);
+      const sameCampus = Boolean(campus && sameCampusDays.has(day));
+      const consolidatesTravel = Boolean(sameCampus && (currentDay == null || day !== currentDay));
+
+      const remainingTypes = [];
+      if (typeSet.has(PROBLEM_TYPE.SINH_VIEN) && studentOverlap) {
+        remainingTypes.push(PROBLEM_TYPE.SINH_VIEN);
+      }
+      if (wantConsolidateCampus && !consolidatesTravel) {
+        remainingTypes.push(PROBLEM_TYPE.DI_LAI);
+      }
+      const resolvesAll = remainingTypes.length === 0;
+      const campusBonus = consolidatesTravel
+        ? (wantConsolidateCampus ? -8 : -4)
+        : sameCampus ? -1 : 0;
+
       ranked.push({
         slot,
         day,
+        session: sessionOfPeriod(p),
         label: slotRangeLabel(slot, duration, slotsPerDay),
         inWindow,
+        sameCampus,
+        consolidatesTravel,
         studentFree: !studentOverlap,
-        // Prefer zero student clash over staying in window so quick-fix chips actually resolve conflicts.
-        score: (studentOverlap ? 2 : 0) + (inWindow ? 0 : 1),
+        resolvesAll,
+        remainingTypes,
+        score: (studentOverlap ? 100 : 0) + (inWindow ? 0 : 20) + campusBonus,
       });
     }
   }
   ranked.sort((a, b) => a.score - b.score || a.slot - b.slot);
-  return ranked.slice(0, limit);
+  return opts.diversify ? selectDiverseSlots(ranked, duration, limit) : ranked.slice(0, limit);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProblemInbox, PROBLEM_TYPE } from "../../frontend/src/adapters/problemInbox";
+import { buildProblemInbox, PROBLEM_TYPE, suggestManualSlots } from "../../frontend/src/adapters/problemInbox";
 import { buildScheduleView } from "../../frontend/src/adapters/scheduleView";
 
 describe("teacher conflicts in an automatic scheduling preview", () => {
@@ -66,4 +66,132 @@ it("keeps server guidance, deduplicates the waiting list and includes teachers w
   expect(view.problemCount).toBe(1);
   expect(view.gridLessons).toEqual([]);
   expect(buildScheduleView({ data, residentResult, inbox, filter: { search: "math" } }).waitingRows).toEqual([]);
+});
+
+describe("suggestManualSlots (smart multi-problem & diverse suggestions)", () => {
+  it("hợp nhất ràng buộc đa vấn đề (KHAC_CO_SO + SATURDAY_CONSENT) và đa dạng ngày/buổi thay vì dồn 3 ô sát nhau trong Thứ 2", () => {
+    const data = {
+      numDays: 7,
+      slotsPerDay: 12,
+      ltPool: 5,
+      labPool: 5,
+      teachers: [{ id: 6, name: "Nguyễn Tiến Dũng", type: "GUEST" }],
+      classes: [
+        {
+          sectionId: 10,
+          classCode: "BCE4005",
+          teacherId: 6,
+          roomType: "LAB",
+          duration: 3,
+          khuVuc: "CongTy",
+          programParts: ["ECE"],
+          cohortParts: ["K22"],
+        },
+        {
+          sectionId: 11,
+          classCode: "BCE4003",
+          teacherId: 6,
+          roomType: "LAB",
+          duration: 3,
+          khuVuc: "MyDinh",
+          programParts: ["ECE"],
+          cohortParts: ["K23"],
+        },
+      ],
+      submissions: [],
+    };
+    const placed = [
+      // BCE4005 đang ở Thứ 7 (day=5) tiết 10-12 -> vừa khác cơ sở với BCE4003 vừa dính Thứ 7
+      { id: 10, teacherId: 6, roomType: "LAB", duration: 3, slot: 5 * 12 + 9, khuVuc: "CongTy" },
+      // BCE4003 ở Thứ 7 (day=5) và 1 buổi khác ở Thứ 3 (day=1) tại Mỹ Đình -> phải né cả Thứ 3 và Thứ 7
+      { id: 11, teacherId: 6, roomType: "LAB", duration: 3, slot: 5 * 12 + 0, khuVuc: "MyDinh" },
+      { id: 12, teacherId: 6, roomType: "LAB", duration: 3, slot: 1 * 12 + 0, khuVuc: "MyDinh" },
+    ];
+
+    const slots = suggestManualSlots(10, data, placed, {
+      limit: 6,
+      problemTypes: [PROBLEM_TYPE.KHAC_CO_SO, PROBLEM_TYPE.SATURDAY_CONSENT],
+    });
+    expect(slots.length).toBe(6);
+    // Không được gợi ý Thứ 7 (day=5) hay Thứ 3 (day=1 vì khác cơ sở Mỹ Đình)
+    expect(slots.every((s) => s.day < 5 && s.day !== 1)).toBe(true);
+    expect(slots.every((s) => s.resolvesAll)).toBe(true);
+    // Top 3 ô phải rải đều 3 ngày khác nhau (Thứ 2, Thứ 4, Thứ 5) thay vì dính chùm 3 ô ở Thứ 2
+    const top3Days = new Set(slots.slice(0, 3).map((s) => s.day));
+    expect(top3Days.size).toBe(3);
+  });
+
+  it("ưu tiên ô cùng cơ sở (dồn ngày đi lại) và vẫn giữ chất lượng sạch trên đa dạng ngày", () => {
+    const data = {
+      numDays: 7,
+      slotsPerDay: 12,
+      ltPool: 5,
+      labPool: 5,
+      teachers: [{ id: 8, name: "Vũ Văn In", type: "RESIDENT" }],
+      classes: [
+        {
+          sectionId: 20,
+          classCode: "FTH2010",
+          teacherId: 8,
+          roomType: "LT",
+          duration: 2,
+          khuVuc: "HoaLac",
+          programParts: ["FTH"],
+          cohortParts: ["K24"],
+        },
+        {
+          sectionId: 21,
+          classCode: "FTH2011",
+          teacherId: 8,
+          roomType: "LT",
+          duration: 2,
+          khuVuc: "HoaLac",
+          programParts: ["FTH"],
+          cohortParts: ["K23"],
+        },
+      ],
+      submissions: [
+        // GV khai giờ rảnh ở Thứ 4 (day=2, slot 26) và Thứ 5 (day=3, slot 38)
+        { sectionId: 20, windowSlots: [2 * 12 + 2, 3 * 12 + 2] },
+      ],
+    };
+    const placed = [
+      // FTH2010 đang đứng lẻ ở Thứ 2 (day=0)
+      { id: 20, teacherId: 8, roomType: "LT", duration: 2, slot: 0 * 12 + 0, khuVuc: "HoaLac" },
+      // GV đã có sẵn 1 buổi ở Hòa Lạc vào Thứ 5 (day=3, tiết 1-2)
+      { id: 21, teacherId: 8, roomType: "LT", duration: 2, slot: 3 * 12 + 0, khuVuc: "HoaLac" },
+    ];
+
+    const slots = suggestManualSlots(20, data, placed, {
+      limit: 4,
+      problemTypes: [PROBLEM_TYPE.DI_LAI],
+    });
+    // Ô đầu tiên phải là Thứ 5 (day=3): vừa đúng giờ rảnh GV (inWindow) vừa dồn cùng cơ sở (sameCampus)
+    expect(slots[0]).toMatchObject({
+      day: 3,
+      inWindow: true,
+      sameCampus: true,
+      studentFree: true,
+      resolvesAll: true,
+    });
+    // Ô thứ hai vẫn phải là ô đúng giờ rảnh GV (Thứ 4, day=2) trước các ô ngoài giờ rảnh
+    expect(slots[1]).toMatchObject({
+      day: 2,
+      inWindow: true,
+      studentFree: true,
+    });
+  });
+
+  it("giữ tương thích ngược khi truyền số nguyên limit như trước", () => {
+    const data = {
+      numDays: 6,
+      slotsPerDay: 12,
+      teachers: [{ id: 1, name: "GV A", type: "GUEST" }],
+      classes: [{ sectionId: 1, classCode: "A1", teacherId: 1, roomType: "LT", duration: 2 }],
+    };
+    const slots = suggestManualSlots(1, data, [{ id: 1, teacherId: 1, roomType: "LT", duration: 2, slot: 0 }], 3);
+    expect(slots).toHaveLength(3);
+    expect(slots[0]).toHaveProperty("slot");
+    expect(slots[0]).toHaveProperty("label");
+  });
 });
