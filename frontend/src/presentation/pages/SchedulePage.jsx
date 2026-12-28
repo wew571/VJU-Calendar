@@ -934,7 +934,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 colorBy={f.colorBy}
                 onPickProblem={pickProblem}
                 scrollTarget={scrollTarget}
-                detailed={fullscreen || view.gridLessons.length <= 40}
+                detailed={fullscreen}
                 // BUG DA SUA: truoc day gate them "&& !pendingMove" o day -
                 // nhung onMoveLesson=undefined lam dragEnabled (= detailed &&
                 // !!onMoveLesson, xem LessonGridBoard) sup xuong false, KEO

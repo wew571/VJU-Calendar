@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LessonCard from "@/presentation/timetable/LessonCard";
+import LessonGridBoard from "@/presentation/timetable/LessonGridBoard";
 
 const lesson = {
   id: 1,
@@ -198,5 +199,37 @@ describe("LessonCard popup", () => {
     const popover = document.body.querySelector(".lesson-popover");
     expect(popover).toHaveTextContent("Không còn ô trống sạch cho lớp này");
     expect(popover).toHaveTextContent("Mở đối chiếu / xóa dòng trùng →");
+  });
+
+  it("hiện nội dung chữ thích ứng trên thẻ ở chế độ lưới vừa màn hình (không cần bật detailed toàn màn hình)", () => {
+    const { container } = render(<LessonCard lesson={lesson} detailed={false} />);
+    const bar = container.querySelector(".lesson-bar");
+    expect(bar).toHaveAttribute("data-short", "2");
+    expect(bar.querySelector(".lb-body")).not.toBeNull();
+    expect(bar.querySelector(".lb-code")).toHaveTextContent("CSE1001-1");
+    expect(bar.querySelector(".lb-course")).toHaveTextContent("Môn học thử");
+    expect(bar.querySelector(".lb-teacher")).toHaveTextContent("Nguyễn Văn A");
+  });
+
+  it("LessonGridBoard chế độ thường chia đều 7 ngày bằng 1fr vừa màn hình thay vì cột cố định 180px", () => {
+    const { container } = render(
+      <LessonGridBoard
+        lessons={[
+          { ...lesson, id: 1, day: 0, period: 1, duration: 2 },
+          { ...lesson, id: 2, classCode: "CSE1002-1", courseName: "Môn 2", day: 0, period: 1, duration: 2 },
+          { ...lesson, id: 3, classCode: "CSE1003-1", courseName: "Môn 3", day: 5, period: 0, duration: 3 },
+        ]}
+        numDays={7}
+        slotsPerDay={12}
+        detailed={false}
+      />,
+    );
+    const table = container.querySelector(".schedv2-grid-table");
+    expect(table).not.toHaveClass("detailed");
+    expect(table.style.gridTemplateColumns).toContain("1fr");
+    expect(table.style.gridTemplateColumns).not.toContain("360px");
+    const dayHeaders = Array.from(container.querySelectorAll(".schedv2-grid-cell.day")).map((el) => el.textContent);
+    expect(dayHeaders).toEqual(["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]);
+    expect(container.querySelectorAll(".lesson-bar .lb-body")).toHaveLength(3);
   });
 });

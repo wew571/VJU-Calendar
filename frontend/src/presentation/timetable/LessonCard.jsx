@@ -189,7 +189,7 @@ const LessonCard = memo(function LessonCard({
         ref={barRef}
         className={barClass}
         style={{ ...cardStyle, cursor: canDrag ? "grab" : undefined }}
-        data-short={detailed ? String(lesson.duration || 1) : undefined}
+        data-short={String(lesson.duration || 1)}
         draggable={canDrag}
         onDragStart={canDrag ? handleDragStart : undefined}
         onDragEnd={canDrag ? onDragEnd : undefined}
@@ -218,37 +218,35 @@ const LessonCard = memo(function LessonCard({
         onClick={toggleLock}
         onDoubleClick={() => onOpenManual?.(lesson)}
       >
-        {detailed && (
-          <span className="lb-body">
-            {/* Toan bo thong tin dong thanh MOT KHOI o dinh the. Truoc day ten GV
-                bi day xuong day (margin-top:auto) nen the 3 tiet co mot khoang
-                trong lon o giua - nhin nhu loi chu khong nhu chu y. */}
-            <span className="lb-top">
-              <span className="lb-code">
-                {label}
-                {lesson.isPinned && <span className="lb-pin" aria-label="đã ghim">📌</span>}
-                {problems.length > 0 && <span className="lb-warn" aria-label="có vấn đề">!</span>}
-                {/* HOC CHUNG: the nay la MOT buoi cho nhieu ma mon - phai noi ra,
-                    khong thi giao vu thay mot the ma bang lai co N lop va tuong
-                    he thong bo sot. */}
-                {lesson.hocChung && (
-                  <span className="lb-hc" aria-label={`học chung ${lesson.hocChung.count} môn`}>
-                    ×{lesson.hocChung.count}
-                  </span>
-                )}
-              </span>
-              <span className="lb-room">{lesson.roomType}</span>
+        <span className="lb-body">
+          {/* Toan bo thong tin dong thanh MOT KHOI o dinh the. O che do luoi
+              thuong (!detailed), CSS @container tu an/rut gon noi dung khi
+              the qua hep de khong bao gio day tran ngang man hinh. */}
+          <span className="lb-top">
+            <span className="lb-code">
+              {label}
+              {lesson.isPinned && <span className="lb-pin" aria-label="đã ghim">📌</span>}
+              {problems.length > 0 && <span className="lb-warn" aria-label="có vấn đề">!</span>}
+              {/* HOC CHUNG: the nay la MOT buoi cho nhieu ma mon - phai noi ra,
+                  khong thi giao vu thay mot the ma bang lai co N lop va tuong
+                  he thong bo sot. */}
+              {lesson.hocChung && (
+                <span className="lb-hc" aria-label={`học chung ${lesson.hocChung.count} môn`}>
+                  ×{lesson.hocChung.count}
+                </span>
+              )}
             </span>
-            <span className="lb-course">
-              {lesson.hocChung
-                ? lesson.hocChung.members.map((m) => m.courseName).join(" + ")
-                : lesson.courseName}
-            </span>
-            <span className="lb-teacher">{lesson.teacherName}</span>
-            {/* Neo o day the: giai thich vi sao the cao chung nay. */}
-            <span className="lb-dur">{lesson.duration || 1} tiết</span>
+            <span className="lb-room">{lesson.roomType}</span>
           </span>
-        )}
+          <span className="lb-course">
+            {lesson.hocChung
+              ? lesson.hocChung.members.map((m) => m.courseName).join(" + ")
+              : lesson.courseName}
+          </span>
+          <span className="lb-teacher">{lesson.teacherName}</span>
+          {/* Neo o day the: giai thich vi sao the cao chung nay. */}
+          <span className="lb-dur">{lesson.duration || 1} tiết</span>
+        </span>
       </div>
       {visible && rect && createPortal(
         <div

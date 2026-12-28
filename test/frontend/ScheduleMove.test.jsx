@@ -6,7 +6,9 @@ import { DEFAULT_FILTER } from "@/adapters/scheduleView";
 
 vi.mock("@/context/AppDataContext", () => ({ useAppData: vi.fn() }));
 vi.mock("@/presentation/timetable/LessonGridBoard", () => ({
-  default: ({ onMoveLesson }) => <button onClick={() => onMoveLesson(1, 4)}>Drop</button>,
+  default: ({ onMoveLesson, detailed }) => (
+    <button data-detailed={String(Boolean(detailed))} onClick={() => onMoveLesson(1, 4)}>Drop</button>
+  ),
 }));
 
 afterEach(cleanup);
@@ -54,6 +56,18 @@ it.each([true, false])("only asks for reasons on overridable conflicts (%s)", as
     expect(screen.queryByText("Ô này đang có vấn đề")).toBeNull();
     expect(screen.getByRole("button", { name: "Áp dụng" })).toBeEnabled();
   }
+});
+
+it("keeps detailed=false on normal view even when lesson count is small", () => {
+  useAppData.mockReturnValue({
+    data: { classes: [{ sectionId: 1, classCode: "A01", programParts: ["CT"] }],
+      teachers: [], courses: [], params: { numDays: 7, slotsPerDay: 12 } },
+    guestResult: { lessons: [{ id: 1, teacherId: 1, teacherType: "GUEST", teacherName: "Test",
+      courseName: "Math", slot: 1, duration: 2, day: 0, period: 1 }] },
+    doMoveLesson: vi.fn(),
+  });
+  render(<SchedulePage role="assistant" filter={DEFAULT_FILTER} onFilterChange={vi.fn()} />);
+  expect(screen.getByText("Drop")).toHaveAttribute("data-detailed", "false");
 });
 
 it("does not leave a selected draft while a move awaits confirmation", async () => {

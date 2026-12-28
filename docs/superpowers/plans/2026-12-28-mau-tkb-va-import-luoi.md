@@ -23,7 +23,7 @@
 | **GĐ 2.2** | Thêm tab `"Mẫu thời khóa biểu"` lên Sidebar & cấu hình phân quyền các vai trò | `2A` | ✅ Hoàn thành | Mở cho **mọi vai trò** (`assistant`, `gdct`, `dpct`, `resident`, `viewer`) |
 | **GĐ 2.3** | Xây dựng trang `TemplateBuilderPage` (bảng soạn thảo trực tiếp 27 cột + paste Excel + lưu nháp) | `2A` | ✅ Hoàn thành | Hỗ trợ tải khuôn trống, xuất `.xlsx`, mở file cũ lên sửa, đẩy thẳng vào *Dữ liệu học phần* |
 | **GĐ 2.4** | Kiểm thử tích hợp Backend + Frontend (Vitest + Pytest) & build giao diện | `2A` | ✅ Hoàn thành | Vitest 8/8 test mới pass, `vite build` xanh |
-| **GĐ 3.1** | Khôi phục lưới màn `Thời khoá biểu` vừa khít 7 ngày trên màn hình (không phải kéo ngang) + hiện chữ thích ứng theo độ rộng thẻ | `UI Fix` | ⏳ Chưa làm | Bỏ ép `180px` tràn ngang ở màn thường (`SchedulePage.jsx` + `LessonGridBoard.jsx` + CSS `@container`) |
+| **GĐ 3.1** | Khôi phục lưới màn `Thời khoá biểu` vừa khít 7 ngày trên màn hình (không phải kéo ngang) + hiện chữ thích ứng theo độ rộng thẻ | `UI Fix` | ✅ Hoàn thành | `detailed={fullscreen}` + `@container lesson-card` trong `styles.css`, 14/14 test pass |
 | **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt chữ | `UI Fix` | ⏳ Chưa làm | Đổi sang bo góc vừa (`6px`) + viền nét đứt (`dashed`) tại `styles.css` |
 | **GĐ 3.3** | Chống đè chữ trên thẻ 1–2 tiết, bổ sung kiểm thử Vitest, build & commit local | `UI Fix` | ⏳ Chưa làm | Tinh chỉnh `line-clamp` theo chiều cao thẻ `data-short` |
 
@@ -186,7 +186,7 @@ Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầ
 - Test: [test/frontend/LessonCard.test.jsx](file:///d:/Code/Hub/VJU-Calendar/test/frontend/LessonCard.test.jsx) & test cho lưới vừa màn hình
 
 ### 5.3. Checklist công việc Giai đoạn 3
-- [ ] **Task 3.1 — Khôi phục lưới 7 ngày vừa khít màn hình (không kéo ngang) + hiện chữ thích ứng trên thẻ:**
+- [x] **Task 3.1 — Khôi phục lưới 7 ngày vừa khít màn hình (không kéo ngang) + hiện chữ thích ứng trên thẻ:**
   - Ở chế độ bình thường (`!fullscreen`), luôn dùng lưới `1fr` chia đều **trọn 7 ngày (`Thứ 2 .. Chủ nhật`) vừa khít chiều ngang màn hình** (chỉ khi bật `Toàn màn hình` mới bung thẻ rộng `180px` cuộn ngang).
   - Bật hiển thị chữ thích ứng theo độ rộng thực của từng thẻ bằng CSS Container Query (`container-type: inline-size` trên `.lesson-bar`):
     - Thẻ đủ rộng (`>= 115px`): hiện gọn `Mã lớp`, `Tên môn`, `Giảng viên`.

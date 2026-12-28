@@ -787,6 +787,11 @@ select:focus-visible {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  container-type: inline-size;
+  container-name: lesson-card;
+  display: block;
+  text-align: left;
+  padding: 0;
   border: 1px solid color-mix(in srgb, var(--lesson-color) 38%, white);
   border-radius: 0;
   box-sizing: border-box;
@@ -1586,7 +1591,7 @@ textarea:focus-visible {
 
 .lesson-bar.detailed {
   border-radius: 0;
-  padding: 5px 8px 4px;
+  padding: 0;
   display: block;
   text-align: left;
   box-shadow:
@@ -1613,8 +1618,15 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  width: 100%;
   height: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px 3px;
   overflow: hidden;
+}
+
+.lesson-bar.detailed > .lb-body {
+  padding: 5px 8px 4px;
 }
 
 .lb-top {
@@ -1633,6 +1645,8 @@ textarea:focus-visible {
   gap: 5px;
   flex: 1;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .lb-warn {
@@ -1695,7 +1709,49 @@ textarea:focus-visible {
 
 /* The 1 tiet (66px) khong du cho dong "n tiet" - an di, do dai da hien nhien. */
 
-.lesson-bar.detailed[data-short="1"] .lb-dur { display: none; }
+.lesson-bar[data-short="1"] .lb-dur { display: none; }
+
+/* Che do luoi thuong (7 ngay vua khit man hinh): an/rut gon noi dung chu
+   thich ung theo BE RONG THAT cua tung the, khong bao gio day tran ngang. */
+
+@container lesson-card (max-width: 114px) {
+  .lesson-bar:not(.detailed) > .lb-body {
+    padding: 3px 4px;
+    gap: 1px;
+  }
+
+  .lesson-bar:not(.detailed) .lb-room,
+  .lesson-bar:not(.detailed) .lb-dur {
+    display: none;
+  }
+
+  .lesson-bar:not(.detailed) .lb-code {
+    font-size: 9.5px;
+  }
+
+  .lesson-bar:not(.detailed) .lb-course {
+    font-size: 10.5px;
+    line-height: 1.2;
+  }
+
+  .lesson-bar:not(.detailed) .lb-teacher {
+    font-size: 9.5px;
+    line-clamp: 1;
+    -webkit-line-clamp: 1;
+  }
+}
+
+@container lesson-card (max-width: 92px) {
+  .lesson-bar:not(.detailed) .lb-teacher {
+    display: none;
+  }
+}
+
+@container lesson-card (max-width: 67px) {
+  .lesson-bar:not(.detailed) > .lb-body {
+    display: none;
+  }
+}
 
 /* BUG DA SUA: ban truoc ke vach ngay bang border-left cua .schedv2-day-host -
    nhung day-host CHI duoc tao cho ngay nao co >= 1 buoi hoc
