@@ -27,7 +27,7 @@
 | **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt chữ | `UI Fix` | ✅ Hoàn thành | Đổi sang `border-radius: 6px` + `border-style: dashed` (`1.5px`), 10/10 test pass |
 | **GĐ 3.3** | Chống đè chữ trên thẻ 1–2 tiết, bổ sung kiểm thử Vitest, build & commit local | `UI Fix` | ✅ Hoàn thành | `flex-shrink: 0` + `line-clamp: 1` cho thẻ 1–2 tiết, 187/187 Vitest pass, `vite build` xanh |
 | **GĐ 4.1** | Nâng cấp thuật toán `suggestManualSlots`: hợp nhất ràng buộc đa vấn đề, đa dạng ngày/buổi & ưu tiên dồn cơ sở | `Gợi ý TKB` | ✅ Hoàn thành | Hợp nhất đa vấn đề (`KHAC_CO_SO`, `SATURDAY_CONSENT`, `DI_LAI`…), đa dạng ngày/buổi không chồng lấn, 13/13 test pass |
-| **GĐ 4.2** | Gộp thành **1 khối gợi ý duy nhất** trên popup thẻ (`x2`/`x3` vấn đề) & gắn nhãn độ sạch trực quan | `Gợi ý TKB` | ⏳ Chưa làm | Bỏ lặp khối nút trên `LessonCard`, đồng bộ `ProblemInbox`, chấm xanh `Đúng giờ GV`, `Cùng cơ sở` |
+| **GĐ 4.2** | Gộp thành **1 khối gợi ý duy nhất** trên popup thẻ (`x2`/`x3` vấn đề) & gắn nhãn độ sạch trực quan | `Gợi ý TKB` | ✅ Hoàn thành | Gộp 1 khối gợi ý duy nhất trên `LessonCard`, thêm `Xem thêm`, chấm xanh/cùng CS rõ cả dark mode, 30/30 test pass |
 | **GĐ 4.3** | Luồng atomic **Tự bỏ chốt → Dời giờ → Khóa chốt lại** ngay trong màn `Thời khoá biểu` (kèm popup xác nhận 1 bước cho lớp chốt tay) | `Gợi ý TKB` | ⏳ Chưa làm | Endpoint `relock-move` (quyền `manage_data`, hỗ trợ `Học chung`), chạy thẳng với chốt từ Excel, hỏi xác nhận 1 bước với chốt tay |
 
 ---
@@ -240,7 +240,7 @@ Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầ
 - [x] **Task 4.1 — Nâng cấp thuật toán gợi ý ô trống (`suggestManualSlots`):**
   - Hợp nhất ràng buộc cho lớp có nhiều vấn đề (`CLASH`, `SINH_VIEN`, `KHAC_CO_SO`, `SATURDAY_CONSENT`, `DI_LAI`), đa dạng hóa theo ngày/buổi (tránh trùng lặp 3 ô sát nhau trong cùng 1 ngày), cộng điểm ưu tiên dồn cùng cơ sở, trả về metadata trạng thái (`inWindow`, `sameCampus`, `studentFree`, `resolvesAll`).
   - Viết Vitest kiểm thử đầy đủ & **commit local**.
-- [ ] **Task 4.2 — Gộp 1 khối gợi ý duy nhất trên popup thẻ (`LessonCard`) & nâng cấp hiển thị (`ProblemInbox`):**
+- [x] **Task 4.2 — Gộp 1 khối gợi ý duy nhất trên popup thẻ (`LessonCard`) & nâng cấp hiển thị (`ProblemInbox`):**
   - Xóa tình trạng lặp 2–3 khối nút gợi ý khi 1 thẻ có `x2`/`x3` vấn đề; gắn nhãn độ sạch trực quan (chấm xanh `Đúng giờ GV`, badge `Cùng cơ sở`, `(trùng SV)`) và nút `Xem thêm`.
   - Viết Vitest kiểm thử & **commit local**.
 - [ ] **Task 4.3 — Luồng atomic "Tự bỏ chốt → Dời giờ → Khóa chốt lại" + Popup xác nhận 1 bước cho lớp chốt tay:**

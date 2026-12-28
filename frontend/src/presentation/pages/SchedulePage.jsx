@@ -477,7 +477,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
       // ngay trong tab.
       onPlace={canAdjust && !pendingMove ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
       onEditSection={canManageData ? handleEditSectionById : undefined}
-      suggestSlots={canAdjust ? (sid) => suggestManualSlots(sid, data, view.allPlacedLessons ?? view.gridLessons, 3) : undefined}
+      suggestSlots={canAdjust ? (sid, opts) => suggestManualSlots(sid, data, view.allPlacedLessons ?? view.gridLessons, opts ?? { limit: 8 }) : undefined}
       // "Danh dau hoc chung": chi Tro ly khoa (manage_data) moi duoc tao/xoa
       // nhom hoc chung o backend - khong hien cho GDCT de tranh 403.
       onHocChung={canManageData && !previewPending && !pendingMove ? (sectionIds) => doHocChung(sectionIds) : undefined}
@@ -948,7 +948,7 @@ export default function SchedulePage({ role, assignedProgram, filter, onFilterCh
                 onClearOverride={canAdjust && !pendingMove ? doClearOverride : undefined}
                 onTachHocChung={canManageData && !previewPending && !pendingMove ? doBoHocChung : undefined}
                 onPlace={canAdjust && !pendingMove ? (sectionId, slot) => doMoveLesson(sectionId, slot) : undefined}
-                suggestSlots={canAdjust ? (sid) => suggestManualSlots(sid, data, view.allPlacedLessons ?? view.gridLessons, 3) : undefined}
+                suggestSlots={canAdjust ? (sid, opts) => suggestManualSlots(sid, data, view.allPlacedLessons ?? view.gridLessons, opts ?? { limit: 8 }) : undefined}
                 onHocChung={canManageData && !previewPending && !pendingMove ? (sectionIds) => doHocChung(sectionIds) : undefined}
               />
               )}

@@ -270,4 +270,53 @@ describe("LessonCard popup", () => {
     expect(short1Course).toContain("-webkit-line-clamp: 1");
     expect(short2Course).toContain("-webkit-line-clamp: 1");
   });
+
+  it("gộp thành 1 khối gợi ý duy nhất khi thẻ có nhiều vấn đề (x2) và hỗ trợ Xem thêm ô", () => {
+    const suggestSlots = vi.fn(() => [
+      { slot: 0, day: 0, label: "Thứ 2, tiết 1–3", inWindow: true, sameCampus: true, studentFree: true },
+      { slot: 24, day: 2, label: "Thứ 4, tiết 1–3", inWindow: false, sameCampus: false, studentFree: true },
+      { slot: 36, day: 3, label: "Thứ 5, tiết 1–3", inWindow: false, sameCampus: false, studentFree: true },
+      { slot: 48, day: 4, label: "Thứ 6, tiết 1–3", inWindow: false, sameCampus: false, studentFree: true },
+      { slot: 5, day: 0, label: "Thứ 2, tiết 6–8", inWindow: false, sameCampus: false, studentFree: true },
+    ]);
+    const multiProblemLesson = {
+      ...lesson,
+      id: 10,
+      classCode: "BCE4005",
+      courseName: "Thực tập tốt nghiệp",
+      problems: [
+        { id: "KHAC_CO_SO:6:5", type: "KHAC_CO_SO", sectionIds: [10, 11], detail: "Hai cơ sở trong Thứ 7" },
+        { id: "SATURDAY_CONSENT:10", type: "SATURDAY_CONSENT", sectionIds: [10], detail: "Lớp xếp Thứ 7" },
+      ],
+    };
+
+    const { container } = render(
+      <LessonCard
+        lesson={multiProblemLesson}
+        suggestSlots={suggestSlots}
+        onPlace={vi.fn()}
+      />,
+    );
+    const bar = container.querySelector(".lesson-bar");
+    bar.getBoundingClientRect = () => centeredRect;
+    fireEvent.click(bar);
+
+    const popover = document.body.querySelector(".lesson-popover");
+    // Chỉ đúng 1 khối gợi ý duy nhất thay vì lặp 2 lần
+    expect(popover.querySelectorAll(".tt-sug")).toHaveLength(1);
+    expect(popover).toHaveTextContent("xử lý cùng lúc 2 vấn đề");
+    expect(suggestSlots).toHaveBeenCalledWith(
+      10,
+      expect.objectContaining({
+        problemTypes: expect.arrayContaining(["KHAC_CO_SO", "SATURDAY_CONSENT"]),
+      }),
+    );
+    // Mặc định hiện 3 ô đầu + nút xem thêm 2 ô còn lại
+    expect(popover.querySelectorAll(".tt-sug-btn")).toHaveLength(3);
+    expect(popover).toHaveTextContent("cùng CS");
+    const moreBtn = popover.querySelector(".tt-sug-more");
+    expect(moreBtn).toHaveTextContent("+2 ô khác");
+    fireEvent.click(moreBtn);
+    expect(popover.querySelectorAll(".tt-sug-btn")).toHaveLength(5);
+  });
 });

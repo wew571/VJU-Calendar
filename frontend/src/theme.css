@@ -165,9 +165,25 @@
 
   .dark .tt-problem.missing,
   .dark .tt-pin-box,
-  .dark .tt-dvk {
+  .dark .tt-dvk,
+  .dark .tt-sug-card {
     background: var(--muted);
     border-color: var(--border);
+  }
+
+  .dark .tt-sug-btn.in-window {
+    border-color: rgb(34 197 94 / 45%);
+    background: rgb(34 197 94 / 15%);
+    color: #86efac;
+  }
+
+  .dark .tt-sug-tag {
+    background: rgb(56 189 248 / 18%);
+    color: #7dd3fc;
+  }
+
+  .dark .tt-sug-sv {
+    color: #fcd34d;
   }
 
   .dark .tt-pin-box.warn {

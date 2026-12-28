@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Calendar, Check, CircleCheck, Filter, X, Users } from "lucide-react";
-import { PROBLEM_META, PROBLEM_TYPE } from "../../adapters/problemInbox";
+import { PROBLEM_META, PROBLEM_TYPE, SUGGESTABLE_PROBLEM_TYPES } from "../../adapters/problemInbox";
 import { REASON_META, UNPLACED_REASON } from "../../adapters/unplacedAnalysis";
 import { TONE_CLASS, TONE_DOT } from "@/components/shared/pill";
 import { Button } from "@/components/ui/button";
@@ -146,6 +146,7 @@ export default function ProblemInbox({
   const [placing, setPlacing] = useState(null); // {sectionId, slot} dang xu ly
   const [placeError, setPlaceError] = useState(null);
   const [dangGopHC, setDangGopHC] = useState(null); // id vu dang danh dau hoc chung
+  const [expandedSug, setExpandedSug] = useState({});
 
   // CHI tinh lop THAT SU khong xep duoc (co bao gio nhung bi trung/het phong) -
   // loai NOT_SUBMITTED (chua nop gio, khong co gi de xet ca) ra khoi day, vi
@@ -375,16 +376,13 @@ export default function ProblemInbox({
                           )}
 
                           {suggestSlots &&
-                            (it.type === PROBLEM_TYPE.CLASH ||
-                              it.type === PROBLEM_TYPE.SINH_VIEN ||
-                              it.type === PROBLEM_TYPE.KHAC_CO_SO ||
-                              it.type === PROBLEM_TYPE.SATURDAY_CONSENT) &&
+                            SUGGESTABLE_PROBLEM_TYPES.has(it.type) &&
                             it.sectionIds?.length > 0 && (() => {
                               const suggestions = it.sectionIds
                                 .map((sid) => ({
                                   sid,
                                   code: it.sections?.find((s) => s.sectionId === sid)?.classCode || `#${sid}`,
-                                  slots: (suggestSlots(sid) || []).filter(
+                                  slots: (suggestSlots(sid, { problemTypes: [it.type], limit: 6 }) || []).filter(
                                     (w) => it.type !== PROBLEM_TYPE.SATURDAY_CONSENT || (w.day != null ? w.day < 5 : Math.floor(w.slot / (inbox?.slotsPerDay ?? 12)) < 5),
                                   ),
                                 }))
@@ -402,37 +400,61 @@ export default function ProblemInbox({
                                     <Calendar className="size-3" />
                                     Đề xuất ô trống sửa tay:
                                   </div>
-                                  {suggestions.map((entry) => (
-                                    <div key={`sug-${entry.sid}`} className="space-y-1">
-                                      <div className="text-[11px] font-medium">{entry.code}:</div>
-                                      <div className="flex flex-wrap gap-1">
-                                        {entry.slots.map((w) => {
-                                          const isPlacing = placing?.sectionId === entry.sid && placing?.slot === w.slot;
-                                          return (
+                                  {suggestions.map((entry) => {
+                                    const expKey = `${it.id}:${entry.sid}`;
+                                    const expanded = Boolean(expandedSug[expKey]);
+                                    const shownSlots = expanded ? entry.slots : entry.slots.slice(0, 3);
+                                    return (
+                                      <div key={`sug-${entry.sid}`} className="space-y-1">
+                                        <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
+                                          <span>{entry.code}:</span>
+                                          {entry.slots.length > 3 && (
                                             <button
-                                              key={`${entry.sid}-${w.slot}`}
                                               type="button"
-                                              disabled={!onPlace || isPlacing}
-                                              onClick={() => handlePlace(entry.sid, w.slot)}
-                                              title={
-                                                w.inWindow
-                                                  ? "Trong khung giờ GV đã khai"
-                                                  : "Ngoài khung giờ đã khai — bấm để xếp tay"
-                                              }
-                                              className={cn(
-                                                "rounded border px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-60",
-                                                w.inWindow
-                                                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20"
-                                                  : "bg-muted/60 hover:bg-muted",
-                                              )}
+                                              className="text-muted-foreground hover:text-foreground text-[10px] font-normal underline"
+                                              onClick={() => setExpandedSug((prev) => ({ ...prev, [expKey]: !prev[expKey] }))}
                                             >
-                                              {isPlacing ? "Đang xếp…" : `${w.label}${w.studentFree ? "" : " (trùng SV)"}`}
+                                              {expanded ? "Thu gọn" : `+${entry.slots.length - 3} ô khác`}
                                             </button>
-                                          );
-                                        })}
+                                          )}
+                                        </div>
+                                        <div className="flex flex-wrap gap-1">
+                                          {shownSlots.map((w) => {
+                                            const isPlacing = placing?.sectionId === entry.sid && placing?.slot === w.slot;
+                                            const tip = [
+                                              w.inWindow ? "Trong khung giờ GV đã khai" : "Ngoài khung giờ đã khai — bấm để xếp tay",
+                                              w.sameCampus ? "Dồn cùng cơ sở" : null,
+                                              w.studentFree === false ? "Trùng lịch SV" : null,
+                                            ].filter(Boolean).join(" · ");
+                                            return (
+                                              <button
+                                                key={`${entry.sid}-${w.slot}`}
+                                                type="button"
+                                                disabled={!onPlace || isPlacing}
+                                                onClick={() => handlePlace(entry.sid, w.slot)}
+                                                title={tip}
+                                                className={cn(
+                                                  "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-60",
+                                                  w.inWindow
+                                                    ? "border-emerald-500/45 bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                                                    : "bg-muted/60 hover:bg-muted",
+                                                )}
+                                              >
+                                                {isPlacing ? "Đang xếp…" : (
+                                                  <>
+                                                    {w.inWindow && <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />}
+                                                    <span>{w.label}</span>
+                                                    {w.sameCampus && <span className="rounded bg-sky-500/15 px-1 text-[9.5px] font-semibold text-sky-700 dark:text-sky-300">cùng CS</span>}
+                                                    {w.studentFree === false && <span className="text-amber-600 dark:text-amber-300">(trùng SV)</span>}
+                                                  </>
+                                                )}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
                                       </div>
-                                    </div>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
                               );
                             })()}

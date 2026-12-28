@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { PROBLEM_META } from "../../adapters/problemInbox";
+import { PROBLEM_META, SUGGESTABLE_PROBLEM_TYPES } from "../../adapters/problemInbox";
 import { STATUS_COLORS } from "../../adapters/colorGrouping";
 
 const FALLBACK_COLOR = {
@@ -36,6 +36,7 @@ const LessonCard = memo(function LessonCard({
   const [placing, setPlacing] = useState(null);
   const [placeError, setPlaceError] = useState(null);
   const [markingHC, setMarkingHC] = useState(null);
+  const [showAllSug, setShowAllSug] = useState(false);
   const flipLeftRef = useRef(false);
 
   // Ma lop hoc phan (vd "CSE3003-1") de nhan dien lop - de hon "#<id noi bo>"
@@ -76,6 +77,7 @@ const LessonCard = memo(function LessonCard({
     if (suppressPopover) return;
     measure();
     setPlaceError(null);
+    setShowAllSug(false);
     setLocked((l) => !l);
   };
 
@@ -334,138 +336,174 @@ const LessonCard = memo(function LessonCard({
 
           {/* Thanh mau do bao "co van de" - nhung mau khong noi duoc VAN DE GI.
               Popover phai tra loi cau do, neu khong thi mau chi la bao dong suong. */}
-          {problems.length > 0 && (
-            <div className="tt-problems">
-              {placeError && <div className="tt-problem-err">{placeError}</div>}
-              {problems.map((p) => {
-                const meta = PROBLEM_META[p.type];
-                // Ma lop hoc phan (vd "CSE3003-1") de hien THAY CHO "#<id noi
-                // bo>" - p.sections da duoc buildProblemInbox() gan san
-                // classCode cho tung buoi, chi can tra theo sectionId.
-                const codeById = new Map(
-                  (p.sections ?? []).map((s) => [s.sectionId ?? s.id, s.classCode]),
-                );
-                const other = (p.sectionIds?.filter((sid) => sid !== lesson.id) ?? [])
-                  .map((sid) => codeById.get(sid) || `#${sid}`);
-                const dropped = p.unplacedIds?.includes(lesson.id);
-                const canSuggest = suggestSlots && (
-                  p.type === "CLASH"
-                  || p.type === "SINH_VIEN"
-                  || p.type === "KHAC_CO_SO"
-                  || p.type === "SATURDAY_CONSENT"
-                );
-                const slots = canSuggest
-                  ? (suggestSlots(lesson.id) || []).filter(
-                    (w) => p.type !== "SATURDAY_CONSENT" || (w.day != null ? w.day < 5 : !w.label?.startsWith("Thứ 7")),
-                  )
-                  : [];
-                const showDetailLine = p.detail && p.type !== "MISSING_HOURS";
-                return (
-                  <div key={p.id} className={`tt-problem ${meta.cls}`}>
-                    <div className="tt-problem-hd">
-                      <span className="tt-problem-dot" aria-hidden="true" />
-                      {meta.label}
-                    </div>
-                    <div className="tt-problem-body">
-                      {/* Moi loai mot cach dien dat rieng: nhom "chua co gio" gom
-                          theo DIEU PHOI VIEN, cac buoi trong nhom KHONG dung nhau
-                          - viet "dung voi" o day la sai. */}
-                      {p.type === "MISSING_HOURS" ? (
-                        <>
-                          Chưa có khung giờ nào được báo cho buổi này — giờ đang thấy trên lưới là do
-                          thuật toán tự chọn trong cả tuần, chưa phải giờ điều phối viên xác nhận.
-                        </>
-                      ) : (
-                        <>
-                          {other.length > 0 && p.type !== "KHAC_CO_SO" && p.type !== "DI_LAI" && (
-                            <>Đụng với <strong>{other.join(", ")}</strong>{p.when ? ` tại ${p.when}` : ""}. </>
-                          )}
-                          {showDetailLine && <div className="tt-problem-detail">{p.detail}</div>}
-                          {dropped && <strong>Buổi này bị bỏ lại, không có trên lịch cuối.</strong>}
-                        </>
+          {problems.length > 0 && (() => {
+            const suggestableProblems = problems.filter((p) => SUGGESTABLE_PROBLEM_TYPES.has(p.type));
+            const suggestableTypes = [...new Set(suggestableProblems.map((p) => p.type))];
+            const canSuggestUnified = Boolean(suggestSlots && suggestableTypes.length > 0);
+            const rawUnifiedSlots = canSuggestUnified
+              ? (suggestSlots(lesson.id, { problemTypes: suggestableTypes, limit: 8 }) || [])
+              : [];
+            const unifiedSlots = suggestableTypes.includes("SATURDAY_CONSENT")
+              ? rawUnifiedSlots.filter((w) => (w.day != null ? w.day < 5 : !w.label?.startsWith("Thứ 7")))
+              : rawUnifiedSlots;
+            const visibleSlots = showAllSug ? unifiedSlots : unifiedSlots.slice(0, 3);
+            const suggestTooltip = (w) => [
+              w.inWindow ? "Trong khung giờ GV đã khai" : "Ngoài khung giờ đã khai — bấm để xếp tay",
+              w.sameCampus ? "Dồn cùng cơ sở với lịch hiện có của GV" : null,
+              w.studentFree === false ? "Lưu ý: trùng lịch sinh viên" : null,
+            ].filter(Boolean).join(" · ");
+
+            return (
+              <div className="tt-problems">
+                {placeError && <div className="tt-problem-err">{placeError}</div>}
+                {problems.map((p) => {
+                  const meta = PROBLEM_META[p.type];
+                  // Ma lop hoc phan (vd "CSE3003-1") de hien THAY CHO "#<id noi
+                  // bo>" - p.sections da duoc buildProblemInbox() gan san
+                  // classCode cho tung buoi, chi can tra theo sectionId.
+                  const codeById = new Map(
+                    (p.sections ?? []).map((s) => [s.sectionId ?? s.id, s.classCode]),
+                  );
+                  const other = (p.sectionIds?.filter((sid) => sid !== lesson.id) ?? [])
+                    .map((sid) => codeById.get(sid) || `#${sid}`);
+                  const dropped = p.unplacedIds?.includes(lesson.id);
+                  const showDetailLine = p.detail && p.type !== "MISSING_HOURS";
+                  return (
+                    <div key={p.id} className={`tt-problem ${meta.cls}`}>
+                      <div className="tt-problem-hd">
+                        <span className="tt-problem-dot" aria-hidden="true" />
+                        {meta.label}
+                      </div>
+                      <div className="tt-problem-body">
+                        {/* Moi loai mot cach dien dat rieng: nhom "chua co gio" gom
+                            theo DIEU PHOI VIEN, cac buoi trong nhom KHONG dung nhau
+                            - viet "dung voi" o day la sai. */}
+                        {p.type === "MISSING_HOURS" ? (
+                          <>
+                            Chưa có khung giờ nào được báo cho buổi này — giờ đang thấy trên lưới là do
+                            thuật toán tự chọn trong cả tuần, chưa phải giờ điều phối viên xác nhận.
+                          </>
+                        ) : (
+                          <>
+                            {other.length > 0 && p.type !== "KHAC_CO_SO" && p.type !== "DI_LAI" && (
+                              <>Đụng với <strong>{other.join(", ")}</strong>{p.when ? ` tại ${p.when}` : ""}. </>
+                            )}
+                            {showDetailLine && <div className="tt-problem-detail">{p.detail}</div>}
+                            {dropped && <strong>Buổi này bị bỏ lại, không có trên lịch cuối.</strong>}
+                          </>
+                        )}
+                      </div>
+                      {p.coordinators?.length > 0 && (
+                        <div className="tt-problem-meta">
+                          {p.sameCoordinator
+                            ? `Liên hệ ${p.coordinators[0]}`
+                            : `Liên hệ ${p.coordinators.join(" và ")}`}
+                        </div>
+                      )}
+                      <div className="tt-problem-fix">{p.fix ?? meta.fix}</div>
+                      {p.type === "CLASH" && p.sectionIds?.length >= 2 && onHocChung && (
+                        <button
+                          type="button"
+                          disabled={markingHC === p.id}
+                          className="tt-hc-btn"
+                          onClick={() => handleMarkHocChung(p)}
+                        >
+                          {markingHC === p.id
+                            ? "Đang đánh dấu…"
+                            : `Đánh dấu ${p.sectionIds.length} lớp này HỌC CHUNG`}
+                        </button>
+                      )}
+                      {p.type === "DI_LAI" && lesson.override && onClearOverride && (
+                        <button
+                          type="button"
+                          className="tt-unpin-btn"
+                          onClick={() => { onClearOverride(lesson.id); setLocked(false); }}
+                        >
+                          Bỏ ghim — để hệ thống dồn lịch
+                        </button>
+                      )}
+                      {(p.type === "DUPLICATE" || p.type === "UNPLACED" || p.type === "MISSING_HOURS" || p.type === "SATURDAY_CONSENT") && onOpenManual && !lesson.boQua && (
+                        <button
+                          type="button"
+                          className="tt-problem-btn"
+                          onClick={() => { onOpenManual(lesson); setLocked(false); }}
+                        >
+                          {p.type === "DUPLICATE"
+                            ? "Mở đối chiếu / xóa dòng trùng →"
+                            : p.type === "SATURDAY_CONSENT"
+                            ? "Mở ghi xác nhận GV đồng ý T7 →"
+                            : "Sửa giờ rảnh / thông tin lớp →"}
+                        </button>
+                      )}
+                      {onPickProblem && (
+                        <button
+                          type="button"
+                          className="tt-problem-btn"
+                          onClick={() => { onPickProblem(p); setLocked(false); }}
+                        >
+                          Mở trong hộp thư vấn đề →
+                        </button>
                       )}
                     </div>
-                    {p.coordinators?.length > 0 && (
+                  );
+                })}
+                {canSuggestUnified && (
+                  <div className="tt-sug tt-sug-card">
+                    {unifiedSlots.length > 0 ? (
+                      <>
+                        <div className="tt-sug-head">
+                          <div className="tt-sug-label">
+                            {suggestableProblems.length >= 2
+                              ? `Gợi ý ô trống sửa nhanh (xử lý cùng lúc ${suggestableProblems.length} vấn đề):`
+                              : "Gợi ý ô trống sửa nhanh:"}
+                          </div>
+                          {unifiedSlots.length > 3 && (
+                            <button
+                              type="button"
+                              className="tt-sug-more"
+                              onClick={() => setShowAllSug((v) => !v)}
+                            >
+                              {showAllSug ? "Thu gọn" : `+${unifiedSlots.length - 3} ô khác`}
+                            </button>
+                          )}
+                        </div>
+                        <div className="tt-sug-list">
+                          {visibleSlots.map((w) => (
+                            <button
+                              key={`sug-${w.slot}`}
+                              type="button"
+                              disabled={!onPlace || placing != null}
+                              onClick={() => handleQuickPlace(w.slot)}
+                              title={suggestTooltip(w)}
+                              className={[
+                                "tt-sug-btn",
+                                w.inWindow ? "in-window" : "",
+                                w.sameCampus ? "same-campus" : "",
+                                w.studentFree === false ? "has-sv" : "",
+                              ].filter(Boolean).join(" ")}
+                            >
+                              {placing === w.slot ? "Đang xếp…" : (
+                                <>
+                                  {w.inWindow && <span className="tt-sug-dot" aria-hidden="true" />}
+                                  <span>{w.label}</span>
+                                  {w.sameCampus && <span className="tt-sug-tag">cùng CS</span>}
+                                  {w.studentFree === false && <span className="tt-sug-sv"> (trùng SV)</span>}
+                                </>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
                       <div className="tt-problem-meta">
-                        {p.sameCoordinator
-                          ? `Liên hệ ${p.coordinators[0]}`
-                          : `Liên hệ ${p.coordinators.join(" và ")}`}
+                        Không còn ô trống sạch cho lớp này — hãy đổi giờ lớp bên kia, bỏ ghim hoặc chạy “Xếp lịch tự động”.
                       </div>
                     )}
-                    <div className="tt-problem-fix">{p.fix ?? meta.fix}</div>
-                    {canSuggest && (
-                      slots.length > 0 ? (
-                        <div className="tt-sug">
-                          <div className="tt-sug-label">Gợi ý ô trống sửa nhanh:</div>
-                          <div className="tt-sug-list">
-                            {slots.map((w) => (
-                              <button
-                                key={`${p.id}-${w.slot}`}
-                                type="button"
-                                disabled={!onPlace || placing != null}
-                                onClick={() => handleQuickPlace(w.slot)}
-                                title={w.inWindow ? "Trong khung giờ GV đã khai" : "Ngoài khung giờ đã khai — bấm để xếp tay"}
-                                className={`tt-sug-btn ${w.inWindow ? "in-window" : ""}`}
-                              >
-                                {placing === w.slot ? "Đang xếp…" : `${w.label}${w.studentFree ? "" : " (trùng SV)"}`}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="tt-problem-meta">
-                          Không còn ô trống sạch cho lớp này — hãy đổi giờ lớp bên kia, bỏ ghim hoặc chạy “Xếp lịch tự động”.
-                        </div>
-                      )
-                    )}
-                    {p.type === "CLASH" && p.sectionIds?.length >= 2 && onHocChung && (
-                      <button
-                        type="button"
-                        disabled={markingHC === p.id}
-                        className="tt-hc-btn"
-                        onClick={() => handleMarkHocChung(p)}
-                      >
-                        {markingHC === p.id
-                          ? "Đang đánh dấu…"
-                          : `Đánh dấu ${p.sectionIds.length} lớp này HỌC CHUNG`}
-                      </button>
-                    )}
-                    {p.type === "DI_LAI" && lesson.override && onClearOverride && (
-                      <button
-                        type="button"
-                        className="tt-unpin-btn"
-                        onClick={() => { onClearOverride(lesson.id); setLocked(false); }}
-                      >
-                        Bỏ ghim — để hệ thống dồn lịch
-                      </button>
-                    )}
-                    {(p.type === "DUPLICATE" || p.type === "UNPLACED" || p.type === "MISSING_HOURS" || p.type === "SATURDAY_CONSENT") && onOpenManual && !lesson.boQua && (
-                      <button
-                        type="button"
-                        className="tt-problem-btn"
-                        onClick={() => { onOpenManual(lesson); setLocked(false); }}
-                      >
-                        {p.type === "DUPLICATE"
-                          ? "Mở đối chiếu / xóa dòng trùng →"
-                          : p.type === "SATURDAY_CONSENT"
-                          ? "Mở ghi xác nhận GV đồng ý T7 →"
-                          : "Sửa giờ rảnh / thông tin lớp →"}
-                      </button>
-                    )}
-                    {onPickProblem && (
-                      <button
-                        type="button"
-                        className="tt-problem-btn"
-                        onClick={() => { onPickProblem(p); setLocked(false); }}
-                      >
-                        Mở trong hộp thư vấn đề →
-                      </button>
-                    )}
                   </div>
-                );
-              })}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
           <div className="tt-teacher-row">
             <span className="tt-label">Giảng viên</span>
             <strong>{lesson.teacherName}</strong>

@@ -1446,11 +1446,42 @@ textarea:focus-visible {
   border-top: 1px dashed var(--line);
 }
 
+.tt-sug-card {
+  margin-top: 2px;
+  padding: 7px 9px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+}
+
+.tt-sug-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
 .tt-sug-label {
   font-size: 10.5px;
   font-weight: 600;
   color: var(--tkb-muted);
-  margin-bottom: 4px;
+}
+
+.tt-sug-more {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--tkb-accent);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+
+.tt-sug-more:hover {
+  text-decoration: underline;
 }
 
 .tt-sug-list {
@@ -1460,6 +1491,9 @@ textarea:focus-visible {
 }
 
 .tt-sug-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--paper) 92%, transparent);
   color: var(--ink);
@@ -1472,10 +1506,36 @@ textarea:focus-visible {
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
+.tt-sug-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #16a34a;
+  flex: none;
+}
+
+.tt-sug-tag {
+  border-radius: 4px;
+  background: color-mix(in srgb, #0284c7 14%, transparent);
+  color: #0369a1;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.tt-sug-sv {
+  color: #b45309;
+  font-weight: 600;
+}
+
 .tt-sug-btn.in-window {
-  border-color: color-mix(in srgb, #16a34a 35%, transparent);
-  background: color-mix(in srgb, #16a34a 9%, var(--paper));
+  border-color: color-mix(in srgb, #16a34a 40%, transparent);
+  background: color-mix(in srgb, #16a34a 10%, var(--paper));
   color: #166534;
+}
+
+.tt-sug-btn.has-sv {
+  border-color: color-mix(in srgb, #d97706 38%, transparent);
 }
 
 .tt-sug-btn:hover:not(:disabled) {
