@@ -4,7 +4,7 @@
 > Đây là **tài liệu kế hoạch động (Living Plan)**. Bạn có thể sửa trực tiếp bất kỳ mục nào, tích chọn/bỏ chọn các đầu việc `- [ ]`, hoặc ghi thêm yêu cầu mới vào phần **[Mục bổ sung & Ghi chú mở rộng](#6-muc-bo-sung--ghi-chu-mo-rong)** ở cuối file bất cứ lúc nào.
 
 - **Ngày cập nhật:** `2026-12-28`
-- **Phương án đã chốt:** `1B` (Import/Export lưới `.luoi.xlsx` bảo toàn 27 cột) + `2A` (Tab *Mẫu thời khóa biểu* soạn thảo kiểu Excel 27 cột) + `GĐ 3` (Khôi phục hiển thị thẻ chi tiết & sửa lỗi bo tròn/đè chữ trên lưới màn *Thời khoá biểu*)
+- **Phương án đã chốt:** `1B` (Import/Export lưới `.luoi.xlsx` bảo toàn 27 cột) + `2A` (Tab *Mẫu thời khóa biểu* soạn thảo kiểu Excel 27 cột) + `GĐ 3` (Khôi phục lưới vừa màn hình 7 ngày không kéo ngang + hiển thị chữ thích ứng trên màn *Thời khoá biểu*)
 - **File kế hoạch trong repo:** [2026-12-28-mau-tkb-va-import-luoi.md](file:///d:/Code/Hub/VJU-Calendar/docs/superpowers/plans/2026-12-28-mau-tkb-va-import-luoi.md)
 
 > [!IMPORTANT]
@@ -23,9 +23,9 @@
 | **GĐ 2.2** | Thêm tab `"Mẫu thời khóa biểu"` lên Sidebar & cấu hình phân quyền các vai trò | `2A` | ✅ Hoàn thành | Mở cho **mọi vai trò** (`assistant`, `gdct`, `dpct`, `resident`, `viewer`) |
 | **GĐ 2.3** | Xây dựng trang `TemplateBuilderPage` (bảng soạn thảo trực tiếp 27 cột + paste Excel + lưu nháp) | `2A` | ✅ Hoàn thành | Hỗ trợ tải khuôn trống, xuất `.xlsx`, mở file cũ lên sửa, đẩy thẳng vào *Dữ liệu học phần* |
 | **GĐ 2.4** | Kiểm thử tích hợp Backend + Frontend (Vitest + Pytest) & build giao diện | `2A` | ✅ Hoàn thành | Vitest 8/8 test mới pass, `vite build` xanh |
-| **GĐ 3.1** | Khôi phục hiển thị thẻ đầy đủ chữ trên lưới `Thời khoá biểu` (không biến thành thanh màu trơn khi > 40 buổi) | `UI Fix` | ⏳ Chưa làm | Sửa ngưỡng `detailed` ở `SchedulePage.jsx` + nút chuyển *Chi tiết / Thu gọn* |
-| **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt mất chữ | `UI Fix` | ⏳ Chưa làm | Đổi sang bo góc vừa + viền nét đứt (`dashed`) tại `styles.css` |
-| **GĐ 3.3** | Sửa tên môn dài trên thẻ 2 tiết bị đè vào tên giảng viên + kiểm thử Vitest & build | `UI Fix` | ⏳ Chưa làm | Clamp dòng cho `.lb-course` theo chiều cao thẻ `data-short` |
+| **GĐ 3.1** | Khôi phục lưới màn `Thời khoá biểu` vừa khít 7 ngày trên màn hình (không phải kéo ngang) + hiện chữ thích ứng theo độ rộng thẻ | `UI Fix` | ⏳ Chưa làm | Bỏ ép `180px` tràn ngang ở màn thường (`SchedulePage.jsx` + `LessonGridBoard.jsx` + CSS `@container`) |
+| **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt chữ | `UI Fix` | ⏳ Chưa làm | Đổi sang bo góc vừa (`6px`) + viền nét đứt (`dashed`) tại `styles.css` |
+| **GĐ 3.3** | Chống đè chữ trên thẻ 1–2 tiết, bổ sung kiểm thử Vitest, build & commit local | `UI Fix` | ⏳ Chưa làm | Tinh chỉnh `line-clamp` theo chiều cao thẻ `data-short` |
 
 ---
 
@@ -167,34 +167,38 @@ Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầ
 
 ---
 
-## 5. Giai đoạn 3 (Cần sửa lại): Giao diện lưới màn `Thời khoá biểu`
+## 5. Giai đoạn 3 (Cần sửa lại): Giao diện lưới màn `Thời khoá biểu` vừa màn hình (không phải kéo ngang)
 
-### 5.1. Hiện trạng lỗi phát hiện qua ảnh đối chiếu
-1. **Thẻ lưới biến thành thanh màu trơn, mất toàn bộ chữ khi lịch có > 40 buổi:**
-   - Nguyên nhân tại [SchedulePage.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/pages/SchedulePage.jsx#L892): `detailed={fullscreen || view.gridLessons.length <= 40}`.
-   - Khi nạp lịch > 40 buổi (không bật Toàn màn hình), `detailed` tự tắt về `false` khiến [LessonCard.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/timetable/LessonCard.jsx#L221) ẩn hoàn toàn khối chữ `.lb-body` — chỉ còn các thanh màu trơn không đọc được môn gì, giảng viên nào.
-2. **Thẻ "Đơn vị khác điều phối" (`Phòng Đào tạo điều phối`, `JLE`...) bị bo tròn thành hình tròn/viên thuốc khổng lồ cắt mất chữ đầu:**
-   - Nguyên nhân tại [styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css#L673-L676) & [styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css#L1598-L1600): `.lesson-bar.don-vi-khac` và `.lesson-bar.detailed.don-vi-khac` dùng `border-radius: 999px`, làm các thẻ cao 3–4 tiết bị bo tròn như hình tròn/viên nang và cắt chữ đầu (`ịch sử Đảng`, `nh tế chính trị`, `áo dục thể chất`...).
-3. **Tên môn dài trên thẻ ngắn (2 tiết) bị đè xuống dòng tên giảng viên:**
-   - Trên các thẻ 2 tiết (`ECE3119`, `BCE3035`, `ECE4001`, `BCE3038`), `.lb-course` chưa giới hạn số dòng (`-webkit-line-clamp`) hợp lý theo chiều cao `data-short="2"` nên chữ môn đè lên dòng tên giảng viên bên dưới.
+### 5.1. Hiện trạng lỗi phát hiện qua 2 ảnh đối chiếu
+1. **Lưới bình thường bị tràn ngang, phải kéo sang ngang mới thấy Thứ 5–Chủ nhật (Ảnh sau update):**
+   - Hồi trước (`detailed={fullscreen}`): cả 7 cột ngày (`Thứ 2 .. Chủ nhật`) dùng `minmax(..., 1fr)` nên **nằm trọn trên 1 màn hình, không phải kéo ngang** (chỉ thiếu chữ trên thẻ khi thẻ đủ rộng).
+   - Sau commit `402962c`, [SchedulePage.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/pages/SchedulePage.jsx#L892) đổi thành `detailed={fullscreen || view.gridLessons.length <= 40}`, làm kích hoạt chế độ thẻ cố định rộng **`180px`/cột con** (`DETAIL_CARD_W = 180` + `width: max-content` trong [LessonGridBoard.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/timetable/LessonGridBoard.jsx#L163-L167)) → một ngày 3 lớp chiếm tới `540px`, cả tuần rộng > 2.000px nên trên màn hình chỉ nhìn thấy Thứ 2–Thứ 4, phải kéo ngang rất bất tiện.
+2. **Thẻ "Đơn vị khác điều phối" (`Phòng Đào tạo điều phối`, `JLE`...) bị bo tròn `999px` thành hình tròn/viên thuốc khổng lồ:**
+   - Nguyên nhân tại [styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css#L673-L676) & [styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css#L1598-L1600): `.lesson-bar.don-vi-khac` đặt `border-radius: 999px`, làm thẻ bị méo tròn và cắt chữ đầu (`ịch sử Đảng`, `nh tế chính trị`, `áo dục thể chất`...).
+3. **Tên môn dài trên thẻ 1–2 tiết bị đè lên dòng tên giảng viên:**
+   - Trên thẻ ngắn 2 tiết, `.lb-course` chưa giới hạn số dòng hợp lý theo chiều cao `data-short="2"` nên dòng môn học chạm/đè dòng tên giảng viên bên dưới.
 
 ### 5.2. File tác động (Giai đoạn 3)
 - Modify: [frontend/src/presentation/pages/SchedulePage.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/pages/SchedulePage.jsx)
-- Modify: [frontend/src/presentation/schedule/ScheduleToolbar.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/schedule/ScheduleToolbar.jsx)
 - Modify: [frontend/src/presentation/timetable/LessonGridBoard.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/timetable/LessonGridBoard.jsx)
 - Modify: [frontend/src/presentation/timetable/LessonCard.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/timetable/LessonCard.jsx)
 - Modify: [frontend/src/styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css)
-- Test: [test/frontend/LessonCard.test.jsx](file:///d:/Code/Hub/VJU-Calendar/test/frontend/LessonCard.test.jsx) & test mới cho lưới chi tiết
+- Test: [test/frontend/LessonCard.test.jsx](file:///d:/Code/Hub/VJU-Calendar/test/frontend/LessonCard.test.jsx) & test cho lưới vừa màn hình
 
 ### 5.3. Checklist công việc Giai đoạn 3
-- [ ] **Task 3.1 — Luôn hiển thị thẻ đầy đủ chữ trên lưới `Thời khoá biểu` (kể cả > 40 buổi):**
-  - Mặc định bật chế độ thẻ chi tiết (`detailed`) cho lưới bình thường (cuộn ngang mượt theo ngày với bề rộng thẻ chuẩn `180px`, giữ tiêu đề `Thứ` và cột `Tiết` sticky), không tự động tắt chữ theo ngưỡng `<= 40` nữa.
-  - Thêm nút chuyển nhanh chế độ **`Chi tiết / Thanh gọn`** trên thanh công cụ cho người dùng nào muốn thu gọn toàn tuần để xem mật độ (và tự commit local sau khi xong).
+- [ ] **Task 3.1 — Khôi phục lưới 7 ngày vừa khít màn hình (không kéo ngang) + hiện chữ thích ứng trên thẻ:**
+  - Ở chế độ bình thường (`!fullscreen`), luôn dùng lưới `1fr` chia đều **trọn 7 ngày (`Thứ 2 .. Chủ nhật`) vừa khít chiều ngang màn hình** (chỉ khi bật `Toàn màn hình` mới bung thẻ rộng `180px` cuộn ngang).
+  - Bật hiển thị chữ thích ứng theo độ rộng thực của từng thẻ bằng CSS Container Query (`container-type: inline-size` trên `.lesson-bar`):
+    - Thẻ đủ rộng (`>= 115px`): hiện gọn `Mã lớp`, `Tên môn`, `Giảng viên`.
+    - Thẻ trung bình (`68px .. 114px`): hiện gọn `Mã lớp` + `Tên môn` (1 dòng gọn).
+    - Thẻ hẹp (`< 68px`, khi ngày quá dày nhiều lớp chồng nhau): tự ẩn chữ để giữ thanh màu gọn sạch, rê chuột/bấm vẫn mở popup chi tiết đầy đủ — **không bao giờ đẩy tràn ngang màn hình**.
+  - Commit cục bộ sau khi hoàn thành Task 3.1.
 - [ ] **Task 3.2 — Sửa hình dạng thẻ "Đơn vị khác điều phối" (`don-vi-khac`):**
-  - Bỏ `border-radius: 999px` trên `.lesson-bar.don-vi-khac` và `.lesson-bar.detailed.don-vi-khac`; chuyển sang bo góc vuông nhẹ (`border-radius: 6px` / `4px`) + **viền nét đứt (`border-style: dashed`)** + nhãn gọn `ĐV khác` ở góc trên thẻ để vẫn phân biệt ngay thẻ không kéo-thả được mà không bao giờ cắt chữ.
-- [ ] **Task 3.3 — Chống đè chữ trên thẻ 1–2 tiết & kiểm thử:**
-  - Giới hạn số dòng `.lb-course` (`line-clamp: 1` cho thẻ 1–2 tiết, `2` dòng cho thẻ 3+ tiết) và căn padding gọn để dòng tên giảng viên & số tiết luôn rõ ràng, không đè nhau.
-  - Chạy Vitest + `npm run build` kiểm chứng và **commit local**.
+  - Bỏ `border-radius: 999px` trên `.lesson-bar.don-vi-khac` và `.lesson-bar.detailed.don-vi-khac`; đổi sang bo góc gọn (`border-radius: 6px`) + **viền nét đứt (`border-style: dashed`)** để phân biệt rõ thẻ không kéo-thả được mà không bao giờ cắt chữ.
+  - Commit cục bộ sau khi hoàn thành Task 3.2.
+- [ ] **Task 3.3 — Chống đè chữ trên thẻ 1–2 tiết, kiểm thử Vitest & build:**
+  - Giới hạn số dòng `.lb-course` (`-webkit-line-clamp: 1` cho thẻ 1–2 tiết, `2` dòng cho thẻ 3+ tiết) để tên môn và tên giảng viên luôn tách bạch.
+  - Chạy Vitest + `npm run build` kiểm chứng và **commit cục bộ**.
 
 ---
 
