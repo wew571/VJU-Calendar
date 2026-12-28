@@ -253,4 +253,21 @@ describe("LessonCard popup", () => {
       expect(block).toContain("border-radius: 6px");
     }
   });
+
+  it("chống đè chữ trên thẻ 1–2 tiết bằng flex-shrink: 0 và line-clamp: 1 theo data-short", () => {
+    const { container: c1 } = render(<LessonCard lesson={{ ...lesson, duration: 1 }} detailed={false} />);
+    const { container: c2 } = render(<LessonCard lesson={{ ...lesson, duration: 2 }} detailed={true} />);
+    expect(c1.querySelector(".lesson-bar")).toHaveAttribute("data-short", "1");
+    expect(c2.querySelector(".lesson-bar")).toHaveAttribute("data-short", "2");
+
+    const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    const courseBlock = css.match(/\.lb-course\s*\{[^}]*\}/)?.[0] ?? "";
+    const teacherBlock = css.match(/\.lb-teacher\s*\{[^}]*\}/)?.[0] ?? "";
+    const short1Course = css.match(/\.lesson-bar\[data-short="1"\]\s+\.lb-course\s*\{[^}]*\}/)?.[0] ?? "";
+    const short2Course = css.match(/\.lesson-bar\[data-short="2"\]\s+\.lb-course\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(courseBlock).toContain("flex-shrink: 0");
+    expect(teacherBlock).toContain("flex-shrink: 0");
+    expect(short1Course).toContain("-webkit-line-clamp: 1");
+    expect(short2Course).toContain("-webkit-line-clamp: 1");
+  });
 });

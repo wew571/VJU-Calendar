@@ -25,7 +25,7 @@
 | **GĐ 2.4** | Kiểm thử tích hợp Backend + Frontend (Vitest + Pytest) & build giao diện | `2A` | ✅ Hoàn thành | Vitest 8/8 test mới pass, `vite build` xanh |
 | **GĐ 3.1** | Khôi phục lưới màn `Thời khoá biểu` vừa khít 7 ngày trên màn hình (không phải kéo ngang) + hiện chữ thích ứng theo độ rộng thẻ | `UI Fix` | ✅ Hoàn thành | `detailed={fullscreen}` + `@container lesson-card` trong `styles.css`, 14/14 test pass |
 | **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt chữ | `UI Fix` | ✅ Hoàn thành | Đổi sang `border-radius: 6px` + `border-style: dashed` (`1.5px`), 10/10 test pass |
-| **GĐ 3.3** | Chống đè chữ trên thẻ 1–2 tiết, bổ sung kiểm thử Vitest, build & commit local | `UI Fix` | ⏳ Chưa làm | Tinh chỉnh `line-clamp` theo chiều cao thẻ `data-short` |
+| **GĐ 3.3** | Chống đè chữ trên thẻ 1–2 tiết, bổ sung kiểm thử Vitest, build & commit local | `UI Fix` | ✅ Hoàn thành | `flex-shrink: 0` + `line-clamp: 1` cho thẻ 1–2 tiết, 187/187 Vitest pass, `vite build` xanh |
 
 ---
 
@@ -196,7 +196,7 @@ Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầ
 - [x] **Task 3.2 — Sửa hình dạng thẻ "Đơn vị khác điều phối" (`don-vi-khac`):**
   - Bỏ `border-radius: 999px` trên `.lesson-bar.don-vi-khac` và `.lesson-bar.detailed.don-vi-khac`; đổi sang bo góc gọn (`border-radius: 6px`) + **viền nét đứt (`border-style: dashed`)** để phân biệt rõ thẻ không kéo-thả được mà không bao giờ cắt chữ.
   - Commit cục bộ sau khi hoàn thành Task 3.2.
-- [ ] **Task 3.3 — Chống đè chữ trên thẻ 1–2 tiết, kiểm thử Vitest & build:**
+- [x] **Task 3.3 — Chống đè chữ trên thẻ 1–2 tiết, kiểm thử Vitest & build:**
   - Giới hạn số dòng `.lb-course` (`-webkit-line-clamp: 1` cho thẻ 1–2 tiết, `2` dòng cho thẻ 3+ tiết) để tên môn và tên giảng viên luôn tách bạch.
   - Chạy Vitest + `npm run build` kiểm chứng và **commit cục bộ**.
 

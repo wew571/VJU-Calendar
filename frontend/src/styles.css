@@ -1637,6 +1637,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .lb-code {
@@ -1678,6 +1679,7 @@ textarea:focus-visible {
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.25;
+  flex-shrink: 0;
   display: -webkit-box;
   line-clamp: 2;
   -webkit-line-clamp: 2;
@@ -1690,10 +1692,10 @@ textarea:focus-visible {
   opacity: .8;
   line-height: 1.25;
   margin-top: 1px;
+  flex-shrink: 0;
   /* Ten GV dai (hoc ham/hoc vi day) truoc day bi cat "..." mat het phan ho ten -
      nay cho XUONG DONG toi da 2 dong, giong cach .lb-course da lam, thay vi cat
-     chu. The 1 tiet qua thap thi phan du van bi .lb-body overflow:hidden cat -
-     danh doi chap nhan duoc, con hon cat mat ten. */
+     chu. The 1-2 tiet gio clamp 1 dong + flex-shrink:0 de khong bao gio de chu. */
   display: -webkit-box;
   line-clamp: 2;
   -webkit-line-clamp: 2;
@@ -1706,14 +1708,50 @@ textarea:focus-visible {
 .lb-dur {
   margin-top: auto;
   align-self: flex-end;
+  flex-shrink: 0;
   font-size: 9px;
   opacity: .5;
   font-variant-numeric: tabular-nums;
 }
 
-/* The 1 tiet (66px) khong du cho dong "n tiet" - an di, do dai da hien nhien. */
+/* The 1-2 tiet: tranh flex co hep .lb-course lam cat nua dong chu de len .lb-teacher. */
+
+.lesson-bar[data-short="1"] > .lb-body {
+  padding: 2px 6px;
+  gap: 0;
+}
+
+.lesson-bar[data-short="1"] .lb-code {
+  font-size: 9.5px;
+  line-height: 1.15;
+}
+
+.lesson-bar[data-short="1"] .lb-course {
+  font-size: 10.5px;
+  line-height: 1.15;
+  line-clamp: 1;
+  -webkit-line-clamp: 1;
+}
+
+.lesson-bar[data-short="1"] .lb-teacher {
+  font-size: 9.5px;
+  line-height: 1.15;
+  margin-top: 0;
+  line-clamp: 1;
+  -webkit-line-clamp: 1;
+}
 
 .lesson-bar[data-short="1"] .lb-dur { display: none; }
+
+.lesson-bar[data-short="2"] .lb-course {
+  line-clamp: 1;
+  -webkit-line-clamp: 1;
+}
+
+.lesson-bar[data-short="2"] .lb-teacher {
+  line-clamp: 1;
+  -webkit-line-clamp: 1;
+}
 
 /* Che do luoi thuong (7 ngay vua khit man hinh): an/rut gon noi dung chu
    thich ung theo BE RONG THAT cua tung the, khong bao gio day tran ngang. */
