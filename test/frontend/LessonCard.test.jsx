@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LessonCard from "@/presentation/timetable/LessonCard";
@@ -231,5 +233,24 @@ describe("LessonCard popup", () => {
     const dayHeaders = Array.from(container.querySelectorAll(".schedv2-grid-cell.day")).map((el) => el.textContent);
     expect(dayHeaders).toEqual(["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]);
     expect(container.querySelectorAll(".lesson-bar .lb-body")).toHaveLength(3);
+  });
+
+  it("thẻ đơn vị khác điều phối dùng bo góc vừa + viền nét đứt, không dùng border-radius 999px cắt chữ", () => {
+    const { container } = render(
+      <LessonCard lesson={{ ...lesson, boQua: true, courseName: "Lịch sử Đảng Cộng sản Việt Nam" }} />,
+    );
+    const bar = container.querySelector(".lesson-bar");
+    expect(bar).toHaveClass("don-vi-khac");
+    expect(bar).toHaveAttribute("draggable", "false");
+    expect(bar.querySelector(".lb-course")).toHaveTextContent("Lịch sử Đảng Cộng sản Việt Nam");
+
+    const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    const dvkBlocks = css.match(/\.lesson-bar(?:\.detailed)?\.don-vi-khac\s*\{[^}]*\}/g) ?? [];
+    expect(dvkBlocks.length).toBeGreaterThanOrEqual(2);
+    for (const block of dvkBlocks) {
+      expect(block).not.toContain("999px");
+      expect(block).toContain("border-style: dashed");
+      expect(block).toContain("border-radius: 6px");
+    }
   });
 });

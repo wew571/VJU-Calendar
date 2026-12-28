@@ -668,10 +668,12 @@ select:focus-visible {
 }
 
 /* BUOI THAM CHIEU (don vi khac dieu phoi, khoa khong xep). Phai NHIN RA NGAY la
-   loai khac: no khong keo-tha duoc, va no khong tinh vao tien do cua khoa. Dang
-   vien nang tach no khoi cac buoi do nha truong xep co goc vuong. */
+   loai khac: no khong keo-tha duoc, va no khong tinh vao tien do cua khoa. Bo
+   goc nhe + vien net dut (khong dung 999px vi se cat chu khi the hien noi dung). */
 .lesson-bar.don-vi-khac {
-  border-radius: 999px;
+  border-radius: 6px;
+  border-style: dashed;
+  border-width: 1.5px;
   cursor: default;
 }
 
@@ -1601,7 +1603,9 @@ textarea:focus-visible {
 }
 
 .lesson-bar.detailed.don-vi-khac {
-  border-radius: 999px;
+  border-radius: 6px;
+  border-style: dashed;
+  border-width: 1.5px;
 }
 
 .lesson-bar.detailed:hover {

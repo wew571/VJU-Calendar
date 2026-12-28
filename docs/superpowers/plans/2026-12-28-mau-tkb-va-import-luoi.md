@@ -24,7 +24,7 @@
 | **GĐ 2.3** | Xây dựng trang `TemplateBuilderPage` (bảng soạn thảo trực tiếp 27 cột + paste Excel + lưu nháp) | `2A` | ✅ Hoàn thành | Hỗ trợ tải khuôn trống, xuất `.xlsx`, mở file cũ lên sửa, đẩy thẳng vào *Dữ liệu học phần* |
 | **GĐ 2.4** | Kiểm thử tích hợp Backend + Frontend (Vitest + Pytest) & build giao diện | `2A` | ✅ Hoàn thành | Vitest 8/8 test mới pass, `vite build` xanh |
 | **GĐ 3.1** | Khôi phục lưới màn `Thời khoá biểu` vừa khít 7 ngày trên màn hình (không phải kéo ngang) + hiện chữ thích ứng theo độ rộng thẻ | `UI Fix` | ✅ Hoàn thành | `detailed={fullscreen}` + `@container lesson-card` trong `styles.css`, 14/14 test pass |
-| **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt chữ | `UI Fix` | ⏳ Chưa làm | Đổi sang bo góc vừa (`6px`) + viền nét đứt (`dashed`) tại `styles.css` |
+| **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt chữ | `UI Fix` | ✅ Hoàn thành | Đổi sang `border-radius: 6px` + `border-style: dashed` (`1.5px`), 10/10 test pass |
 | **GĐ 3.3** | Chống đè chữ trên thẻ 1–2 tiết, bổ sung kiểm thử Vitest, build & commit local | `UI Fix` | ⏳ Chưa làm | Tinh chỉnh `line-clamp` theo chiều cao thẻ `data-short` |
 
 ---
@@ -193,7 +193,7 @@ Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầ
     - Thẻ trung bình (`68px .. 114px`): hiện gọn `Mã lớp` + `Tên môn` (1 dòng gọn).
     - Thẻ hẹp (`< 68px`, khi ngày quá dày nhiều lớp chồng nhau): tự ẩn chữ để giữ thanh màu gọn sạch, rê chuột/bấm vẫn mở popup chi tiết đầy đủ — **không bao giờ đẩy tràn ngang màn hình**.
   - Commit cục bộ sau khi hoàn thành Task 3.1.
-- [ ] **Task 3.2 — Sửa hình dạng thẻ "Đơn vị khác điều phối" (`don-vi-khac`):**
+- [x] **Task 3.2 — Sửa hình dạng thẻ "Đơn vị khác điều phối" (`don-vi-khac`):**
   - Bỏ `border-radius: 999px` trên `.lesson-bar.don-vi-khac` và `.lesson-bar.detailed.don-vi-khac`; đổi sang bo góc gọn (`border-radius: 6px`) + **viền nét đứt (`border-style: dashed`)** để phân biệt rõ thẻ không kéo-thả được mà không bao giờ cắt chữ.
   - Commit cục bộ sau khi hoàn thành Task 3.2.
 - [ ] **Task 3.3 — Chống đè chữ trên thẻ 1–2 tiết, kiểm thử Vitest & build:**
