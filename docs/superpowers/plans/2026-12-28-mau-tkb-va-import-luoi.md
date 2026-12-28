@@ -4,7 +4,7 @@
 > Đây là **tài liệu kế hoạch động (Living Plan)**. Bạn có thể sửa trực tiếp bất kỳ mục nào, tích chọn/bỏ chọn các đầu việc `- [ ]`, hoặc ghi thêm yêu cầu mới vào phần **[Mục bổ sung & Ghi chú mở rộng](#6-muc-bo-sung--ghi-chu-mo-rong)** ở cuối file bất cứ lúc nào.
 
 - **Ngày cập nhật:** `2026-12-28`
-- **Phương án đã chốt:** `1B` (Import/Export lưới `.luoi.xlsx` bảo toàn 27 cột) + `2A` (Tab *Mẫu thời khóa biểu* soạn thảo kiểu Excel 27 cột) + `GĐ 3` (Khôi phục lưới vừa màn hình 7 ngày không kéo ngang + hiển thị chữ thích ứng trên màn *Thời khoá biểu*)
+- **Phương án đã chốt:** `1B` (Import/Export lưới `.luoi.xlsx` bảo toàn 27 cột) + `2A` (Tab *Mẫu thời khóa biểu* soạn thảo kiểu Excel 27 cột) + `GĐ 3` (Khôi phục lưới vừa màn hình 7 ngày không kéo ngang + hiển thị chữ thích ứng trên màn *Thời khoá biểu*) + `GĐ 4` (Nâng cấp gợi ý ô trống thông minh cho lớp đa vấn đề & tự bỏ chốt → dời giờ → chốt lại ngay trên màn *Thời khoá biểu*)
 - **File kế hoạch trong repo:** [2026-12-28-mau-tkb-va-import-luoi.md](file:///d:/Code/Hub/VJU-Calendar/docs/superpowers/plans/2026-12-28-mau-tkb-va-import-luoi.md)
 
 > [!IMPORTANT]
@@ -26,6 +26,9 @@
 | **GĐ 3.1** | Khôi phục lưới màn `Thời khoá biểu` vừa khít 7 ngày trên màn hình (không phải kéo ngang) + hiện chữ thích ứng theo độ rộng thẻ | `UI Fix` | ✅ Hoàn thành | `detailed={fullscreen}` + `@container lesson-card` trong `styles.css`, 14/14 test pass |
 | **GĐ 3.2** | Sửa thẻ "Đơn vị khác điều phối" bị bo tròn `999px` thành hình tròn/viên thuốc cắt chữ | `UI Fix` | ✅ Hoàn thành | Đổi sang `border-radius: 6px` + `border-style: dashed` (`1.5px`), 10/10 test pass |
 | **GĐ 3.3** | Chống đè chữ trên thẻ 1–2 tiết, bổ sung kiểm thử Vitest, build & commit local | `UI Fix` | ✅ Hoàn thành | `flex-shrink: 0` + `line-clamp: 1` cho thẻ 1–2 tiết, 187/187 Vitest pass, `vite build` xanh |
+| **GĐ 4.1** | Nâng cấp thuật toán `suggestManualSlots`: hợp nhất ràng buộc đa vấn đề, đa dạng ngày/buổi & ưu tiên dồn cơ sở | `Gợi ý TKB` | ⏳ Chưa làm | Tránh gợi ý dính chùm 1 ngày, hỗ trợ cả `DI_LAI` và trả đủ metadata rủi ro + nút `Xem thêm` |
+| **GĐ 4.2** | Gộp thành **1 khối gợi ý duy nhất** trên popup thẻ (`x2`/`x3` vấn đề) & gắn nhãn độ sạch trực quan | `Gợi ý TKB` | ⏳ Chưa làm | Bỏ lặp khối nút trên `LessonCard`, đồng bộ `ProblemInbox`, chấm xanh `Đúng giờ GV`, `Cùng cơ sở` |
+| **GĐ 4.3** | Luồng atomic **Tự bỏ chốt → Dời giờ → Khóa chốt lại** ngay trong màn `Thời khoá biểu` (kèm popup xác nhận 1 bước cho lớp chốt tay) | `Gợi ý TKB` | ⏳ Chưa làm | Endpoint `relock-move` (quyền `manage_data`, hỗ trợ `Học chung`), chạy thẳng với chốt từ Excel, hỏi xác nhận 1 bước với chốt tay |
 
 ---
 
@@ -202,7 +205,52 @@ Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầ
 
 ---
 
-## 6. Quy tắc & Điểm đã chốt
+## 6. Giai đoạn 4: Nâng cấp Gợi ý ô trống thông minh & Tự bỏ chốt → Dời giờ → Khóa chốt lại (trong màn `Thời khoá biểu`)
+
+### 6.1. Mục tiêu & Quy ước đã chốt
+- **Phạm vi:** Chỉ áp dụng trong màn **`Thời khoá biểu`** (popup thẻ buổi học và Hộp thư vấn đề — không thay đổi luồng ở màn `Dữ liệu học phần`).
+- **Quyền hạn:** Cơ chế tự bỏ chốt → dời giờ → chốt lại chỉ bật cho **Trợ lý khoa (`manage_data`)**; vai trò không có quyền bỏ chốt (như GĐCT) vẫn giữ chặn như cũ.
+- **Phân biệt 2 loại chốt khi bấm ô gợi ý:**
+  - **Chốt tự động từ `Nhập từ Excel` (`chot.tuFile === true`):** Bấm ô gợi ý → hệ thống tự mở chốt → dời giờ → khóa chốt lại ngay trong 1 thao tác atomic, hiện thông báo hoàn tất.
+  - **Chốt tay bởi người dùng (`!chot.tuFile`):** Bấm ô gợi ý → hiện **popup xác nhận 1 bước ngay tại chỗ** (ghi rõ tên lớp, người chốt trước đó, giờ cũ → giờ mới, và danh sách lớp học chung nếu có) → bấm xác nhận mới chạy trọn gói.
+- **Xử lý thẻ nhiều vấn đề (`x2`, `x3`…):** Thay vì lặp lại 2–3 khối gợi ý giống hệt nhau trong popup (ví dụ lớp vừa bị `Hai cơ sở trong một ngày` vừa bị `Thứ 7 – cần xác nhận GV`), gộp thành **1 khối gợi ý duy nhất** ưu tiên các ô giải quyết đồng thời nhiều/tất cả vấn đề.
+
+### 6.2. File tác động (Giai đoạn 4)
+- Modify: [webapp/api/chot.py](file:///d:/Code/Hub/VJU-Calendar/webapp/api/chot.py), [webapp/domain/chot.py](file:///d:/Code/Hub/VJU-Calendar/webapp/domain/chot.py), [webapp/api/authz.py](file:///d:/Code/Hub/VJU-Calendar/webapp/api/authz.py)
+  - Thêm endpoint atomic `POST /api/manual/section/<int:section_id>/relock-move` (`manage_data`): kiểm tra quyền, kiểm tra không phải lớp đơn vị khác điều phối, validate khung giờ & xung đột, gom toàn bộ thành viên đã chốt trong cùng nhóm `Học chung`; nếu có thành viên chốt tay mà chưa có `confirmManualLock: true` thì trả `409` kèm `{ needsManualLockConfirm: true, lockedSections: [...] }`; khi đủ điều kiện thì chạy atomic `dat_moc → bỏ chốt → dời giờ + đồng bộ lưới → chốt lại tại ô mới → save_snapshot()` (rollback nguyên trạng nếu có lỗi).
+- Modify: [frontend/src/adapters/problemInbox.js](file:///d:/Code/Hub/VJU-Calendar/frontend/src/adapters/problemInbox.js)
+  - Nâng cấp `suggestManualSlots(sectionId, data, placedLessons, limitOrOptions)`:
+    - Hỗ trợ nhận danh sách vấn đề của lớp (`problemTypes`) để hợp nhất ràng buộc (tránh Thứ 7 khi có `SATURDAY_CONSENT`, tránh ngày có cơ sở khác khi có `KHAC_CO_SO`, ưu tiên ngày GV đã có tiết ở cùng cơ sở khi có `DI_LAI` hoặc khi xếp hạng phụ).
+    - Đa dạng hóa top ô trả về: ưu tiên **khác ngày / khác buổi (Sáng: tiết 1–5, Chiều: tiết 6–13) và không chồng lấn nhau** trước khi lấy thêm ô kề sát cùng ngày.
+    - Trả thêm metadata từng ô: `inWindow`, `sameCampus`, `studentFree`, `resolvesAll`, `remainingTypes` (để hiển thị rõ mức độ sạch / số vấn đề được giải quyết).
+    - Hỗ trợ lấy danh sách mở rộng (ví dụ tới 8 ô) để UI hiện 3 ô tốt nhất + nút `Xem thêm`.
+- Modify: [frontend/src/presentation/timetable/LessonCard.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/timetable/LessonCard.jsx), [frontend/src/presentation/schedule/ProblemInbox.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/schedule/ProblemInbox.jsx), [frontend/src/styles.css](file:///d:/Code/Hub/VJU-Calendar/frontend/src/styles.css)
+  - Gộp gợi ý của thẻ thành **1 khối duy nhất** phía dưới danh sách cảnh báo trong popup `LessonCard` (hiển thị tiêu đề kiểu *"Gợi ý ô trống sửa nhanh (xử lý cùng lúc N vấn đề):"*), thêm hỗ trợ cho `DI_LAI`, nút `Xem thêm` khi còn ô sạch, và nhãn trực quan (`Đúng giờ GV`, `Cùng cơ sở`, `(trùng SV)`).
+  - Đồng bộ hiển thị nhãn độ sạch & nút `Xem thêm` trong `ProblemInbox`.
+- Modify: [frontend/src/services/schedulerService.js](file:///d:/Code/Hub/VJU-Calendar/frontend/src/services/schedulerService.js), [frontend/src/context/AppDataContext.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/context/AppDataContext.jsx), [frontend/src/presentation/pages/SchedulePage.jsx](file:///d:/Code/Hub/VJU-Calendar/frontend/src/presentation/pages/SchedulePage.jsx)
+  - Khi người dùng (Trợ lý khoa) bấm ô gợi ý của lớp đang bị chốt trong màn `Thời khoá biểu`:
+    - Lớp chưa chốt → gọi `doMoveLesson` như cũ.
+    - Lớp chốt tự động từ `Nhập từ Excel` (`tuFile: true`) → gọi ngay `doRelockMoveSection(sectionId, slot)` (atomic bỏ chốt → dời → chốt lại).
+    - Lớp đã chốt tay → mở **Dialog xác nhận 1 bước ngay tại chỗ** trên `SchedulePage`, khi bấm *"Bỏ chốt, dời giờ & chốt lại"* thì gọi `doRelockMoveSection(sectionId, slot, { confirmManualLock: true })`.
+- Test:
+  - Create/Modify: `test/backend/test_relock_move.py` (pytest cho luồng atomic `relock-move`: lớp chốt từ Excel, lớp chốt tay đòi `confirmManualLock`, nhóm `Học chung`, rollback khi lỗi, phân quyền GĐCT bị `403`).
+  - Modify: [test/frontend/problemInbox.test.js](file:///d:/Code/Hub/VJU-Calendar/test/frontend/problemInbox.test.js), [test/frontend/LessonCard.test.jsx](file:///d:/Code/Hub/VJU-Calendar/test/frontend/LessonCard.test.jsx), [test/frontend/ScheduleMove.test.jsx](file:///d:/Code/Hub/VJU-Calendar/test/frontend/ScheduleMove.test.jsx).
+
+### 6.3. Checklist công việc Giai đoạn 4
+- [ ] **Task 4.1 — Nâng cấp thuật toán gợi ý ô trống (`suggestManualSlots`):**
+  - Hợp nhất ràng buộc cho lớp có nhiều vấn đề (`CLASH`, `SINH_VIEN`, `KHAC_CO_SO`, `SATURDAY_CONSENT`, `DI_LAI`), đa dạng hóa theo ngày/buổi (tránh trùng lặp 3 ô sát nhau trong cùng 1 ngày), cộng điểm ưu tiên dồn cùng cơ sở, trả về metadata trạng thái (`inWindow`, `sameCampus`, `studentFree`, `resolvesAll`).
+  - Viết Vitest kiểm thử đầy đủ & **commit local**.
+- [ ] **Task 4.2 — Gộp 1 khối gợi ý duy nhất trên popup thẻ (`LessonCard`) & nâng cấp hiển thị (`ProblemInbox`):**
+  - Xóa tình trạng lặp 2–3 khối nút gợi ý khi 1 thẻ có `x2`/`x3` vấn đề; gắn nhãn độ sạch trực quan (chấm xanh `Đúng giờ GV`, badge `Cùng cơ sở`, `(trùng SV)`) và nút `Xem thêm`.
+  - Viết Vitest kiểm thử & **commit local**.
+- [ ] **Task 4.3 — Luồng atomic "Tự bỏ chốt → Dời giờ → Khóa chốt lại" + Popup xác nhận 1 bước cho lớp chốt tay:**
+  - Backend `POST /api/manual/section/<id>/relock-move` (atomic, hỗ trợ `Học chung`, phân quyền `manage_data`, lưu `dat_moc` & `save_snapshot()`).
+  - Frontend tích hợp trên `SchedulePage` (chỉ trong màn `Thời khoá biểu`: chạy thẳng với chốt từ Excel, mở popup xác nhận 1 bước tại chỗ với lớp chốt tay).
+  - Chạy đầy đủ Pytest + Vitest + `npm run build` & **commit local**.
+
+---
+
+## 7. Quy tắc & Điểm đã chốt
 
 1. **Quyền truy cập tab `"Mẫu thời khóa biểu"`:** Đã chốt mở cho **tất cả vai trò đã đăng nhập** (`Trợ lý khoa`, `Giám đốc CT`, `Điều phối CT`, `Giảng viên cơ hữu`, `Xem thôi`); riêng nút **"Đưa vào Dữ liệu học phần"** chỉ hiện cho **Trợ lý khoa**.
 2. **Cách triển khai:** Làm tuần tự từng giai đoạn trong phiên hiện tại.
@@ -210,7 +258,7 @@ Bảng mẫu trên Web và file `.xlsx` xuất ra bám đúng cấu trúc 3 tầ
 
 ---
 
-## 7. Mục bổ sung & Ghi chú mở rộng
+## 8. Mục bổ sung & Ghi chú mở rộng
 
 *(Bạn có thể ghi thêm bất kỳ yêu cầu mới, lỗi giao diện, quy tắc cột Excel đặc thù, hoặc tính năng giai đoạn sau vào danh sách dưới đây)*
 
